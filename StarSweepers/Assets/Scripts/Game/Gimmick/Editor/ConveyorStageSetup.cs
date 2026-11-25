@@ -44,6 +44,16 @@ public static class ConveyorStageSetup
         routeData.FindProperty("speed").floatValue = 4f;
         routeData.ApplyModifiedPropertiesWithoutUndo();
 
+        // 汎用素材の Kind Zone にプレイヤーの Spawnpoint が誤設定されていると、
+        // 床のない一点に候補が限られて全スポーンが失敗する。全素材を中央ゾーンに戻す。
+        SpaceJunkSpawner spawner = FindSpawner(scene);
+        if (spawner != null)
+        {
+            SerializedObject spawnerData = new SerializedObject(spawner);
+            spawnerData.FindProperty("kindZones").arraySize = 0;
+            spawnerData.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         AddMover(west, route, 0.5f);
         AddMover(east, route, 0f);
         EditorSceneManager.MarkSceneDirty(scene);
@@ -56,6 +66,14 @@ public static class ConveyorStageSetup
         foreach (GameObject item in scene.GetRootGameObjects())
             foreach (Transform child in item.GetComponentsInChildren<Transform>(true))
                 if (child.name == name) return child.gameObject;
+        return null;
+    }
+
+    private static SpaceJunkSpawner FindSpawner(Scene scene)
+    {
+        foreach (GameObject item in scene.GetRootGameObjects())
+            foreach (SpaceJunkSpawner spawner in item.GetComponentsInChildren<SpaceJunkSpawner>(true))
+                return spawner;
         return null;
     }
 

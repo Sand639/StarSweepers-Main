@@ -15499,12 +15499,7 @@ MonoBehaviour:
   spawnCircleRadius: 0
   requireGroundBelow: 1
   spawnOnRaisedFloor: 0
-  kindZones:
-  - kind: 0
-    zones:
-    - {fileID: 1695803923}
-  - kind: 0
-    zones: []
+  kindZones: []
 --- !u!4 &3527893473800480021 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4305935009778417676, guid: 3098709f5d1441646ba390298641c037, type: 3}
