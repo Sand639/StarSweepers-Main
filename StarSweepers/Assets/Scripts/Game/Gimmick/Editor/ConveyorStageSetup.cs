@@ -51,6 +51,8 @@ public static class ConveyorStageSetup
         {
             SerializedObject spawnerData = new SerializedObject(spawner);
             spawnerData.FindProperty("kindZones").arraySize = 0;
+            spawnerData.FindProperty("spawnOnRaisedFloor").boolValue = true;
+            spawnerData.FindProperty("placementTries").intValue = 32;
             spawnerData.ApplyModifiedPropertiesWithoutUndo();
         }
 

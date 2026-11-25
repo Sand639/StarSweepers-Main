@@ -15492,13 +15492,13 @@ MonoBehaviour:
   areaHalfSize: {x: 10, y: 10}
   dropHeight: 3
   clearRadius: 0.8
-  placementTries: 8
+  placementTries: 32
   spawnZones:
   - {fileID: 741700000000000002}
   cycleZones: 0
   spawnCircleRadius: 0
   requireGroundBelow: 1
-  spawnOnRaisedFloor: 0
+  spawnOnRaisedFloor: 1
   kindZones: []
 --- !u!4 &3527893473800480021 stripped
 Transform:
