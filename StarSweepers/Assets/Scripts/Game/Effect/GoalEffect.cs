@@ -256,6 +256,7 @@ public class GoalEffect : MonoBehaviour
 
     private static readonly List<GoalEffect> All = new List<GoalEffect>();
     private readonly Dictionary<Component, Area> areas = new Dictionary<Component, Area>();
+    private readonly Dictionary<Component, GoalPose> areaPoses = new Dictionary<Component, GoalPose>();
     private readonly Dictionary<Component, float> appear = new Dictionary<Component, float>();
     private readonly Dictionary<Component, MeshRenderer[]> visuals = new Dictionary<Component, MeshRenderer[]>();
     private readonly Dictionary<HookableObject, float> lastPull = new Dictionary<HookableObject, float>();
@@ -263,6 +264,13 @@ public class GoalEffect : MonoBehaviour
     private static Mesh discMesh;
     private Mesh funnelMesh;
     private Vector2 funnelMeshShape;
+
+    private struct GoalPose
+    {
+        public Vector3 Position;
+        public Quaternion Rotation;
+        public Vector3 Scale;
+    }
     private Mesh ribbonMesh;
     private Vector4 ribbonMeshShape;
     private Mesh debrisMesh;
@@ -396,20 +404,38 @@ public class GoalEffect : MonoBehaviour
         }
     }
 
-    /// <summary>そのゴールの渦の円柱（はじめて聞かれたときに測って覚えておく）。</summary>
+    /// <summary>そのゴールの渦の円柱。ゴールが動いたら測り直す。</summary>
     public bool TryGetArea(Component goal, out Area area)
     {
-        if (areas.TryGetValue(goal, out area))
+        if (goal == null)
+        {
+            area = default;
+            return false;
+        }
+
+        Transform goalTransform = goal.transform;
+        GoalPose pose = new GoalPose
+        {
+            Position = goalTransform.position,
+            Rotation = goalTransform.rotation,
+            Scale = goalTransform.lossyScale
+        };
+
+        if (areas.TryGetValue(goal, out area) && areaPoses.TryGetValue(goal, out GoalPose previous) &&
+            previous.Position == pose.Position && previous.Rotation == pose.Rotation && previous.Scale == pose.Scale)
         {
             return true;
         }
 
         if (!MeasureArea(goal, fill, out area))
         {
+            areas.Remove(goal);
+            areaPoses.Remove(goal);
             return false;
         }
 
         areas[goal] = area;
+        areaPoses[goal] = pose;
         return true;
     }
 

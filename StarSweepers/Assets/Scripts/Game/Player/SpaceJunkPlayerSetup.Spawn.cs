@@ -133,7 +133,8 @@ public partial class SpaceJunkPlayerSetup
             return false;
         }
 
-        Vector3 goalPosition = goal.transform.position;
+        SpaceJunkGoalConveyorMover conveyorMover = goal.GetComponentInParent<SpaceJunkGoalConveyorMover>();
+        Vector3 goalPosition = conveyorMover != null ? conveyorMover.HomePosition : goal.transform.position;
         Vector3 toCenter = new Vector3(-goalPosition.x, 0f, -goalPosition.z);
 
         // ゴールがほぼ中心にあると向きが決まらないので、前向きにする

@@ -17,6 +17,12 @@ public class SpaceJunkGoalConveyorMover : MonoBehaviour
     [SerializeField] private float startProgress;
 
     private Vector3 homePosition;
+    private bool homePositionCaptured;
+
+    /// <summary>ゴールが動き出す前の位置。スポーン地点を固定するために使う。</summary>
+    public Vector3 HomePosition => homePositionCaptured
+        ? homePosition
+        : movingRoot != null ? movingRoot.position : transform.position;
 
     private void Awake()
     {
@@ -26,6 +32,7 @@ public class SpaceJunkGoalConveyorMover : MonoBehaviour
         }
 
         homePosition = movingRoot.position;
+        homePositionCaptured = true;
     }
 
     private void LateUpdate()
