@@ -111,3 +111,17 @@ MonoBehaviour:
     sceneName: STAGE_Train2
     scenePath: Assets/Scenes/Stage/STAGE_Train2.unity
     goalMask: 3
+  - scene: {fileID: 102900000, guid: aaf84718d3a2a5344924d7c0510008df, type: 3}
+    showInLobby: 1
+    displayName: "\u3072\u3057\u5F62\u30B9\u30C6\u30FC\u30B8\uFF08\u4EEE\uFF09"
+    thumbnail: {fileID: 0}
+    sceneName: STAGE_Diamond
+    scenePath: Assets/Scenes/Stage/STAGE_Diamond.unity
+    goalMask: 10
+  - scene: {fileID: 102900000, guid: 0c5d9667c0d198246976648a2d96fad7, type: 3}
+    showInLobby: 1
+    displayName: "\u3072\u3057\u5F62\u30B9\u30C6\u30FC\u30B8\u30FB\u56DE\u8EE2\uFF08\u4EEE\uFF09"
+    thumbnail: {fileID: 0}
+    sceneName: STAGE_DiamondSpin
+    scenePath: Assets/Scenes/Stage/STAGE_DiamondSpin.unity
+    goalMask: 10

@@ -201,6 +201,13 @@
 
 > こういう手順でやったら失敗した、という記録。次に来たAIへの警告。
 
+### ステージ全体を回すとき、動く Rigidbody にしない／画面なしの試合の確かめ方（2026/12/1）
+
+- ステージ全体を回す部品（`SpaceJunkSpinningStage`）を作るとき、最初は回転する床（`SpaceJunkRotatingFloor`）と同じく**親に動く Rigidbody（Is Kinematic）を付けて回す**つもりだった。調べると、**光線（`SweeperReel`）は「動く物（Is Kinematic の Rigidbody）」に物資が触れたり、光線が貫いたりするとちぎれる**作り（`IsSnapObstacle`）だった。床全体を動く物にすると、床に触れただけでちぎれるおそれがあるので、**Rigidbody を付けずに transform を回し、乗っている人と物資は部品が自分でずらす**形にした。`SweeperReel` は Kyo さんのファイルなので触っていない。ほかに「動く物かどうか」で床を見分けている所（スポナー・ボットの地図・バリアなど）は、Is Kinematic を床とみなすので、どちらでも動く。
+- 画面なしの Unity でボットの試合を動かすと、**BGM がスピーカーから出る**（大槻さん「BGM追加して音大きいから音なしで確かめてほしい」）。道具の `Tick` で毎回 `AudioListener.volume = 0f;` にする（再生中だけの設定なので、エディタの設定は変わらない。`EditorUtility.audioMasterMute` はエディタの設定に残るので使わない）。
+- `ボットの試合を数字で測る.cs.txt` は、今のロビーでは**試合が始まらない**（ロビーの「出発の乗り込み」`LobbyTestDeparture` が、全員がチームの床で準備するまで止める）。`ServerStartMatch()` の前に `if (LobbyTestDeparture.Current != null) Object.DestroyImmediate(LobbyTestDeparture.Current);` を入れる（`回るステージを試合で確かめる.cs.txt` は入れてある）。
+- 1回、`Start-Process -Wait` で続けて2回 Unity を動かしたら、2回目がログも残さず終了コード `-1073741510`（Ctrl+C で止められた扱い）で終わった。もう一度動かしたら通った。
+
 ### Unity の場所は PC ごとに違う／名前の通信のテストは前から1件落ちている（2026/12/1）
 
 - 下の「ビルドの作り方」にある `C:/Program Files/Unity/Hub/Editor/6000.3.14f1/` は、**大槻さんの PC には無かった**。大槻さんの PC では `D:/011_Unity/Editor/6000.3.14f1/Editor/Unity.exe`。探すときは、ドライブ全体を探すと2分以上かかるので、PowerShell でアンインストール情報（`HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` の `DisplayName` が `Unity 6000.3.14f1` の `DisplayIcon`）を見るとすぐ分かる。
@@ -712,3 +719,4 @@
 | 2026/11/27 | Claude Code（依頼：小野田 喬） | 「失敗したこと」に、体のプレハブの通信用の番号（GlobalObjectIdHash）が 11/24 から違う値で保存されていた件を書いた |
 | 2026/11/27 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に、β版のビルドの作り方と、ビルドの一覧に検証用シーンが入っている件を書いた |
 | 2026/12/1 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に、Unity の場所が PC ごとに違う件・PowerShell から Unity を待って動かす方法・名前の通信のテストが前から1件落ちている件を書いた |
+| 2026/12/1 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に、ステージ全体を回すときに動く Rigidbody にしない理由と、画面なしの試合を音なしで動かす・今のロビーで試合を始める方法を書いた |
