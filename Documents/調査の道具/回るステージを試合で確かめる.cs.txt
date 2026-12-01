@@ -2,6 +2,7 @@
 // 使い方：Unity を閉じて Assets/Scripts/Game/Match/Editor/TempSpinProbe.cs として一時的に置き、下の「起動」の形で動かす。終わったら .cs と .meta を消す。
 // 音は出さない（AudioListener.volume = 0。BGM が大きいため、大槻さんの依頼）。
 
+using System.Collections.Generic;
 using System.Linq;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
@@ -234,8 +235,28 @@ public static class TempSpinProbe
     /// <summary>
     /// 列車の波（SpaceJunkTrainWaves）があれば、出ている予告と列車の名前が変わったときにログに出す（2026/12/1・ステージ案2）。
     /// </summary>
+    private static readonly HashSet<int> seenItems = new HashSet<int>();
+
+    /// <summary>このフレームで新しく出た物資の名前を、まとめてログに出す（スポナーが同じフレームに出した物が、同じ種類ばかりになっていないか。2026/12/1）。</summary>
+    private static void SpawnSample()
+    {
+        List<string> fresh = new List<string>();
+        foreach (HookableObject h in HookableObject.All)
+        {
+            if (h != null && seenItems.Add(h.GetInstanceID()))
+            {
+                fresh.Add($"{h.name.Replace("(Clone)", "")}@{h.transform.position.x:F1},{h.transform.position.z:F1}");
+            }
+        }
+        if (fresh.Count > 0 && playStart >= 0f)
+        {
+            Debug.Log($"[SPIN] SPAWN t={Time.time - playStart:0.00} {fresh.Count}個: {string.Join(" ", fresh)}");
+        }
+    }
+
     private static void TrainSample()
     {
+        SpawnSample();
         SweeperNetPlayer hostPlayer = HostPlayer();
         if (launched25 && hostPlayer != null) lowestHostY = Mathf.Min(lowestHostY, hostPlayer.transform.position.y);
 
@@ -245,7 +266,9 @@ public static class TempSpinProbe
         string now = string.Join(" ", waves.GetComponentsInChildren<Transform>(false)
             .Where(t => t.parent == waves.transform && (t.name.StartsWith("Train_") || t.name.StartsWith("Warning_")))
             .Select(t => t.name.StartsWith("Train_") ? $"{t.name}@{t.position:F0}" : t.name));
-        string key = string.Join(" ", now.Split(' ').Select(s => s.Split('@')[0]));
+        string key = string.Join(" ", waves.GetComponentsInChildren<Transform>(false)
+            .Where(t => t.parent == waves.transform && (t.name.StartsWith("Train_") || t.name.StartsWith("Warning_")))
+            .Select(t => t.name));
         if (key != lastTrains)
         {
             lastTrains = key;

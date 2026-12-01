@@ -35,7 +35,7 @@ public class SpaceJunkTrainWaves : MonoBehaviour
     [SerializeField] private Transform[] horizontalLanes = new Transform[0];
 
     [Header("来かた")]
-    [Tooltip("何秒ごとに列車の波が来るか")]
+    [Tooltip("何秒ごとに列車の波が来るか（0.2 秒まで短くできる。前の波の列車が走っている線路は、次の波では選ばない）")]
     [SerializeField] private float intervalSeconds = 5f;
 
     [Tooltip("1回の波で、上下の線路から何本走らせるか（最小・最大。この間でランダム）")]
@@ -90,6 +90,9 @@ public class SpaceJunkTrainWaves : MonoBehaviour
         public GameObject warning;
         public MeshRenderer warningRenderer;
         public readonly HashSet<GameObject> hitThisRun = new HashSet<GameObject>();
+
+        /// <summary>いま走っている（予告中の）列車が、何回目の波のものか（変わったら hitThisRun を空にする）。</summary>
+        public long runWave = long.MinValue;
     }
 
     private readonly List<Lane> lanes = new List<Lane>();
@@ -99,9 +102,8 @@ public class SpaceJunkTrainWaves : MonoBehaviour
     private static readonly int CellsId = Shader.PropertyToID("_Cells");
     private static readonly int TrailId = Shader.PropertyToID("_TrailCells");
 
-    /// <summary>いま覚えている波の番号と、その波で走る線路（線路の番号と向き。+1＝線路の Z の向き、-1＝逆）。</summary>
-    private long cachedWave = long.MinValue;
-    private readonly List<(int lane, float sign)> cachedRuns = new List<(int, float)>();
+    /// <summary>波ごとの、くじで選んだ線路（線路の番号と向き。+1＝線路の Z の向き、-1＝逆）。最近の波だけ覚えておく。</summary>
+    private readonly Dictionary<long, List<(int lane, float sign)>> rawRuns = new Dictionary<long, List<(int, float)>>();
 
     /// <summary>警告音・走る音を鳴らした波（同じ波で二度鳴らさない）。</summary>
     private long warnedWave = long.MinValue;
@@ -161,55 +163,83 @@ public class SpaceJunkTrainWaves : MonoBehaviour
     private void Update()
     {
         double clock = WaveClock() - firstWaveDelaySeconds;
-        float interval = Mathf.Max(1f, intervalSeconds);
-        bool active = clock >= 0d;
-
-        long wave = active ? (long)System.Math.Floor(clock / interval) : long.MinValue;
-        float sinceStart = active ? (float)(clock - wave * (double)interval) : 0f;
-        if (active && wave != cachedWave)
-        {
-            ChooseRuns(wave);
-            foreach (Lane lane in lanes) lane.hitThisRun.Clear();
-        }
-
+        float interval = Mathf.Max(0.2f, intervalSeconds);
         float warning = Mathf.Max(0.1f, warningSeconds);
         float speed = Mathf.Max(0.1f, moveSpeed);
 
-        for (int i = 0; i < lanes.Count; i++)
+        // 1回の波が終わるまでの秒数（予告＋いちばん長い線路を走り抜ける時間）。
+        // 間隔がこれより短いと、前の波の列車が走っている間に次の波が来る（2026/12/1：間隔1秒にしたら列車が来なくなった件）
+        float longest = 0f;
+        foreach (Lane lane in lanes) longest = Mathf.Max(longest, lane.length + Mathf.Abs(trainSize.z));
+        float span = warning + longest / speed;
+        int overlap = Mathf.Max(0, Mathf.CeilToInt(span / interval) - 1);
+
+        // 線路ごとの、今の状態（予告中か走っているか）。どの線路も、同時に1つの波にしか使われない（FinalRuns）
+        int count = lanes.Count;
+        bool[] warn = new bool[count], run = new bool[count];
+        float[] signs = new float[count], since = new float[count];
+        long[] waves = new long[count];
+
+        long newest = long.MinValue;
+        if (clock >= 0d)
         {
-            Lane lane = lanes[i];
-            float sign = 0f;
-            if (active)
+            newest = (long)System.Math.Floor(clock / interval);
+            for (long w = System.Math.Max(0L, newest - overlap); w <= newest; w++)
             {
-                foreach ((int index, float s) in cachedRuns)
+                float t = (float)(clock - w * (double)interval);
+                foreach ((int index, float sign) in FinalRuns(w, overlap))
                 {
-                    if (index == i) sign = s;
+                    float runTime = (lanes[index].length + Mathf.Abs(trainSize.z)) / speed;
+                    if (t >= warning + runTime)
+                    {
+                        continue;
+                    }
+
+                    warn[index] = t < warning;
+                    run[index] = t >= warning;
+                    signs[index] = sign;
+                    since[index] = t;
+                    waves[index] = w;
                 }
             }
 
-            // 線路の端から端まで（列車の長さぶん外から出て、外へ抜ける）
-            float runLength = lane.length + Mathf.Abs(trainSize.z);
-            float runTime = runLength / speed;
-            bool warn = sign != 0f && sinceStart < warning;
-            bool run = sign != 0f && sinceStart >= warning && sinceStart < warning + runTime;
-
-            UpdateWarning(lane, warn, sign, sinceStart / warning);
-            UpdateBody(lane, run, sign, (sinceStart - warning) * speed - runLength * 0.5f);
+            PlaySounds(newest, overlap, (float)(clock - newest * (double)interval), warning);
+            PruneRuns(newest - overlap * 2 - 2);
         }
 
-        if (active && cachedRuns.Count > 0)
+        for (int i = 0; i < count; i++)
         {
-            if (warnedWave != wave && sinceStart < warning)
+            Lane lane = lanes[i];
+            if ((warn[i] || run[i]) && lane.runWave != waves[i])
             {
-                warnedWave = wave;
-                GameAudio.PlaySe(GameSe.TrainWarning, warning - sinceStart);
+                lane.runWave = waves[i];
+                lane.hitThisRun.Clear();
             }
 
-            if (passedWave != wave && sinceStart >= warning && sinceStart < warning + 0.5f)
-            {
-                passedWave = wave;
-                GameAudio.PlaySe(GameSe.TrainPass, 1.5f);
-            }
+            float runLength = lane.length + Mathf.Abs(trainSize.z);
+            UpdateWarning(lane, warn[i], signs[i], since[i] / warning);
+            UpdateBody(lane, run[i], signs[i], (since[i] - warning) * speed - runLength * 0.5f);
+        }
+    }
+
+    /// <summary>いちばん新しい波の、予告の始まりと走り出しで音を鳴らす（同じ波で二度鳴らさない）。</summary>
+    private void PlaySounds(long wave, int overlap, float sinceStart, float warning)
+    {
+        if (FinalRuns(wave, overlap).Count == 0)
+        {
+            return;
+        }
+
+        if (warnedWave != wave && sinceStart < warning)
+        {
+            warnedWave = wave;
+            GameAudio.PlaySe(GameSe.TrainWarning, warning - sinceStart);
+        }
+
+        if (passedWave != wave && sinceStart >= warning && sinceStart < warning + 0.5f)
+        {
+            passedWave = wave;
+            GameAudio.PlaySe(GameSe.TrainPass, 1.5f);
         }
     }
 
@@ -263,19 +293,58 @@ public class SpaceJunkTrainWaves : MonoBehaviour
         HitAround(lane, runDirection);
     }
 
-    /// <summary>この波で走る線路を決める（回の番号から作る乱数なので、どのPCでも同じになる）。</summary>
-    private void ChooseRuns(long wave)
+    /// <summary>
+    /// この波で実際に走る線路。くじで選んだ線路（<see cref="RawRuns"/>）から、**前の overlap 回の波のくじに入っていた線路を除いた物**。
+    /// 前の波の列車がまだ走っているかもしれない線路には、次の列車を出さない（同じ線路に2本重ならないように）。
+    /// 前の波の「くじ」だけを見て決めるので、どこまでさかのぼっても計算が連鎖せず、どのPCでも同じ結果になる。
+    /// </summary>
+    private List<(int lane, float sign)> FinalRuns(long wave, int overlap)
     {
-        cachedWave = wave;
-        cachedRuns.Clear();
-        ulong state = (ulong)wave * 0x9E3779B97F4A7C15UL + 0x632BE59BD9B4E019UL;
+        List<(int, float)> result = new List<(int, float)>(RawRuns(wave));
+        for (long w = System.Math.Max(0L, wave - overlap); w < wave; w++)
+        {
+            foreach ((int index, float _) in RawRuns(w))
+            {
+                result.RemoveAll(run => run.Item1 == index);
+            }
+        }
+        return result;
+    }
 
-        Pick(ref state, 0, verticalLaneCount, verticalCount);
-        Pick(ref state, verticalLaneCount, lanes.Count - verticalLaneCount, horizontalCount);
+    /// <summary>この波のくじ（回の番号から作る乱数なので、どのPCでも同じになる）。</summary>
+    private List<(int lane, float sign)> RawRuns(long wave)
+    {
+        if (rawRuns.TryGetValue(wave, out List<(int, float)> runs))
+        {
+            return runs;
+        }
+
+        runs = new List<(int, float)>();
+        ulong state = (ulong)wave * 0x9E3779B97F4A7C15UL + 0x632BE59BD9B4E019UL;
+        Pick(ref state, 0, verticalLaneCount, verticalCount, runs);
+        Pick(ref state, verticalLaneCount, lanes.Count - verticalLaneCount, horizontalCount, runs);
+        rawRuns[wave] = runs;
+        return runs;
+    }
+
+    /// <summary>古い波のくじを忘れる。</summary>
+    private void PruneRuns(long before)
+    {
+        if (rawRuns.Count < 32)
+        {
+            return;
+        }
+
+        List<long> old = new List<long>();
+        foreach (long w in rawRuns.Keys)
+        {
+            if (w < before) old.Add(w);
+        }
+        foreach (long w in old) rawRuns.Remove(w);
     }
 
     /// <summary>first 番目から count 本の線路のうち、range の本数をかぶらないように選び、向きも決める。</summary>
-    private void Pick(ref ulong state, int first, int count, Vector2Int range)
+    private void Pick(ref ulong state, int first, int count, Vector2Int range, List<(int, float)> into)
     {
         if (count <= 0)
         {
@@ -294,7 +363,7 @@ public class SpaceJunkTrainWaves : MonoBehaviour
             int j = i + (int)(Next(ref state) % (ulong)(pool.Count - i));
             (pool[i], pool[j]) = (pool[j], pool[i]);
             float sign = (Next(ref state) & 1UL) == 0UL ? 1f : -1f;
-            cachedRuns.Add((pool[i], sign));
+            into.Add((pool[i], sign));
         }
     }
 

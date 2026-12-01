@@ -6625,9 +6625,9 @@ MonoBehaviour:
   - {fileID: 80113968}
   - {fileID: 1436710060}
   - {fileID: 395857535}
-  intervalSeconds: 5
-  verticalCount: {x: 1, y: 3}
-  horizontalCount: {x: 0, y: 2}
+  intervalSeconds: 1
+  verticalCount: {x: 0, y: 2}
+  horizontalCount: {x: 0, y: 1}
   warningSeconds: 1.5
   firstWaveDelaySeconds: 3
   moveSpeed: 45
