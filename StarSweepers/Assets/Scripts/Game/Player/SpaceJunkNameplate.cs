@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -86,6 +87,64 @@ public class SpaceJunkNameplate : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// 画面のいちばん手前に映っているカメラ（depth がいちばん大きいもの）を選ぶ。無ければ null。
+    /// テクスチャに描くカメラ（勝利演出のメンバー紹介）、背景を塗らず下の絵が透けるカメラ、画面の一部だけに映すカメラは数えない
+    /// （どれも、その下のカメラの絵が画面に残るため）。
+    /// </summary>
+    public static Camera FrontCamera(IReadOnlyList<Camera> cameras)
+    {
+        Camera front = null;
+        foreach (Camera camera in cameras)
+        {
+            if (camera == null || !camera.isActiveAndEnabled || camera.targetTexture != null
+                || camera.clearFlags == CameraClearFlags.Depth || camera.clearFlags == CameraClearFlags.Nothing
+                || camera.rect.width < 1f || camera.rect.height < 1f)
+            {
+                continue;
+            }
+
+            if (front == null || camera.depth > front.depth)
+            {
+                front = camera;
+            }
+        }
+
+        return front;
+    }
+
+    /// <summary>そのカメラが、その層（プレイヤーの層）を映しているか。カメラが無ければ false。</summary>
+    public static bool Sees(Camera camera, int layer)
+    {
+        return camera != null && (camera.cullingMask & (1 << layer)) != 0;
+    }
+
+    /// <summary><see cref="CurrentFrontCamera"/> がカメラを集めるときの入れ物（使い回してごみを減らす）。</summary>
+    private static Camera[] cameraBuffer = new Camera[8];
+
+    /// <summary>このフレームで選んだ手前のカメラ（全員のタグで1回だけ選ぶ）。</summary>
+    private static Camera frontThisFrame;
+    private static int frontFrame = -1;
+
+    /// <summary>いま動いているカメラの中から、画面のいちばん手前のものを選ぶ（1フレームに1回だけ数え直す）。</summary>
+    private static Camera CurrentFrontCamera()
+    {
+        if (frontFrame == Time.frameCount)
+        {
+            return frontThisFrame;
+        }
+
+        if (cameraBuffer.Length < Camera.allCamerasCount)
+        {
+            cameraBuffer = new Camera[Camera.allCamerasCount * 2];
+        }
+
+        int count = Camera.GetAllCameras(cameraBuffer);
+        frontThisFrame = FrontCamera(new System.ArraySegment<Camera>(cameraBuffer, 0, count));
+        frontFrame = Time.frameCount;
+        return frontThisFrame;
+    }
+
     private void Awake()
     {
         text = CreateText();
@@ -170,6 +229,11 @@ public class SpaceJunkNameplate : MonoBehaviour
 
         // ロビーで体を隠している間（出現場所へ着くまで）は、タグも出さない
         show &= ownerSetup == null || !ownerSetup.VisualsHidden;
+
+        // ラウンドの結果画面のように、プレイヤーを映さないカメラが画面全体を上から塗っている間は出さない
+        // （タグはどのカメラの絵よりも上に描かれるので、出すと結果画面を突き抜けて見える。2026/12/1・大槻さんの報告）
+        Camera front = CurrentFrontCamera();
+        show &= front == null || Sees(front, owner.gameObject.layer);
 
         // 頭が画面のどこに映るかを求める。
         // 始まりの演出中は、ふだんのカメラの上に重ねた演出のカメラで見る（2026/10/27。10/28 に降りてくる演出のぶんも足した）
