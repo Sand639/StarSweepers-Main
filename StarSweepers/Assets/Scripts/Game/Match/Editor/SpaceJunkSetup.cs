@@ -176,6 +176,7 @@ public static class SpaceJunkSetup
     private static int CheckGoalIndices(SpaceJunkGoal[] goals, List<string> problems)
     {
         bool[] used = new bool[SpaceJunkTeams.GoalCount];
+        bool[] subUsed = new bool[SpaceJunkTeams.GoalCount];
 
         foreach (SpaceJunkGoal goal in goals)
         {
@@ -187,12 +188,29 @@ public static class SpaceJunkSetup
                 continue;
             }
 
+            // サブのゴール（Sub Goal が ON）は、同じ番号のメインのゴールと一緒に置いてよい（1チームに3つ使うステージ。2026/12/1）
+            if (goal.IsSubGoal)
+            {
+                subUsed[index] = true;
+                continue;
+            }
+
             if (used[index])
             {
-                problems.Add($"ゴールの Goal Index {index}（{SpaceJunkTeams.GoalPlaceName(index)}）が重複しています");
+                problems.Add($"ゴールの Goal Index {index}（{SpaceJunkTeams.GoalPlaceName(index)}）が重複しています" +
+                             "（同じ番号を2つ以上置くときは、1つだけ残して、ほかの `SpaceJunkGoal` の Sub Goal を ON にする）");
             }
 
             used[index] = true;
+        }
+
+        for (int i = 0; i < used.Length; i++)
+        {
+            if (subUsed[i] && !used[i])
+            {
+                problems.Add($"Goal Index {i}（{SpaceJunkTeams.GoalPlaceName(i)}）に、サブのゴールしかありません。" +
+                             "**1つは Sub Goal を OFF（メインのゴール）にする**（プレイヤーが出てくる場所になる）");
+            }
         }
 
         int goalMask = 0;
