@@ -5,10 +5,11 @@ using UnityEngine.InputSystem.LowLevel;
 /// <summary>SpaceJunkPlayerSetup の「出てくる場所を決める」（SpaceJunkPlayerSetup.cs から分けた部分）。</summary>
 public partial class SpaceJunkPlayerSetup
 {
-    public void MoveWithLobbyTestShip(Vector3 position)
+    /// <summary>ロビーの輸送機に乗っている間、その場所・その向きに置く（操作は止める）。</summary>
+    public void MoveWithLobbyTestShip(Vector3 position, Quaternion rotation)
     {
         SetControlEnabled(false);
-        SetSpawnTransform(position, transform.rotation);
+        SetSpawnTransform(position, rotation);
     }
 
     /// <summary>
