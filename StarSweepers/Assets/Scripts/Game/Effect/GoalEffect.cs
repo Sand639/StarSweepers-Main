@@ -256,6 +256,12 @@ public class GoalEffect : MonoBehaviour
 
     private static readonly List<GoalEffect> All = new List<GoalEffect>();
     private readonly Dictionary<Component, Area> areas = new Dictionary<Component, Area>();
+
+    /// <summary>円柱を測ったときのゴールの位置（ゴールが動いたら測り直すため。回るステージ `SpaceJunkSpinningStage`。2026/12/1）。</summary>
+    private readonly Dictionary<Component, Vector3> measuredAt = new Dictionary<Component, Vector3>();
+
+    /// <summary>ゴールがこの距離（m）より動いたら、円柱を測り直す。</summary>
+    private const float RemeasureDistance = 0.01f;
     private readonly Dictionary<Component, float> appear = new Dictionary<Component, float>();
     private readonly Dictionary<Component, MeshRenderer[]> visuals = new Dictionary<Component, MeshRenderer[]>();
     private readonly Dictionary<HookableObject, float> lastPull = new Dictionary<HookableObject, float>();
@@ -396,10 +402,15 @@ public class GoalEffect : MonoBehaviour
         }
     }
 
-    /// <summary>そのゴールの渦の円柱（はじめて聞かれたときに測って覚えておく）。</summary>
+    /// <summary>
+    /// そのゴールの渦の円柱（はじめて聞かれたときに測って覚えておく）。
+    /// **ゴールが動いていたら測り直す**（回るステージでは、ゴールがステージと一緒に回るため。2026/12/1）。
+    /// </summary>
     public bool TryGetArea(Component goal, out Area area)
     {
-        if (areas.TryGetValue(goal, out area))
+        Vector3 now = goal.transform.position;
+        if (areas.TryGetValue(goal, out area) && measuredAt.TryGetValue(goal, out Vector3 at) &&
+            (now - at).sqrMagnitude <= RemeasureDistance * RemeasureDistance)
         {
             return true;
         }
@@ -410,6 +421,7 @@ public class GoalEffect : MonoBehaviour
         }
 
         areas[goal] = area;
+        measuredAt[goal] = now;
         return true;
     }
 

@@ -1,13 +1,15 @@
-// 【道具の控え】大槻さんの設計図（ステージ案1.svg）から、ひし形のステージ（動かない版・ゆっくり回る版）を作る。2026/12/1・Claude Code
+// 【道具の控え】大槻さんの設計図（ステージ案1.svg・ステージ案1_改1.svg）から、ひし形のステージ（動かない版・ゆっくり回る版）を作る。2026/12/1・Claude Code
+// 2026/12/1 の2回目：改1（1チームにゴール3つ）を足し、物資の出る量を3倍にした。1つの側にゴールが3つあれば、真ん中をメイン、両わきをサブのゴールにする。
 //
 // 元にしたのは「SVGからガラスのステージを作る.cs.txt」（ガラスマップ1〜4）。部品の決まりは オブジェクトデータ_01.svg。
 //
 // 使い方：
 //   1. このファイルを Assets/Scripts/Game/Match/Editor/TempDiamondStageBuilder.cs として一時的に置く（Unity は閉じておく）
-//   2. 下の SvgPath（SVG の場所）と OutDir（画像と結果の書き出し先）を、自分のPCの場所に直す
+//   2. 下の SvgDir（SVG の置き場所）と OutDir（画像と結果の書き出し先）を、自分のPCの場所に直す
 //   3. Unity.exe -batchmode -quit -projectPath … -executeMethod TempDiamondStageBuilder.Run      … 2つのシーンを作り直し、上からの画像を書き出す（-nographics は付けない）
 //   4. Unity.exe -batchmode -quit -projectPath … -executeMethod TempDiamondStageBuilder.Register … マップの一覧・ビルドの一覧に入れて点検する（初回だけでよい）
-//   5. Unity.exe -batchmode -quit -projectPath … -executeMethod TempDiamondStageBuilder.Report   … 開き直して、通信の番号がほかのステージとかぶっていないか確かめる
+//   5. Unity.exe -batchmode -quit -projectPath … -executeMethod TempDiamondStageBuilder.Report   … 開き直して保存し直し、通信の番号がほかのステージとかぶっていないか確かめる
+//      （**Run のあと毎回、別に起動して行う。** 写したサブのゴールの番号は、開き直して保存しないとファイルに入らない）
 //   6. 終わったら Assets に置いた .cs と .meta を消す（Assets の中にはコミットしない）
 //
 // Run は、動かない版（STAGE_Diamond）がまだ無ければ STAGE_GlassChecker（ガラスマップ3）を複製して作り、すでにあれば中身だけ作り直す。
@@ -27,13 +29,22 @@ using UnityEngine;
 
 public static class TempDiamondStageBuilder
 {
-    const string SvgPath = @"C:\Users\yziku\Desktop\StarSweepers\ステージ設計\SVG\ステージ案1.svg";
-    const string OutDir = @"C:\Users\yziku\AppData\Local\Temp\claude\809e7cb5a7b5ae0b\6a5af132-3e26-418f-a06f-c531b68f657b\scratchpad\";
+    const string SvgDir = @"C:\Users\yziku\Desktop\StarSweepers\ステージ設計\SVG\";
+    const string OutDir = @"C:\Users\yziku\AppData\Local\Temp\claude\6918af49c9fc72ff\6a5af132-3e26-418f-a06f-c531b68f657b\scratchpad\";
     const string SourceScene = "Assets/Scenes/Stage/STAGE_GlassChecker.unity";
-    const string StaticScene = "Assets/Scenes/Stage/STAGE_Diamond.unity";
-    const string SpinScene = "Assets/Scenes/Stage/STAGE_DiamondSpin.unity";
-    const string StaticName = "ひし形ステージ（仮）";
-    const string SpinName = "ひし形ステージ・回転（仮）";
+    const string StageFolder = "Assets/Scenes/Stage/";
+
+    // { SVG のファイル名, 動かない版のシーン, 回る版のシーン, 動かない版のロビーの名前, 回る版のロビーの名前 }
+    static readonly string[,] Maps =
+    {
+        { "ステージ案1.svg", "STAGE_Diamond", "STAGE_DiamondSpin", "ひし形ステージ（仮）", "ひし形ステージ・回転（仮）" },
+        { "ステージ案1_改1.svg", "STAGE_Diamond2", "STAGE_Diamond2Spin", "ひし形ステージ2（仮）", "ひし形ステージ2・回転（仮）" },
+    };
+
+    // 物資の出る量（2026/12/1・大槻さん「物資の出現量を3倍くらいに」。ガラスマップ3から写した値は 最大10個・最初に3個・1秒ごと）
+    const int MaxObjects = 30;
+    const int InitialSpawnCount = 9;
+    const float SpawnIntervalSeconds = 0.33f;
 
     // SVG の 100px が、Hans さんの床 1 枚（SM_Platform＝3m×3m）
     const float MetersPerPx = 0.03f;
@@ -66,8 +77,12 @@ public static class TempDiamondStageBuilder
     {
         try
         {
-            BuildStatic();
-            BuildSpin();
+            for (int i = 0; i < Maps.GetLength(0); i++)
+            {
+                string staticScene = StageFolder + Maps[i, 1] + ".unity";
+                BuildStatic(SvgDir + Maps[i, 0], staticScene, Maps[i, 1]);
+                BuildSpin(staticScene, StageFolder + Maps[i, 2] + ".unity", Maps[i, 2]);
+            }
         }
         catch (Exception e)
         {
@@ -83,7 +98,14 @@ public static class TempDiamondStageBuilder
         try
         {
             SpaceJunkMapList list = SpaceJunkMapListSetup.EnsureList();
-            foreach ((string path, string display) in new[] { (StaticScene, StaticName), (SpinScene, SpinName) })
+            List<(string, string)> entries = new List<(string, string)>();
+            for (int i = 0; i < Maps.GetLength(0); i++)
+            {
+                entries.Add((StageFolder + Maps[i, 1] + ".unity", Maps[i, 3]));
+                entries.Add((StageFolder + Maps[i, 2] + ".unity", Maps[i, 4]));
+            }
+
+            foreach ((string path, string display) in entries)
             {
                 SpaceJunkMapListSetup.AddMap(path, true);
                 SerializedObject so = new SerializedObject(list);
@@ -103,7 +125,7 @@ public static class TempDiamondStageBuilder
             AssetDatabase.SaveAssets();
             list.RegisterInBuildSettings();
 
-            foreach (string path in new[] { StaticScene, SpinScene })
+            foreach ((string path, string _) in entries)
             {
                 EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
                 SpaceJunkSetup.VerifyMap(path);
@@ -125,10 +147,26 @@ public static class TempDiamondStageBuilder
     /// <summary>3つのシーン（元のガラスマップ3と、作った2つ）の通信の番号を書き出す（かぶっていないかを見る）。</summary>
     public static void Report()
     {
-        foreach (string path in new[] { SourceScene, StaticScene, SpinScene })
+        List<string> paths = new List<string> { SourceScene };
+        for (int i = 0; i < Maps.GetLength(0); i++)
         {
-            EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+            paths.Add(StageFolder + Maps[i, 1] + ".unity");
+            paths.Add(StageFolder + Maps[i, 2] + ".unity");
+        }
+
+        foreach (string path in paths)
+        {
+            var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
             report.AppendLine(path);
+
+            // **作ったシーンは、開き直したこの時点で保存し直す。** 道具の中で写した（Instantiate した）サブのゴールは、
+            // 通信の番号（GlobalObjectIdHash）が写し元と同じまま保存される。開き直すと Unity が付け直すが、保存しないと
+            // ファイルには古い番号が残り、試合で「同じ番号がある」と止まる（2026/12/1 に STAGE_Diamond2 で実際に起きた）
+            if (path != SourceScene)
+            {
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
             foreach (NetworkObject no in UnityEngine.Object.FindObjectsByType<NetworkObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 SerializedObject so = new SerializedObject(no);
@@ -143,16 +181,16 @@ public static class TempDiamondStageBuilder
     // 動かない版
     // ------------------------------------------------------------
 
-    static void BuildStatic()
+    static void BuildStatic(string svgPath, string staticScene, string sceneName)
     {
-        List<Tile> tiles = ReadSvg(SvgPath, out float svgW, out float svgH);
+        List<Tile> tiles = ReadSvg(svgPath, out float svgW, out float svgH);
 
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(StaticScene) == null && !AssetDatabase.CopyAsset(SourceScene, StaticScene))
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(staticScene) == null && !AssetDatabase.CopyAsset(SourceScene, staticScene))
         {
-            throw new Exception("複製に失敗: " + StaticScene);
+            throw new Exception("複製に失敗: " + staticScene);
         }
 
-        var scene = EditorSceneManager.OpenScene(StaticScene, OpenSceneMode.Single);
+        var scene = EditorSceneManager.OpenScene(staticScene, OpenSceneMode.Single);
 
         foreach (GameObject root in scene.GetRootGameObjects())
         {
@@ -215,10 +253,12 @@ public static class TempDiamondStageBuilder
         List<Tile> solid = tiles.FindAll(t => t.kind == Kind.Floor || t.kind == Kind.Goal);
         PlaceEdges(solid, svgW, svgH, edgeParent, edge, halfEdge, corner, out int edges, out int corners);
 
-        if (goals.Count != 2) throw new Exception($"ゴールが {goals.Count} 個です（2個のはず）");
-        goals.Sort((a, b) => a.x.CompareTo(b.x));
-        SetupGoal(stage, "West", goals[0], svgW, svgH, transporter, 90f);
-        SetupGoal(stage, "East", goals[1], svgW, svgH, transporter, 270f);
+        // ゴール：真ん中より左が西、右が東。1つの側に3つあれば、真ん中がメイン（飛んでくる・プレイヤーが出てくる）、両わきがサブ
+        List<Tile> west = goals.FindAll(g => g.x + g.w * 0.5f < svgW * 0.5f);
+        List<Tile> east = goals.FindAll(g => g.x + g.w * 0.5f >= svgW * 0.5f);
+        if (west.Count == 0 || east.Count == 0) throw new Exception($"ゴールが西 {west.Count}・東 {east.Count} 個です（両側に要る）");
+        SetupGoals(stage, "West", west, svgW, svgH, transporter, 90f);
+        SetupGoals(stage, "East", east, svgW, svgH, transporter, 270f);
 
         // 素材の出る範囲：物資スポーンエリア（ピンク）
         if (spawnArea == null) throw new Exception("物資スポーンエリアがありません");
@@ -232,6 +272,9 @@ public static class TempDiamondStageBuilder
         SpaceJunkSpawner spawner = UnityEngine.Object.FindFirstObjectByType<SpaceJunkSpawner>();
         SerializedObject spawnerSo = new SerializedObject(spawner);
         spawnerSo.FindProperty("areaHalfSize").vector2Value = new Vector2(areaW * 0.5f, areaD * 0.5f);
+        spawnerSo.FindProperty("maxObjects").intValue = MaxObjects;
+        spawnerSo.FindProperty("initialSpawnCount").intValue = InitialSpawnCount;
+        spawnerSo.FindProperty("spawnIntervalSeconds").floatValue = SpawnIntervalSeconds;
         spawnerSo.ApplyModifiedPropertiesWithoutUndo();
 
         // 爆弾（黒）と重いデブリ（緑）の置き場所
@@ -241,9 +284,9 @@ public static class TempDiamondStageBuilder
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
 
-        report.AppendLine($"STAGE_Diamond: 床 {floors} 枚・縁 {edges} 本・角 {corners} 本・大きさ {svgW * MetersPerPx}m×{svgH * MetersPerPx}m・" +
-                          $"素材の範囲 {areaW}m×{areaD}m・爆弾 {bombs.Count} か所・重いデブリ {heavies.Count} か所");
-        Snapshot("STAGE_Diamond", svgW * MetersPerPx, svgH * MetersPerPx);
+        report.AppendLine($"{sceneName}: 床 {floors} 枚・ゴール 西 {west.Count}・東 {east.Count}・縁 {edges} 本・角 {corners} 本・大きさ {svgW * MetersPerPx}m×{svgH * MetersPerPx}m・" +
+                          $"素材の範囲 {areaW}m×{areaD}m（最大 {MaxObjects} 個）・爆弾 {bombs.Count} か所・重いデブリ {heavies.Count} か所");
+        Snapshot(sceneName, svgW * MetersPerPx, svgH * MetersPerPx);
     }
 
     /// <summary>
@@ -288,20 +331,20 @@ public static class TempDiamondStageBuilder
     // 回る版
     // ------------------------------------------------------------
 
-    static void BuildSpin()
+    static void BuildSpin(string staticScene, string spinScene, string sceneName)
     {
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(SpinScene) == null)
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(spinScene) == null)
         {
-            if (!AssetDatabase.CopyAsset(StaticScene, SpinScene)) throw new Exception("複製に失敗: " + SpinScene);
+            if (!AssetDatabase.CopyAsset(staticScene, spinScene)) throw new Exception("複製に失敗: " + spinScene);
         }
         else
         {
-            // GUID を変えないよう、中身だけ写す（通信の番号は、開いて保存すると、このシーン用に付け直される）
-            File.Copy(StaticScene, SpinScene, true);
-            AssetDatabase.ImportAsset(SpinScene, ImportAssetOptions.ForceUpdate);
+            // GUID を変えないよう、中身だけ写す（通信の番号は、開いて保存すると、このシーン用に付け直される。Report で確かめる）
+            File.Copy(staticScene, spinScene, true);
+            AssetDatabase.ImportAsset(spinScene, ImportAssetOptions.ForceUpdate);
         }
 
-        var scene = EditorSceneManager.OpenScene(SpinScene, OpenSceneMode.Single);
+        var scene = EditorSceneManager.OpenScene(spinScene, OpenSceneMode.Single);
 
         GameObject spinRoot = new GameObject("SpinningStage");
         UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(spinRoot, scene);
@@ -325,11 +368,11 @@ public static class TempDiamondStageBuilder
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
-        report.AppendLine($"STAGE_DiamondSpin: 1周 {SpinSecondsPerTurn} 秒・バリアの余白 {SpinBarrierMargin}m");
+        report.AppendLine($"{sceneName}: 1周 {SpinSecondsPerTurn} 秒・バリアの余白 {SpinBarrierMargin}m");
 
         // 30度回したところも撮っておく（保存はしない）
         spinRoot.transform.rotation = Quaternion.Euler(0f, 30f, 0f);
-        Snapshot("STAGE_DiamondSpin_30deg", 33f, 33f);
+        Snapshot(sceneName + "_30deg", 33f, 33f);
     }
 
     // ------------------------------------------------------------
@@ -414,25 +457,51 @@ public static class TempDiamondStageBuilder
         cornerCount = corners;
     }
 
-    static void SetupGoal(Transform stage, string side, Tile t, float svgW, float svgH, GameObject transporter, float rotY)
+    /// <summary>
+    /// 1つの側（西・東）のゴールを作る。tiles が1つならそれがメイン。3つなど複数なら、上下の真ん中のマスをメイン、
+    /// ほかをサブのゴール（SpaceJunkGoal の Sub Goal を ON）にする。サブのゴールは、メインのゴールの写し（番号も同じ）。
+    /// </summary>
+    static void SetupGoals(Transform stage, string side, List<Tile> tiles, float svgW, float svgH, GameObject transporter, float rotY)
     {
         Transform group = stage.Find("Wall_" + side) ?? stage.Find("Goal_" + side);
         if (group == null) throw new Exception("ゴールのまとまり（Wall_/Goal_" + side + "）がありません");
-        Transform goalArea = group.Find("GoalArea_" + side);
-        Vector3 center = ToWorld(t, svgW, svgH);
+        Transform mainArea = group.Find("GoalArea_" + side);
 
+        // 前のサブのゴール・輸送機・囲いの壁などは取り除く（メインのゴールだけ残す）
         for (int i = group.childCount - 1; i >= 0; i--)
         {
-            if (group.GetChild(i) != goalArea)
+            if (group.GetChild(i) != mainArea)
             {
                 UnityEngine.Object.DestroyImmediate(group.GetChild(i).gameObject);
             }
         }
 
+        tiles.Sort((a, b) => a.y.CompareTo(b.y)); // 北から
+        int mainIndex = tiles.Count / 2;
+        Vector3 mainCenter = ToWorld(tiles[mainIndex], svgW, svgH);
+
         group.name = "Goal_" + side;
-        goalArea.SetParent(null, true);
-        group.SetPositionAndRotation(new Vector3(center.x, 0f, center.z), Quaternion.identity);
-        goalArea.SetParent(group, true);
+        mainArea.SetParent(null, true);
+        group.SetPositionAndRotation(new Vector3(mainCenter.x, 0f, mainCenter.z), Quaternion.identity);
+        mainArea.SetParent(group, true);
+
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            bool isMain = i == mainIndex;
+            Transform area = mainArea;
+            if (!isMain)
+            {
+                area = UnityEngine.Object.Instantiate(mainArea.gameObject, group).transform;
+                area.name = $"GoalArea_{side}_{(i < mainIndex ? "North" : "South")}{(tiles.Count > 3 ? i.ToString() : "")}";
+            }
+
+            SetupGoalArea(group, area, tiles[i], svgW, svgH, transporter, rotY, !isMain);
+        }
+    }
+
+    static void SetupGoalArea(Transform group, Transform goalArea, Tile t, float svgW, float svgH, GameObject transporter, float rotY, bool sub)
+    {
+        Vector3 center = ToWorld(t, svgW, svgH);
         goalArea.SetPositionAndRotation(new Vector3(center.x, 2.5f, center.z), Quaternion.identity);
 
         BoxCollider trigger = goalArea.GetComponent<BoxCollider>();
@@ -440,7 +509,7 @@ public static class TempDiamondStageBuilder
         trigger.size = new Vector3(t.w * MetersPerPx, 5f, t.h * MetersPerPx);
 
         GameObject visual = (GameObject)PrefabUtility.InstantiatePrefab(transporter, group);
-        visual.name = "SM_Transporter";
+        visual.name = sub ? "SM_Transporter_" + goalArea.name.Replace("GoalArea_", "") : "SM_Transporter";
         visual.transform.SetPositionAndRotation(new Vector3(center.x, FloorY, center.z), Quaternion.Euler(0f, rotY, 0f));
 
         MeshCollider collider = visual.AddComponent<MeshCollider>();
@@ -463,6 +532,7 @@ public static class TempDiamondStageBuilder
         SerializedObject so = new SerializedObject(goalArea.GetComponent<SpaceJunkGoal>());
         so.FindProperty("padRenderer").objectReferenceValue = visual.GetComponent<MeshRenderer>();
         so.FindProperty("introVisual").objectReferenceValue = visual.transform;
+        so.FindProperty("subGoal").boolValue = sub;
         so.ApplyModifiedPropertiesWithoutUndo();
     }
 

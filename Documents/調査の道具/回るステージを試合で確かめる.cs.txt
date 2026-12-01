@@ -176,6 +176,10 @@ public static class TempSpinProbe
                     lastDump = Time.time;
                     Report();
                 }
+                // 回ったあとのゴールに、物資を1つ置いてみる（点が入れば、ゴールと渦がステージと一緒に動いている。2026/12/1）。
+                // 20秒：西の北のゴール（無ければ西のメイン）、40秒：東のメイン
+                if (!dropped20 && Time.time - playStart >= 20f) { dropped20 = true; DropInto("GoalArea_West_North", "GoalArea_West"); }
+                if (!dropped40 && Time.time - playStart >= 40f) { dropped40 = true; DropInto("GoalArea_East", "GoalArea_East"); }
                 if (Time.time - playStart >= SessionState.GetFloat(SecondsKey, 60f))
                 {
                     Report();
@@ -183,6 +187,30 @@ public static class TempSpinProbe
                 }
                 break;
         }
+    }
+
+    private static bool dropped20, dropped40;
+
+    /// <summary>名前のゴールの真上に、だれもつかんでいない物資を1つ置く（ホストなので物理を動かせる）。</summary>
+    private static void DropInto(string goalName, string fallback)
+    {
+        SpaceJunkGoal goal = SpaceJunkGoal.All.FirstOrDefault(g => g != null && g.name == goalName)
+                          ?? SpaceJunkGoal.All.FirstOrDefault(g => g != null && g.name == fallback);
+        HookableObject item = HookableObject.All.FirstOrDefault(h => h != null && !h.IsVanished && !h.IsHooked &&
+                                                                     h.GetComponent<SpaceJunkMaterial>() != null);
+        if (goal == null || item == null)
+        {
+            Debug.Log($"[SPIN] DROP できない goal={goal} item={item}");
+            return;
+        }
+
+        Vector3 p = goal.transform.position;
+        item.Body.position = new Vector3(p.x, 1.2f, p.z);
+        item.Body.linearVelocity = Vector3.zero;
+        GoalEffect vortex = GoalEffect.In(goal.gameObject.scene);
+        string area = vortex != null && vortex.TryGetArea(goal, out GoalEffect.Area a) ? a.Center.ToString("F1") : "-";
+        SpaceJunkRound round = SpaceJunkRound.Current;
+        Debug.Log($"[SPIN] DROP {item.name} → {goal.name}（sub={goal.IsSubGoal} owner={goal.OwnerTeam}）goal={p:F1} 渦の中心={area} 点 team0={round.ScoreOf(0)} team1={round.ScoreOf(1)}");
     }
 
     private static float Angle()
@@ -207,7 +235,9 @@ public static class TempSpinProbe
         }
 
         int onStage = HookableObject.All.Count(h => h != null && h.transform.position.y > -1f);
-        string goals = string.Join(" ", SpaceJunkGoal.All.Where(g => g != null).Select(g => $"{g.name}={g.transform.position:F1}"));
+        GoalEffect vortex = SpaceJunkGoal.All.Count > 0 && SpaceJunkGoal.All[0] != null ? GoalEffect.In(SpaceJunkGoal.All[0].gameObject.scene) : null;
+        string goals = string.Join(" ", SpaceJunkGoal.All.Where(g => g != null).Select(g =>
+            $"{g.name}={g.transform.position:F1}/渦{(vortex != null && vortex.TryGetArea(g, out GoalEffect.Area a) ? a.Center.ToString("F1") : "-")}"));
         string bots = string.Join(" ", Object.FindObjectsByType<SweeperBot>(FindObjectsSortMode.None).Select(b => $"{b.name}={b.transform.position:F1}"));
         Debug.Log($"[SPIN] t={Time.time - playStart:0.0} angle={Angle():0.00} {score} host {host} items={HookableObject.All.Count} onStage={onStage}");
         Debug.Log($"[SPIN]   goals {goals}");
