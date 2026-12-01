@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>
 /// **プレイヤーの頭の上に出す、名前のタグ。**（2026/10/6・大槻さん）
@@ -6,23 +8,29 @@ using UnityEngine;
 /// ・タイトル画面で入れた名前を出す（入れていなければ仮の名前）。名前はホストが全員に配っている
 ///   （<see cref="SpaceJunkSession.NameOf"/>）
 /// ・文字の色は**その人のチームの色**。黒い影を付けて、明るい床の上でも読めるようにしてある
-/// ・**いつもカメラのほうを向く**（カメラが回っても読める）
 ///
-/// 見た目は **`Assets/Resources/PlayerNameplate.prefab`** のインスペクターで変えられる（高さ・文字の大きさ・影・自分の名前も出すか）。
+/// **2026/12/1 から、画面に重ねる文字（UI）で出している**（大槻さんの依頼）。
+/// 前は 3D の世界に浮かべた文字で、足もとから 2.6m 上に置いていた。斜めに見下ろす遠近のあるカメラでは、
+/// 画面の上（奥）ほど頭とのすき間が大きく見え、タグが頭から離れて「ずれて」見えた。
+/// いまは毎フレーム、頭の位置が画面のどこに映るかを求め、そこから決まった量だけ上に文字を置く。
+/// だから画面のどこでも、頭のすぐ上に同じ大きさで出る。
+///
+/// 見た目は **`Assets/Resources/PlayerNameplate.prefab`** のインスペクターで変えられる（頭の高さ・すき間・文字の大きさ・影・自分の名前も出すか）。
 /// 全員のプレイヤーに、<see cref="SpaceJunkPlayerSetup"/> がこのプレハブを付ける。
-/// 文字は日本語なので、フォントは再生したときにパソコンから借りる（<see cref="UiFont"/>。保存できないため）。
+/// 文字は、全員のタグで共有する画面（Canvas）に作る。この部品が消えると、その文字も消す。
 /// </summary>
+[DefaultExecutionOrder(11000)] // 始まりの演出（10000）がカメラを動かしたあとに置く。先に置くと1フレーム遅れて揺れる
 public class SpaceJunkNameplate : MonoBehaviour
 {
     [Header("場所と大きさ")]
-    [Tooltip("プレイヤーの足もとから、どれだけ上に出すか（m）")]
-    [SerializeField] private float height = 2.6f;
+    [Tooltip("プレイヤーの足もとから頭のてっぺんまでの高さ（m）。ここが画面に映る点の上に文字を置く")]
+    [SerializeField] private float headHeight = 1.1f;
 
-    [Tooltip("文字の大きさの倍率。0.05 で、文字の高さがだいたい 0.3m")]
-    [SerializeField] private float characterSize = 0.05f;
+    [Tooltip("頭から文字の下までのすき間（1920×1080 の画面での大きさ。窓の大きさに合わせて伸び縮みする）")]
+    [SerializeField] private float gap = 12f;
 
-    [Tooltip("フォントの細かさ（大きいほどきれいだが重い）")]
-    [SerializeField] private int fontSize = 64;
+    [Tooltip("文字の大きさ（1920×1080 の画面での大きさ。窓の大きさに合わせて伸び縮みする）")]
+    [SerializeField] private int fontSize = 30;
 
     [Header("見た目")]
     [Tooltip("ON：文字をチームの色にする。OFF：Fixed Color にする")]
@@ -34,8 +42,8 @@ public class SpaceJunkNameplate : MonoBehaviour
     [Tooltip("文字の影の色")]
     [SerializeField] private Color shadowColor = new Color(0f, 0f, 0f, 0.85f);
 
-    [Tooltip("影をずらす量（m）")]
-    [SerializeField] private float shadowOffset = 0.035f;
+    [Tooltip("影をずらす量（1920×1080 の画面での大きさ）")]
+    [SerializeField] private float shadowOffset = 2f;
 
     [Tooltip("自分の頭の上にも出すか")]
     [SerializeField] private bool showOwnName = true;
@@ -43,83 +51,172 @@ public class SpaceJunkNameplate : MonoBehaviour
     /// <summary>名前を出す相手のプレイヤー。いなくなったら、このタグも消す。</summary>
     private SweeperNetPlayer owner;
 
-    /// <summary>名前の文字（チームの色）。</summary>
-    private TextMesh text;
+    /// <summary>相手のプレイヤーの体の係。ロビーで体を隠している間は、タグも出さない。</summary>
+    private SpaceJunkPlayerSetup ownerSetup;
 
-    /// <summary>文字の影（同じ文字を黒くして、少しずらして後ろに置いたもの）。</summary>
-    private TextMesh shadow;
+    /// <summary>名前の文字（チームの色）。共有の画面の子として作る。</summary>
+    private Text text;
 
     /// <summary>
-    /// 文字と影をまとめた子。出す・隠すはこれの ON/OFF で行う
-    /// （この部品自身を OFF にすると LateUpdate が止まり、また出すときに気づけなくなるため）。
+    /// 全員のタグを描く画面（Canvas）。最初のタグが作り、シーンが変わっても残す
+    /// （プレイヤーもシーンをまたいで残るため）。
     /// </summary>
-    private GameObject visual;
-
-    /// <summary>もともとの大きさ。始まりの演出で強調するとき（<see cref="SpaceJunkGoalFlyIntro"/>）は、これに倍率を掛ける。</summary>
-    private Vector3 baseScale;
+    private static Canvas sharedCanvas;
 
     /// <summary>どのプレイヤーの名前を出すかを決める。</summary>
     public void Attach(SweeperNetPlayer player)
     {
         owner = player;
+        ownerSetup = player != null ? player.GetComponent<SpaceJunkPlayerSetup>() : null;
+    }
+
+    /// <summary>
+    /// 頭が映る画面の点（<see cref="Camera.WorldToScreenPoint(Vector3)"/> の値）から、共有の画面の中で文字の下の真ん中を置く点を求める。
+    /// <paramref name="scaleFactor"/> は画面の倍率（窓が 1920×1080 の何倍か）、<paramref name="gapAbove"/> は 1920×1080 での頭とのすき間。
+    /// 頭がカメラの後ろにあるときは false（画面の点が反対側に出てしまうため、出さない）。
+    /// </summary>
+    public static bool TryToCanvasPoint(Vector3 screenPoint, float scaleFactor, float gapAbove, out Vector2 point)
+    {
+        if (screenPoint.z <= 0f || scaleFactor <= 0f)
+        {
+            point = Vector2.zero;
+            return false;
+        }
+
+        point = new Vector2(screenPoint.x / scaleFactor, screenPoint.y / scaleFactor + gapAbove);
+        return true;
+    }
+
+    /// <summary>
+    /// 画面のいちばん手前に映っているカメラ（depth がいちばん大きいもの）を選ぶ。無ければ null。
+    /// テクスチャに描くカメラ（勝利演出のメンバー紹介）、背景を塗らず下の絵が透けるカメラ、画面の一部だけに映すカメラは数えない
+    /// （どれも、その下のカメラの絵が画面に残るため）。
+    /// </summary>
+    public static Camera FrontCamera(IReadOnlyList<Camera> cameras)
+    {
+        Camera front = null;
+        foreach (Camera camera in cameras)
+        {
+            if (camera == null || !camera.isActiveAndEnabled || camera.targetTexture != null
+                || camera.clearFlags == CameraClearFlags.Depth || camera.clearFlags == CameraClearFlags.Nothing
+                || camera.rect.width < 1f || camera.rect.height < 1f)
+            {
+                continue;
+            }
+
+            if (front == null || camera.depth > front.depth)
+            {
+                front = camera;
+            }
+        }
+
+        return front;
+    }
+
+    /// <summary>そのカメラが、その層（プレイヤーの層）を映しているか。カメラが無ければ false。</summary>
+    public static bool Sees(Camera camera, int layer)
+    {
+        return camera != null && (camera.cullingMask & (1 << layer)) != 0;
+    }
+
+    /// <summary><see cref="CurrentFrontCamera"/> がカメラを集めるときの入れ物（使い回してごみを減らす）。</summary>
+    private static Camera[] cameraBuffer = new Camera[8];
+
+    /// <summary>このフレームで選んだ手前のカメラ（全員のタグで1回だけ選ぶ）。</summary>
+    private static Camera frontThisFrame;
+    private static int frontFrame = -1;
+
+    /// <summary>いま動いているカメラの中から、画面のいちばん手前のものを選ぶ（1フレームに1回だけ数え直す）。</summary>
+    private static Camera CurrentFrontCamera()
+    {
+        if (frontFrame == Time.frameCount)
+        {
+            return frontThisFrame;
+        }
+
+        if (cameraBuffer.Length < Camera.allCamerasCount)
+        {
+            cameraBuffer = new Camera[Camera.allCamerasCount * 2];
+        }
+
+        int count = Camera.GetAllCameras(cameraBuffer);
+        frontThisFrame = FrontCamera(new System.ArraySegment<Camera>(cameraBuffer, 0, count));
+        frontFrame = Time.frameCount;
+        return frontThisFrame;
     }
 
     private void Awake()
     {
-        baseScale = transform.localScale;
-        Font font = UiFont.Find(fontSize);
+        text = CreateText();
+        text.gameObject.SetActive(false);
+    }
 
-        visual = new GameObject("Visual");
-        visual.transform.SetParent(transform, false);
-
-        // 影は右下へずらし、0.01m だけ奥（カメラから遠い側）に置いて、文字の後ろに見えるようにする。
-        // 描く順番は Sorting Order で「影 → 文字」に決める（下の ShadowSortingOrder）
-        shadow = CreateText("Shadow", font, shadowColor, ShadowSortingOrder);
-        shadow.transform.localPosition = new Vector3(shadowOffset, -shadowOffset, 0.01f);
-
-        text = CreateText("Text", font, fixedColor, TextSortingOrder);
+    private void OnDestroy()
+    {
+        if (text != null)
+        {
+            Destroy(text.gameObject);
+        }
     }
 
     /// <summary>
-    /// 影と文字を描く順番（Sorting Order。大きいほど後に描かれて手前に見える）。**影を必ず文字より先に描く**（2026/10/28）。
-    /// 文字も影も半透明の扱いなので、順番を決めないとカメラからの距離で並べられ、
-    /// カメラの角度によっては**影が文字の上に重なって**見えた（大槻さんの報告）。
-    /// どの名前のタグの影も、どの名前のタグの文字より先に描かれるので、タグどうしが重なっても影が文字にかぶらない。
+    /// 全員のタグを描く画面を用意する。ほかの画面の文字（試合の案内・ポーズ画面など）より後ろに描く。
+    /// 位置と大きさは 1920×1080 の画面での値で、窓の大きさに合わせて伸び縮みする。
     /// </summary>
-    private const int ShadowSortingOrder = 0;
-    private const int TextSortingOrder = 1;
-
-    /// <summary>文字を1つ作り、<see cref="visual"/> の子にする。下の真ん中を基準に置く（頭の真上に文字が乗るように）。</summary>
-    private TextMesh CreateText(string name, Font font, Color color, int sortingOrder)
+    private static Canvas SharedCanvas()
     {
-        GameObject textObject = new GameObject(name, typeof(TextMesh));
-        textObject.transform.SetParent(visual.transform, false);
-
-        TextMesh mesh = textObject.GetComponent<TextMesh>();
-        mesh.font = font;
-        mesh.fontSize = fontSize;
-        mesh.characterSize = characterSize;
-        mesh.anchor = TextAnchor.LowerCenter;
-        mesh.alignment = TextAlignment.Center;
-        mesh.color = color;
-
-        // 文字の絵はフォントの素材に入っているので、それを使う（借りられなかったときは元のまま）。
-        // 名前のタグが床に影を落とさないよう、影は落とさず受けもしない
-        MeshRenderer meshRenderer = textObject.GetComponent<MeshRenderer>();
-        if (font != null)
+        if (sharedCanvas != null)
         {
-            meshRenderer.sharedMaterial = font.material;
+            return sharedCanvas;
         }
-        meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        meshRenderer.receiveShadows = false;
-        meshRenderer.sortingOrder = sortingOrder;
 
-        return mesh;
+        GameObject root = new GameObject("PlayerNameplates", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+        DontDestroyOnLoad(root);
+
+        sharedCanvas = root.GetComponent<Canvas>();
+        sharedCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        sharedCanvas.sortingOrder = -10; // ほかのどの画面よりも後ろ（いちばん後ろの物が 0）
+
+        // ほかの画面と同じく、1920×1080 を基準に、幅と高さの中間（0.5）で合わせて伸び縮みさせる
+        CanvasScaler scaler = root.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        return sharedCanvas;
+    }
+
+    /// <summary>名前の文字を1つ作る。左下を基準に置き、文字の下の真ん中を頭の上の点に合わせる。</summary>
+    private Text CreateText()
+    {
+        GameObject textObject = new GameObject("Nameplate", typeof(RectTransform), typeof(Text), typeof(Shadow));
+        textObject.transform.SetParent(SharedCanvas().transform, false);
+
+        RectTransform rect = (RectTransform)textObject.transform;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.zero;
+        rect.pivot = new Vector2(0.5f, 0f);
+        rect.sizeDelta = new Vector2(600f, fontSize * 1.5f);
+
+        Text label = textObject.GetComponent<Text>();
+        label.font = UiFont.Find(fontSize);
+        label.fontSize = fontSize;
+        label.alignment = TextAnchor.LowerCenter;
+        label.horizontalOverflow = HorizontalWrapMode.Overflow;
+        label.verticalOverflow = VerticalWrapMode.Overflow;
+        label.raycastTarget = false; // 名前の上でもクリックやポインターを邪魔しない
+        label.color = fixedColor;
+
+        Shadow labelShadow = textObject.GetComponent<Shadow>();
+        labelShadow.effectColor = shadowColor;
+        labelShadow.effectDistance = new Vector2(shadowOffset, -shadowOffset);
+
+        return label;
     }
 
     private void LateUpdate()
     {
-        // 相手のプレイヤーが抜けた（消えた）ら、タグも片付ける
+        // 相手のプレイヤーが抜けた（消えた）ら、タグも片付ける（文字は OnDestroy で消す）
         if (owner == null)
         {
             Destroy(gameObject);
@@ -130,9 +227,32 @@ public class SpaceJunkNameplate : MonoBehaviour
         // 1台で複数人のときは、このPCの人どうしを見分けられるように自分たちの名前も出す（2026/10/7）
         bool show = session != null && owner.IsSpawned && (showOwnName || !owner.IsOwner || LocalMultiplayer.IsActive);
 
-        if (visual.activeSelf != show)
+        // ロビーで体を隠している間（出現場所へ着くまで）は、タグも出さない
+        show &= ownerSetup == null || !ownerSetup.VisualsHidden;
+
+        // ラウンドの結果画面のように、プレイヤーを映さないカメラが画面全体を上から塗っている間は出さない
+        // （タグはどのカメラの絵よりも上に描かれるので、出すと結果画面を突き抜けて見える。2026/12/1・大槻さんの報告）
+        Camera front = CurrentFrontCamera();
+        show &= front == null || Sees(front, owner.gameObject.layer);
+
+        // 頭が画面のどこに映るかを求める。
+        // 始まりの演出中は、ふだんのカメラの上に重ねた演出のカメラで見る（2026/10/27。10/28 に降りてくる演出のぶんも足した）
+        Camera view = SpaceJunkGoalFlyIntro.ViewCamera != null ? SpaceJunkGoalFlyIntro.ViewCamera
+            : SpaceJunkLandingIntro.ViewCamera != null ? SpaceJunkLandingIntro.ViewCamera
+            : Camera.main;
+
+        Vector2 point = Vector2.zero;
+        if (show)
         {
-            visual.SetActive(show);
+            // ロビーでは体が大きくなるので、頭の高さも体の大きさに合わせる
+            Vector3 head = owner.transform.position + Vector3.up * (headHeight * owner.transform.lossyScale.y);
+            show = view != null
+                && TryToCanvasPoint(view.WorldToScreenPoint(head), SharedCanvas().scaleFactor, gap, out point);
+        }
+
+        if (text.gameObject.activeSelf != show)
+        {
+            text.gameObject.SetActive(show);
         }
 
         if (!show)
@@ -140,27 +260,17 @@ public class SpaceJunkNameplate : MonoBehaviour
             return;
         }
 
-        // 頭の上に置き、カメラのほうを向ける（プレイヤーが回っても、タグは回らない）。
-        // 始まりの演出中は、ふだんのカメラの上に重ねた演出のカメラのほうを向ける（2026/10/27。10/28 に降りてくる演出のぶんも足した）
-        transform.position = owner.transform.position + Vector3.up * height;
-
-        Camera view = SpaceJunkGoalFlyIntro.ViewCamera != null ? SpaceJunkGoalFlyIntro.ViewCamera
-            : SpaceJunkLandingIntro.ViewCamera != null ? SpaceJunkLandingIntro.ViewCamera
-            : Camera.main;
-        if (view != null)
-        {
-            transform.rotation = view.transform.rotation;
-        }
+        RectTransform rect = text.rectTransform;
+        rect.anchoredPosition = point;
 
         // 始まりの演出で、順番に強調されている間だけ大きくなる（ふだんは倍率 1）
-        transform.localScale = baseScale * SpaceJunkGoalFlyIntro.NameEmphasisOf(owner);
+        rect.localScale = Vector3.one * SpaceJunkGoalFlyIntro.NameEmphasisOf(owner);
 
         // 人ごとの番号で引く（1台で複数人の2人目以降も、自分の名前とチームが出るように）
         string label = session.NameOf(owner.PlayerKey);
         if (text.text != label)
         {
             text.text = label;
-            shadow.text = label;
         }
 
         // チームはロビーで変わることがあるので、色は毎フレーム合わせる（影の色は変えない）
