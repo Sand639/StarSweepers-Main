@@ -1,0 +1,714 @@
+// 【道具の控え】大槻さんの設計図（ステージ案2.svg）から、電車の交差点のステージ（STAGE_TrainCross）を作る。2026/12/1・Claude Code
+//
+// 元にしたのは「SVGからひし形のステージを作る.cs.txt」。部品の決まりは オブジェクトデータ_02.svg（電車出現ポイントが増えた）。
+//
+// 使い方：
+//   1. このファイルを Assets/Scripts/Game/Match/Editor/TempTrainCrossBuilder.cs として一時的に置く（Unity は閉じておく）
+//   2. 下の SvgDir（SVG の置き場所）と OutDir（画像と結果の書き出し先）を、自分のPCの場所に直す
+//   3. Unity.exe -batchmode -quit -projectPath … -executeMethod TempTrainCrossBuilder.Run      … シーンを作り直し、上からの画像を書き出す（-nographics は付けない）
+//   4. Unity.exe -batchmode -quit -projectPath … -executeMethod TempTrainCrossBuilder.Register … マップの一覧・ビルドの一覧に入れて点検する（初回だけでよい）
+//   5. Unity.exe -batchmode -quit -projectPath … -executeMethod TempTrainCrossBuilder.Report   … 開き直して保存し直し、通信の番号を確かめる（Run のあと毎回、別に起動して行う）
+//   6. 終わったら Assets に置いた .cs と .meta を消す（Assets の中にはコミットしない）
+//
+// Run は、シーンがまだ無ければ STAGE_GlassChecker（ガラスマップ3）を複製して作り、すでにあれば中身だけ作り直す。
+// 作り直すと、Stage の下の Ground・Edges・Goal_West・Goal_East、SpawnZone_〜、BombPoints・HeavyDebrisPoint・TrainWaves は消える。
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using Unity.Netcode;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+public static class TempTrainCrossBuilder
+{
+    const string SvgPath = @"C:\Users\yziku\Desktop\StarSweepers\ステージ設計\SVG\ステージ案2.svg";
+    const string OutDir = @"C:\Users\yziku\AppData\Local\Temp\claude\6918af49c9fc72ff\6a5af132-3e26-418f-a06f-c531b68f657b\scratchpad\";
+    const string SourceScene = "Assets/Scenes/Stage/STAGE_GlassChecker.unity";
+    const string Scene = "Assets/Scenes/Stage/STAGE_TrainCross.unity";
+    const string DisplayName = "電車の交差点（仮）";
+    const string WarningMaterialPath = "Assets/Art/Materials/TrainWarning.mat";
+    const string TrainMaterialPath = "Assets/Art/Materials/SpaceJunkTrain.mat";
+
+    const float MetersPerPx = 0.03f;
+    const int CellPx = 50;
+    const float FloorY = -0.25f;
+    const float EdgeY = FloorY;
+    const float CornerY = FloorY - 0.35f;
+    const float CornerOffset = 0.125f;
+    const float BombY = 0.6f;
+    const float HeavyY = 1.2f;
+
+    // 物資：3秒ごとに3個（2026/12/1・大槻さん「3秒間に3個の物資を出すよ みたいな調整」）。最大30個・始まりに9個
+    const int MaxObjects = 30;
+    const int InitialSpawnCount = 9;
+    const float SpawnIntervalSeconds = 3f;
+    const int SpawnCountPerInterval = 3;
+
+    enum Kind { Floor, Glass, Goal, SpawnArea, Heavy, Bomb, TrainSpawn }
+
+    struct Tile
+    {
+        public Kind kind;
+        public int x, y, w, h;
+    }
+
+    static readonly StringBuilder report = new StringBuilder();
+
+    public static void Run()
+    {
+        try
+        {
+            Build();
+        }
+        catch (Exception e)
+        {
+            report.AppendLine("ERROR " + e);
+            Debug.LogError(e);
+        }
+
+        File.WriteAllText(OutDir + "traincross_build_report.txt", report.ToString(), new UTF8Encoding(false));
+    }
+
+    public static void Register()
+    {
+        try
+        {
+            SpaceJunkMapList list = SpaceJunkMapListSetup.EnsureList();
+            SpaceJunkMapListSetup.AddMap(Scene, true);
+            SerializedObject so = new SerializedObject(list);
+            SerializedProperty maps = so.FindProperty("maps");
+            for (int m = 0; m < maps.arraySize; m++)
+            {
+                SerializedProperty entry = maps.GetArrayElementAtIndex(m);
+                if (entry.FindPropertyRelative("scenePath").stringValue == Scene)
+                {
+                    entry.FindPropertyRelative("displayName").stringValue = DisplayName;
+                }
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(list);
+            AssetDatabase.SaveAssets();
+            list.RegisterInBuildSettings();
+
+            EditorSceneManager.OpenScene(Scene, OpenSceneMode.Single);
+            SpaceJunkSetup.VerifyMap(Scene);
+            SpaceJunkMapListSetup.RefreshGoalInfo();
+            AssetDatabase.SaveAssets();
+            report.AppendLine("REGISTER OK");
+        }
+        catch (Exception e)
+        {
+            report.AppendLine("ERROR " + e);
+            Debug.LogError(e);
+        }
+
+        File.WriteAllText(OutDir + "traincross_register_report.txt", report.ToString(), new UTF8Encoding(false));
+    }
+
+    /// <summary>開き直して保存し直し（写したゴールなどの通信の番号をファイルに入れる）、番号を書き出す。</summary>
+    public static void Report()
+    {
+        foreach (string path in new[] { SourceScene, Scene })
+        {
+            var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+            if (path != SourceScene)
+            {
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+
+            report.AppendLine(path);
+            foreach (NetworkObject no in UnityEngine.Object.FindObjectsByType<NetworkObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                SerializedObject so = new SerializedObject(no);
+                report.AppendLine($"  {no.name} hash={(uint)so.FindProperty("GlobalObjectIdHash").longValue}");
+            }
+        }
+
+        File.WriteAllText(OutDir + "traincross_hash_report.txt", report.ToString(), new UTF8Encoding(false));
+    }
+
+    static void Build()
+    {
+        List<Tile> tiles = ReadSvg(SvgPath, out float svgW, out float svgH);
+
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(Scene) == null && !AssetDatabase.CopyAsset(SourceScene, Scene))
+        {
+            throw new Exception("複製に失敗: " + Scene);
+        }
+
+        var scene = EditorSceneManager.OpenScene(Scene, OpenSceneMode.Single);
+
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.name == "BombPoints" || root.name == "HeavyDebrisPoint" || root.name == "TrainWaves" ||
+                (root.name.StartsWith("SpawnZone_") && root.name != "SpawnZone_Center"))
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        Transform stage = FindRoot(scene, "Stage").transform;
+        Transform ground = stage.Find("Ground");
+        for (int i = ground.childCount - 1; i >= 0; i--)
+        {
+            UnityEngine.Object.DestroyImmediate(ground.GetChild(i).gameObject);
+        }
+
+        Transform oldGlass = stage.Find("Glass");
+        if (oldGlass != null) UnityEngine.Object.DestroyImmediate(oldGlass.gameObject);
+        Transform edgeParent = RecreateChild(stage, "Edges");
+
+        GameObject platform = Load("Assets/Art/Models/SM_Platform.fbx");
+        GameObject transporter = Load("Assets/Art/Models/SM_Transporter.fbx");
+        GameObject edge = Load("Assets/Art/Models/SM_Edge.fbx");
+        GameObject halfEdge = Load("Assets/Art/Models/SM_Half_Edge.fbx");
+        GameObject corner = Load("Assets/Art/Models/SM_Corner.fbx");
+
+        int floors = 0;
+        List<Tile> goals = new List<Tile>(), bombs = new List<Tile>(), heavies = new List<Tile>(), areas = new List<Tile>(), trains = new List<Tile>();
+
+        foreach (Tile t in tiles)
+        {
+            Vector3 center = ToWorld(t, svgW, svgH);
+            switch (t.kind)
+            {
+                case Kind.Goal: goals.Add(t); continue;
+                case Kind.Bomb: bombs.Add(t); continue;
+                case Kind.Heavy: heavies.Add(t); continue;
+                case Kind.SpawnArea: areas.Add(t); continue;
+                case Kind.TrainSpawn: trains.Add(t); continue;
+                case Kind.Glass: throw new Exception("この道具はガラスに対応していません");
+            }
+
+            if (t.w != 100 || t.h != 100) throw new Exception($"床の大きさ {t.w}×{t.h} に合う部品がありません（1×1 だけ対応）");
+
+            GameObject floor = (GameObject)PrefabUtility.InstantiatePrefab(platform, ground);
+            floor.name = $"Floor_{t.x}_{t.y}";
+            Bounds mesh = floor.GetComponent<MeshFilter>().sharedMesh.bounds;
+            floor.transform.SetPositionAndRotation(new Vector3(center.x, -mesh.max.y, center.z), Quaternion.identity);
+            BoxCollider box = floor.AddComponent<BoxCollider>();
+            box.center = mesh.center;
+            box.size = mesh.size;
+            floors++;
+        }
+
+        List<Tile> solid = tiles.FindAll(t => t.kind == Kind.Floor || t.kind == Kind.Goal);
+        PlaceEdges(solid, svgW, svgH, edgeParent, edge, halfEdge, corner, out int edges, out int corners);
+
+        List<Tile> west = goals.FindAll(g => g.x + g.w * 0.5f < svgW * 0.5f);
+        List<Tile> east = goals.FindAll(g => g.x + g.w * 0.5f >= svgW * 0.5f);
+        if (west.Count == 0 || east.Count == 0) throw new Exception($"ゴールが西 {west.Count}・東 {east.Count} 個です（両側に要る）");
+        SetupGoals(stage, "West", west, svgW, svgH, transporter, 90f);
+        SetupGoals(stage, "East", east, svgW, svgH, transporter, 270f);
+
+        // 素材の出る範囲：ピンクの範囲ごとに1つ（1つ目は SpawnZone_Center を使い、2つ目からは写す）
+        if (areas.Count == 0) throw new Exception("物資スポーンエリアがありません");
+        areas.Sort((a, b) => a.y.CompareTo(b.y));
+        Transform firstZone = FindRoot(scene, "SpawnZone_Center").transform;
+        Transform[] zones = new Transform[areas.Count];
+        string areaText = "";
+        for (int i = 0; i < areas.Count; i++)
+        {
+            Transform zone = i == 0 ? firstZone : UnityEngine.Object.Instantiate(firstZone.gameObject).transform;
+            zone.name = i == 0 ? "SpawnZone_Center" : $"SpawnZone_{i + 1}";
+            Vector3 c = ToWorld(areas[i], svgW, svgH);
+            zone.SetPositionAndRotation(new Vector3(c.x, 0f, c.z), Quaternion.identity);
+            zone.localScale = new Vector3(areas[i].w * MetersPerPx, 1f, areas[i].h * MetersPerPx);
+            zones[i] = zone;
+            areaText += $" {zone.localScale.x}m×{zone.localScale.z}m@({c.x},{c.z})";
+        }
+
+        SpaceJunkSpawner spawner = UnityEngine.Object.FindFirstObjectByType<SpaceJunkSpawner>();
+        SerializedObject spawnerSo = new SerializedObject(spawner);
+        SerializedProperty zoneList = spawnerSo.FindProperty("spawnZones");
+        zoneList.arraySize = zones.Length;
+        for (int i = 0; i < zones.Length; i++) zoneList.GetArrayElementAtIndex(i).objectReferenceValue = zones[i];
+        spawnerSo.FindProperty("maxObjects").intValue = MaxObjects;
+        spawnerSo.FindProperty("initialSpawnCount").intValue = InitialSpawnCount;
+        spawnerSo.FindProperty("spawnIntervalSeconds").floatValue = SpawnIntervalSeconds;
+        spawnerSo.FindProperty("spawnCountPerInterval").intValue = SpawnCountPerInterval;
+        spawnerSo.FindProperty("requireGroundBelow").boolValue = true;
+        spawnerSo.ApplyModifiedPropertiesWithoutUndo();
+
+        PlacePoints(scene, "Assets/Prefabs/Gimmick/BombPoints.prefab", "BombPoints", bombs, BombY, svgW, svgH);
+        PlacePoints(scene, "Assets/Prefabs/Gimmick/HeavyDebrisPoint.prefab", "HeavyDebrisPoint", heavies, HeavyY, svgW, svgH);
+
+        string trainText = BuildTrains(scene, tiles, trains, svgW, svgH);
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+
+        report.AppendLine($"STAGE_TrainCross: 床 {floors} 枚・ゴール 西 {west.Count}・東 {east.Count}・縁 {edges} 本・角 {corners} 本・" +
+                          $"大きさ {svgW * MetersPerPx}m×{svgH * MetersPerPx}m・素材の範囲{areaText}・爆弾 {bombs.Count}・重いデブリ {heavies.Count}・{trainText}");
+        Snapshot("STAGE_TrainCross", svgW * MetersPerPx, svgH * MetersPerPx);
+    }
+
+    /// <summary>
+    /// 電車出現ポイント（赤）から線路を作る。床の左右にあるものは横の線路（同じ行の左右を1本に）、上下にあるものは縦の線路（同じ列の上下を1本に）。
+    /// 線路は、両端の電車出現ポイントの真ん中から真ん中まで＋1マス。
+    /// </summary>
+    static string BuildTrains(UnityEngine.SceneManagement.Scene scene, List<Tile> tiles, List<Tile> spawns, float svgW, float svgH)
+    {
+        if (spawns.Count == 0) return "線路なし";
+
+        int minX = int.MaxValue, maxX = int.MinValue, minY = int.MaxValue, maxY = int.MinValue;
+        foreach (Tile t in tiles)
+        {
+            if (t.kind != Kind.Floor && t.kind != Kind.Goal) continue;
+            minX = Math.Min(minX, t.x); maxX = Math.Max(maxX, t.x + t.w);
+            minY = Math.Min(minY, t.y); maxY = Math.Max(maxY, t.y + t.h);
+        }
+
+        Dictionary<int, List<Tile>> rows = new Dictionary<int, List<Tile>>(), cols = new Dictionary<int, List<Tile>>();
+        foreach (Tile t in spawns)
+        {
+            if (t.x + t.w <= minX || t.x >= maxX)
+            {
+                if (!rows.ContainsKey(t.y)) rows[t.y] = new List<Tile>();
+                rows[t.y].Add(t);
+            }
+            else if (t.y + t.h <= minY || t.y >= maxY)
+            {
+                if (!cols.ContainsKey(t.x)) cols[t.x] = new List<Tile>();
+                cols[t.x].Add(t);
+            }
+            else
+            {
+                throw new Exception($"電車出現ポイント ({t.x},{t.y}) が床の外側にありません");
+            }
+        }
+
+        GameObject root = new GameObject("TrainWaves");
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, scene);
+        SpaceJunkTrainWaves waves = root.AddComponent<SpaceJunkTrainWaves>();
+
+        List<Transform> vertical = new List<Transform>(), horizontal = new List<Transform>();
+        foreach (KeyValuePair<int, List<Tile>> pair in Sorted(cols))
+        {
+            vertical.Add(MakeLane(root.transform, $"Lane_V_{pair.Key / 100}", pair.Value, true, svgW, svgH));
+        }
+        foreach (KeyValuePair<int, List<Tile>> pair in Sorted(rows))
+        {
+            horizontal.Add(MakeLane(root.transform, $"Lane_H_{pair.Key / 100}", pair.Value, false, svgW, svgH));
+        }
+
+        SerializedObject so = new SerializedObject(waves);
+        SetArray(so.FindProperty("verticalLanes"), vertical);
+        SetArray(so.FindProperty("horizontalLanes"), horizontal);
+        so.FindProperty("trainMaterial").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(TrainMaterialPath);
+        so.FindProperty("warningMaterial").objectReferenceValue = EnsureWarningMaterial();
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        return $"線路 縦 {vertical.Count} 本（長さ {(vertical.Count > 0 ? vertical[0].localScale.z : 0)}m）・横 {horizontal.Count} 本（長さ {(horizontal.Count > 0 ? horizontal[0].localScale.z : 0)}m）";
+    }
+
+    static IEnumerable<KeyValuePair<int, List<Tile>>> Sorted(Dictionary<int, List<Tile>> map)
+    {
+        List<KeyValuePair<int, List<Tile>>> list = new List<KeyValuePair<int, List<Tile>>>(map);
+        list.Sort((a, b) => a.Key.CompareTo(b.Key));
+        return list;
+    }
+
+    static Transform MakeLane(Transform parent, string name, List<Tile> ends, bool vertical, float svgW, float svgH)
+    {
+        Vector3 a = ToWorld(ends[0], svgW, svgH), b = a;
+        foreach (Tile t in ends)
+        {
+            Vector3 c = ToWorld(t, svgW, svgH);
+            if (vertical ? c.z < a.z : c.x < a.x) a = c;
+            if (vertical ? c.z > b.z : c.x > b.x) b = c;
+        }
+
+        Transform lane = new GameObject(name).transform;
+        lane.SetParent(parent, false);
+        lane.position = new Vector3((a.x + b.x) * 0.5f, 0f, (a.z + b.z) * 0.5f);
+        lane.rotation = vertical ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f);
+        float length = (vertical ? b.z - a.z : b.x - a.x) + CellPx * 2 * MetersPerPx;
+        lane.localScale = new Vector3(1f, 1f, length);
+        return lane;
+    }
+
+    static void SetArray(SerializedProperty array, List<Transform> items)
+    {
+        array.arraySize = items.Count;
+        for (int i = 0; i < items.Count; i++) array.GetArrayElementAtIndex(i).objectReferenceValue = items[i];
+    }
+
+    /// <summary>予告（AOE）の材質。無ければシェーダー StarSweepers/TrainWarning から作る。</summary>
+    static Material EnsureWarningMaterial()
+    {
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(WarningMaterialPath);
+        if (material != null) return material;
+
+        Shader shader = Shader.Find("StarSweepers/TrainWarning");
+        if (shader == null) throw new Exception("シェーダー StarSweepers/TrainWarning がありません");
+        material = new Material(shader) { name = "TrainWarning" };
+        AssetDatabase.CreateAsset(material, WarningMaterialPath);
+        AssetDatabase.SaveAssets();
+        return material;
+    }
+
+    static void PlacePoints(UnityEngine.SceneManagement.Scene scene, string prefabPath, string name, List<Tile> marks, float y, float svgW, float svgH)
+    {
+        if (marks.Count == 0) return;
+
+        GameObject root = (GameObject)PrefabUtility.InstantiatePrefab(Load(prefabPath), scene);
+        root.name = name;
+        root.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+
+        if (root.transform.childCount > marks.Count)
+        {
+            PrefabUtility.UnpackPrefabInstance(root, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            for (int i = root.transform.childCount - 1; i >= marks.Count; i--)
+            {
+                UnityEngine.Object.DestroyImmediate(root.transform.GetChild(i).gameObject);
+            }
+            report.AppendLine($"  {name}: 子が多いので、プレハブとのつながりを切って {marks.Count} か所にした");
+        }
+
+        while (root.transform.childCount < marks.Count)
+        {
+            Transform copy = new GameObject().transform;
+            copy.SetParent(root.transform, false);
+        }
+
+        marks.Sort((a, b) => a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x));
+        for (int i = 0; i < marks.Count; i++)
+        {
+            Transform point = root.transform.GetChild(i);
+            point.name = $"{name}_{i + 1}";
+            Vector3 c = ToWorld(marks[i], svgW, svgH);
+            point.position = new Vector3(c.x, y, c.z);
+        }
+    }
+
+    // ------------------------------------------------------------
+    // ここから下は「SVGからひし形のステージを作る」と同じ（SVG の読み方だけ、電車出現ポイントと 50px のマス目への合わせを足した）
+    // ------------------------------------------------------------
+
+    static void PlaceEdges(List<Tile> tiles, float svgW, float svgH, Transform parent,
+                           GameObject edge, GameObject halfEdge, GameObject corner, out int edgeCount, out int cornerCount)
+    {
+        HashSet<(int, int)> filled = new HashSet<(int, int)>();
+        foreach (Tile t in tiles)
+        {
+            for (int cx = t.x / CellPx; cx < (t.x + t.w) / CellPx; cx++)
+                for (int cy = t.y / CellPx; cy < (t.y + t.h) / CellPx; cy++)
+                    filled.Add((cx, cy));
+        }
+
+        bool Empty(int cx, int cy) => !filled.Contains((cx, cy));
+
+        edgeCount = 0;
+        int corners = 0;
+        HashSet<(int, int)> placedCorners = new HashSet<(int, int)>();
+
+        foreach (Tile t in tiles)
+        {
+            if (t.kind == Kind.Goal) continue;
+
+            int x0 = t.x / CellPx, x1 = (t.x + t.w) / CellPx;
+            int y0 = t.y / CellPx, y1 = (t.y + t.h) / CellPx;
+
+            edgeCount += EdgeRun(x0, y0, y1, c => Empty(x0 - 1, c), c => (t.x, c * CellPx), true, 0f);
+            edgeCount += EdgeRun(x1, y0, y1, c => Empty(x1, c), c => (t.x + t.w, c * CellPx), true, 180f);
+            edgeCount += EdgeRun(y0, x0, x1, c => Empty(c, y0 - 1), c => (c * CellPx, t.y), false, 90f);
+            edgeCount += EdgeRun(y1, x0, x1, c => Empty(c, y1), c => (c * CellPx, t.y + t.h), false, 270f);
+
+            TryCorner(x0, y0, Empty(x0 - 1, y0) && Empty(x0, y0 - 1), -1, -1);
+            TryCorner(x1, y0, Empty(x1, y0) && Empty(x1 - 1, y0 - 1), +1, -1);
+            TryCorner(x0, y1, Empty(x0 - 1, y1 - 1) && Empty(x0, y1), -1, +1);
+            TryCorner(x1, y1, Empty(x1, y1 - 1) && Empty(x1 - 1, y1), +1, +1);
+        }
+
+        int EdgeRun(int line, int from, int to, Func<int, bool> emptyAt, Func<int, (int, int)> pxAt, bool alongY, float rotY)
+        {
+            int placed = 0;
+            int c = from;
+            while (c < to)
+            {
+                if (!emptyAt(c)) { c++; continue; }
+                int runStart = c;
+                while (c < to && emptyAt(c)) c++;
+                int run = c - runStart;
+
+                int pos = runStart;
+                while (run > 0)
+                {
+                    int cells = run >= 2 ? 2 : 1;
+                    (int px, int py) = pxAt(pos);
+                    float mx = alongY ? px : px + cells * CellPx * 0.5f;
+                    float my = alongY ? py + cells * CellPx * 0.5f : py;
+                    GameObject piece = (GameObject)PrefabUtility.InstantiatePrefab(cells == 2 ? edge : halfEdge, parent);
+                    piece.name = $"{(cells == 2 ? "Edge" : "HalfEdge")}_{(int)mx}_{(int)my}";
+                    piece.transform.SetPositionAndRotation(PxToWorld(mx, my, EdgeY, svgW, svgH), Quaternion.Euler(0f, rotY, 0f));
+                    placed++;
+                    pos += cells;
+                    run -= cells;
+                }
+            }
+            return placed;
+        }
+
+        void TryCorner(int cx, int cy, bool convex, int outX, int outY)
+        {
+            if (!convex || !placedCorners.Add((cx, cy))) return;
+            Vector3 p = PxToWorld(cx * CellPx, cy * CellPx, CornerY, svgW, svgH);
+            p += new Vector3(outX * CornerOffset, 0f, -outY * CornerOffset);
+            GameObject post = (GameObject)PrefabUtility.InstantiatePrefab(corner, parent);
+            post.name = $"Corner_{cx * CellPx}_{cy * CellPx}";
+            post.transform.position = p;
+            corners++;
+        }
+
+        cornerCount = corners;
+    }
+
+    static void SetupGoals(Transform stage, string side, List<Tile> tiles, float svgW, float svgH, GameObject transporter, float rotY)
+    {
+        Transform group = stage.Find("Wall_" + side) ?? stage.Find("Goal_" + side);
+        if (group == null) throw new Exception("ゴールのまとまり（Wall_/Goal_" + side + "）がありません");
+        Transform mainArea = group.Find("GoalArea_" + side);
+
+        for (int i = group.childCount - 1; i >= 0; i--)
+        {
+            if (group.GetChild(i) != mainArea)
+            {
+                UnityEngine.Object.DestroyImmediate(group.GetChild(i).gameObject);
+            }
+        }
+
+        tiles.Sort((a, b) => a.y.CompareTo(b.y));
+        int mainIndex = tiles.Count / 2;
+        Vector3 mainCenter = ToWorld(tiles[mainIndex], svgW, svgH);
+
+        group.name = "Goal_" + side;
+        mainArea.SetParent(null, true);
+        group.SetPositionAndRotation(new Vector3(mainCenter.x, 0f, mainCenter.z), Quaternion.identity);
+        mainArea.SetParent(group, true);
+
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            bool isMain = i == mainIndex;
+            Transform area = mainArea;
+            if (!isMain)
+            {
+                area = UnityEngine.Object.Instantiate(mainArea.gameObject, group).transform;
+                area.name = $"GoalArea_{side}_{(i < mainIndex ? "North" : "South")}{(tiles.Count > 3 ? i.ToString() : "")}";
+            }
+
+            SetupGoalArea(group, area, tiles[i], svgW, svgH, transporter, rotY, !isMain);
+        }
+    }
+
+    static void SetupGoalArea(Transform group, Transform goalArea, Tile t, float svgW, float svgH, GameObject transporter, float rotY, bool sub)
+    {
+        Vector3 center = ToWorld(t, svgW, svgH);
+        goalArea.SetPositionAndRotation(new Vector3(center.x, 2.5f, center.z), Quaternion.identity);
+
+        BoxCollider trigger = goalArea.GetComponent<BoxCollider>();
+        trigger.center = Vector3.zero;
+        trigger.size = new Vector3(t.w * MetersPerPx, 5f, t.h * MetersPerPx);
+
+        GameObject visual = (GameObject)PrefabUtility.InstantiatePrefab(transporter, group);
+        visual.name = sub ? "SM_Transporter_" + goalArea.name.Replace("GoalArea_", "") : "SM_Transporter";
+        visual.transform.SetPositionAndRotation(new Vector3(center.x, FloorY, center.z), Quaternion.Euler(0f, rotY, 0f));
+
+        MeshCollider collider = visual.AddComponent<MeshCollider>();
+        collider.sharedMesh = visual.GetComponent<MeshFilter>().sharedMesh;
+
+        BoxCollider deck = visual.AddComponent<BoxCollider>();
+        deck.center = new Vector3(0f, 0.145f, 0f);
+        deck.size = new Vector3(3f, 0.29f, 3f);
+
+        SpaceJunkGoalFence fence = visual.AddComponent<SpaceJunkGoalFence>();
+        SerializedObject fenceSo = new SerializedObject(fence);
+        fenceSo.FindProperty("front").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Lower;
+        fenceSo.FindProperty("back").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Keep;
+        fenceSo.FindProperty("left").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Keep;
+        fenceSo.FindProperty("right").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Keep;
+        fenceSo.ApplyModifiedPropertiesWithoutUndo();
+
+        SerializedObject so = new SerializedObject(goalArea.GetComponent<SpaceJunkGoal>());
+        so.FindProperty("padRenderer").objectReferenceValue = visual.GetComponent<MeshRenderer>();
+        so.FindProperty("introVisual").objectReferenceValue = visual.transform;
+        so.FindProperty("subGoal").boolValue = sub;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static Transform RecreateChild(Transform parent, string name)
+    {
+        Transform old = parent.Find(name);
+        if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+        Transform made = new GameObject(name).transform;
+        made.SetParent(parent, false);
+        return made;
+    }
+
+    static Vector3 ToWorld(Tile t, float svgW, float svgH)
+    {
+        return PxToWorld(t.x + t.w * 0.5f, t.y + t.h * 0.5f, 0f, svgW, svgH);
+    }
+
+    static Vector3 PxToWorld(float px, float py, float y, float svgW, float svgH)
+    {
+        return new Vector3((px - svgW * 0.5f) * MetersPerPx, y, (svgH * 0.5f - py) * MetersPerPx);
+    }
+
+    static int Snap(float value) => Mathf.RoundToInt(value / CellPx) * CellPx;
+
+    /// <summary>
+    /// 設計図の四角を読む（色の決まりは オブジェクトデータ_02.svg）：青＝床、水色＝ガラス、濃い緑＝ゴール、ピンク＝物資スポーンエリア、
+    /// 黄緑＝高重量デブリ、黒（色の指定なし）＝爆弾、赤＝電車出現ポイント。灰色（手すり）と黄色（矢印）は読まない。
+    /// 四角の位置と大きさは、50px のマス目に合わせる（この設計図は線の太さで 0.5〜1px ずれているため）。
+    /// </summary>
+    static List<Tile> ReadSvg(string path, out float svgW, out float svgH)
+    {
+        string text = File.ReadAllText(path, Encoding.UTF8);
+
+        Match viewBox = Regex.Match(text, "viewBox=\"0 0 ([\\d.]+) ([\\d.]+)\"");
+        svgW = Snap(float.Parse(viewBox.Groups[1].Value, CultureInfo.InvariantCulture));
+        svgH = Snap(float.Parse(viewBox.Groups[2].Value, CultureInfo.InvariantCulture));
+
+        Dictionary<string, Kind?> kinds = new Dictionary<string, Kind?>();
+        foreach (Match m in Regex.Matches(text, "\\.(cls-\\d+)\\s*\\{\\s*fill:\\s*([^;]+);"))
+        {
+            string fill = m.Groups[2].Value.Trim().ToLowerInvariant();
+            kinds[m.Groups[1].Value] = fill switch
+            {
+                "aqua" => Kind.Glass,
+                "blue" => Kind.Floor,
+                "#009245" => Kind.Goal,
+                "#ff84b7" => Kind.SpawnArea,
+                "#0ddc00" => Kind.Heavy,
+                "#ff172f" => Kind.TrainSpawn,
+                "#666" => (Kind?)null,
+                "#d1ff3b" => (Kind?)null,
+                "lime" => (Kind?)null,
+                "none" => (Kind?)null,
+                _ => throw new Exception($"{path}: 知らない色 {fill}"),
+            };
+        }
+
+        List<Tile> tiles = new List<Tile>();
+        foreach (Match m in Regex.Matches(text, "<rect (?:class=\"(cls-\\d+)\" )?x=\"([\\d.]+)\" y=\"([\\d.]+)\" width=\"([\\d.]+)\" height=\"([\\d.]+)\""))
+        {
+            Kind? kind = m.Groups[1].Success ? (kinds.TryGetValue(m.Groups[1].Value, out Kind? k) ? k : null) : Kind.Bomb;
+            if (kind == null) continue;
+
+            float x = float.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+            float y = float.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+            float w = float.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture);
+            float h = float.Parse(m.Groups[5].Value, CultureInfo.InvariantCulture);
+            int sx = Snap(x), sy = Snap(y);
+            tiles.Add(new Tile { kind = kind.Value, x = sx, y = sy, w = Snap(x + w) - sx, h = Snap(y + h) - sy });
+        }
+
+        return tiles;
+    }
+
+    static GameObject FindRoot(UnityEngine.SceneManagement.Scene scene, string name)
+    {
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.name == name) return root;
+        }
+        throw new Exception("シーンに " + name + " がありません");
+    }
+
+    static GameObject Load(string path)
+    {
+        GameObject asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (asset == null) throw new Exception("読み込めません: " + path);
+        return asset;
+    }
+
+    /// <summary>真上・南の斜め上・ゴールの近くと、予告（AOE）の見え方（横の線路1本・縦の線路1本に、なぞっている途中の板を仮に置く）を撮る。</summary>
+    static void Snapshot(string sceneName, float width, float depth)
+    {
+        GameObject camObject = new GameObject("TempSnapshotCamera") { hideFlags = HideFlags.HideAndDontSave };
+        Camera cam = camObject.AddComponent<Camera>();
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.08f, 0.08f, 0.12f);
+        cam.farClipPlane = 300f;
+
+        const int W = 1280, H = 720;
+        RenderTexture rt = new RenderTexture(W, H, 24);
+        cam.targetTexture = rt;
+
+        cam.orthographic = true;
+        cam.orthographicSize = Mathf.Max(depth * 0.5f, width * 0.5f * H / W) + 1.5f;
+        cam.transform.SetPositionAndRotation(new Vector3(0f, 60f, 0f), Quaternion.Euler(90f, 0f, 0f));
+        Shoot(cam, rt, OutDir + sceneName + "_top.png");
+
+        // 予告の見え方：右から来る横の線路と、上から来る縦の線路に、なぞっている途中の板を仮に置く
+        List<GameObject> temps = new List<GameObject>();
+        SpaceJunkTrainWaves waves = UnityEngine.Object.FindFirstObjectByType<SpaceJunkTrainWaves>();
+        if (waves != null)
+        {
+            SerializedObject so = new SerializedObject(waves);
+            Material mat = (Material)so.FindProperty("warningMaterial").objectReferenceValue;
+            Transform h = (Transform)so.FindProperty("horizontalLanes").GetArrayElementAtIndex(4).objectReferenceValue;
+            Transform v = (Transform)so.FindProperty("verticalLanes").GetArrayElementAtIndex(1).objectReferenceValue;
+            temps.Add(TempWarning(h, -1f, 0.55f, mat));
+            temps.Add(TempWarning(v, -1f, 0.35f, mat));
+        }
+        Shoot(cam, rt, OutDir + sceneName + "_warning.png");
+        foreach (GameObject t in temps) UnityEngine.Object.DestroyImmediate(t);
+
+        cam.orthographic = false;
+        cam.fieldOfView = 50f;
+        float back = Mathf.Max(width, depth) * 0.6f;
+        cam.transform.position = new Vector3(0f, back * 0.9f, -back);
+        cam.transform.LookAt(Vector3.zero);
+        Shoot(cam, rt, OutDir + sceneName + "_angle.png");
+
+        cam.fieldOfView = 40f;
+        cam.transform.position = new Vector3(-12f + 7f, 4f, -6f);
+        cam.transform.LookAt(new Vector3(-15f, 0f, 0f));
+        Shoot(cam, rt, OutDir + sceneName + "_goal.png");
+
+        cam.targetTexture = null;
+        UnityEngine.Object.DestroyImmediate(rt);
+        UnityEngine.Object.DestroyImmediate(camObject);
+    }
+
+    static GameObject TempWarning(Transform lane, float sign, float head, Material mat)
+    {
+        float length = lane.localScale.z;
+        GameObject strip = new GameObject("TempWarning", typeof(MeshFilter), typeof(MeshRenderer)) { hideFlags = HideFlags.HideAndDontSave };
+        float w = 1.5f, l = length * 0.5f;
+        Mesh mesh = new Mesh();
+        mesh.vertices = new[] { new Vector3(-w, 0f, -l), new Vector3(w, 0f, -l), new Vector3(-w, 0f, l), new Vector3(w, 0f, l) };
+        mesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
+        mesh.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+        strip.GetComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer renderer = strip.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = mat;
+        MaterialPropertyBlock block = new MaterialPropertyBlock();
+        block.SetFloat("_Head", head);
+        block.SetFloat("_Cells", Mathf.Round(length / 3f));
+        block.SetFloat("_TrailCells", 4f);
+        renderer.SetPropertyBlock(block);
+        Vector3 f = lane.forward * sign;
+        strip.transform.SetPositionAndRotation(new Vector3(lane.position.x, 0.03f, lane.position.z), Quaternion.LookRotation(f, Vector3.up));
+        return strip;
+    }
+
+    static void Shoot(Camera cam, RenderTexture rt, string path)
+    {
+        cam.Render();
+        RenderTexture.active = rt;
+        Texture2D tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+        tex.Apply();
+        RenderTexture.active = null;
+        File.WriteAllBytes(path, tex.EncodeToPNG());
+        UnityEngine.Object.DestroyImmediate(tex);
+    }
+}

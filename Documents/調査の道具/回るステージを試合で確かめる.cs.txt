@@ -176,6 +176,7 @@ public static class TempSpinProbe
                     lastDump = Time.time;
                     Report();
                 }
+                TrainSample();
                 // 回ったあとのゴールに、物資を1つ置いてみる（点が入れば、ゴールと渦がステージと一緒に動いている。2026/12/1）。
                 // 20秒：西の北のゴール（無ければ西のメイン）、40秒：東のメイン
                 if (!dropped20 && Time.time - playStart >= 20f) { dropped20 = true; DropInto("GoalArea_West_North", "GoalArea_West"); }
@@ -190,6 +191,26 @@ public static class TempSpinProbe
     }
 
     private static bool dropped20, dropped40;
+    private static string lastTrains = "";
+
+    /// <summary>
+    /// 列車の波（SpaceJunkTrainWaves）があれば、出ている予告と列車の名前が変わったときにログに出す（2026/12/1・ステージ案2）。
+    /// </summary>
+    private static void TrainSample()
+    {
+        SpaceJunkTrainWaves waves = Object.FindFirstObjectByType<SpaceJunkTrainWaves>();
+        if (waves == null) return;
+
+        string now = string.Join(" ", waves.GetComponentsInChildren<Transform>(false)
+            .Where(t => t.parent == waves.transform && (t.name.StartsWith("Train_") || t.name.StartsWith("Warning_")))
+            .Select(t => t.name.StartsWith("Train_") ? $"{t.name}@{t.position:F0}" : t.name));
+        string key = string.Join(" ", now.Split(' ').Select(s => s.Split('@')[0]));
+        if (key != lastTrains)
+        {
+            lastTrains = key;
+            Debug.Log($"[SPIN] TRAIN t={Time.time - playStart:0.00} {(now.Length > 0 ? now : "（なし）")}");
+        }
+    }
 
     /// <summary>名前のゴールの真上に、だれもつかんでいない物資を1つ置く（ホストなので物理を動かせる）。</summary>
     private static void DropInto(string goalName, string fallback)
