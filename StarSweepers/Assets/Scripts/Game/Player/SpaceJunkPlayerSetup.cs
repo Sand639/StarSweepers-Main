@@ -131,6 +131,12 @@ public partial class SpaceJunkPlayerSetup : MonoBehaviour
     /// <summary>ロビーの初回配置が同期するまで見た目を隠しているか。</summary>
     private bool lobbyVisualsHidden;
 
+    /// <summary>
+    /// ロビーの初回配置が同期するまで、体を隠しているか。
+    /// 頭の上の名前のタグ（<see cref="SpaceJunkNameplate"/>）は画面に重ねる文字で、体の描画の部品ではないので、これを見て一緒に隠れる。
+    /// </summary>
+    public bool VisualsHidden => lobbyVisualsHidden;
+
     /// <summary>見た目を隠してから何秒たったか（<see cref="LobbyRevealTimeout"/> で必ず見せるために数える）。</summary>
     private float lobbyHiddenSeconds;
 
