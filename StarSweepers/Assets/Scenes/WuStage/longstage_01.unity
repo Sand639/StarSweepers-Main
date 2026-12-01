@@ -6583,6 +6583,97 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 50, y: -45, z: 0}
+--- !u!1 &1667094465
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1667094467}
+  - component: {fileID: 1667094466}
+  m_Layer: 0
+  m_Name: AsteroidBelt
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1667094466
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1667094465}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cab9e4674ec74839b9a14be5fade4c62, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  rockPrefabs:
+  - {fileID: 1932251744391533685, guid: 5621c8d02aecaf84586c13968f635730, type: 3}
+  - {fileID: 5078004584013206828, guid: 4a8a2cb3f8af81e4cadcbe141532b165, type: 3}
+  - {fileID: 1573699759361943646, guid: 4bddd619f6be4c54c91776c3ad9be896, type: 3}
+  beltLength: 150
+  beltDepth: 40
+  baseSpeed: 1.2
+  recycleMargin: 1
+  seed: 20261152
+  slotJitter: 0.252
+  minClearance: 0
+  tiltRange: 60.9
+  spinSpeedRange: {x: -15, y: 15}
+  layers:
+  - label: Layer1_Top
+    use: 1
+    yOffset: 0
+    xColumns: 1
+    zRows: 2
+    sizeRange: {x: 4, y: 5}
+    yJitter: 0.29
+    speedScale: 1
+  - label: Layer2_Middle
+    use: 1
+    yOffset: -10
+    xColumns: 5
+    zRows: 3
+    sizeRange: {x: 0, y: 5}
+    yJitter: 0
+    speedScale: 1
+  - label: Layer3_Bottom
+    use: 1
+    yOffset: -20
+    xColumns: 5
+    zRows: 3
+    sizeRange: {x: 1.8, y: 4}
+    yJitter: 0
+    speedScale: 1
+  fastMeteorEnabled: 1
+  fastMeteorPoolSize: 1
+  fastMeteorInterval: {x: 20, y: 40}
+  fastMeteorSpeed: 14
+  fastMeteorSizeRange: {x: 3, y: 4}
+  fastMeteorSpawnYRange: {x: -12, y: -10.5}
+  fastMeteorTargetYRange: {x: -12, y: -10.5}
+  fastMeteorZRange: {x: -12, y: 12}
+  showHud: 1
+--- !u!4 &1667094467
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1667094465}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.70710576, z: -0, w: 0.70710784}
+  m_LocalPosition: {x: 10.229244, y: -5, z: 9.2904625}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
 --- !u!4 &1682852172 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 90d350bd08944034980a29fa627733f1, type: 3}
@@ -8136,3 +8227,4 @@ SceneRoots:
   - {fileID: 5347105720484786839}
   - {fileID: 8262376649815382750}
   - {fileID: 4133642356520574734}
+  - {fileID: 1667094467}
