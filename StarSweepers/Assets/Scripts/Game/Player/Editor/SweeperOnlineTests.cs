@@ -16,6 +16,7 @@ using UnityEngine.TestTools;
 /// ・光線が物資に当たると、ホストが「その人が引っ掛け中」と記録し、持ち主が参加者へ移る
 /// ・巻き取り中に押すと、ホストが物資を受け取り（記録が消え、持ち主がホストへ戻る）、物資が上へ飛ぶ（頭を越える放物線）
 /// ・体の歩く部品が止められると、光線の部品も止まる
+/// ・ほかの人の画面で、歩いたときだけ歩くアニメーションになる（運ばれる・瞬間移動では Idle。2026/12/1）
 /// ・NetworkManager の Player Prefab がこの体になっている（ボットも同じ体で出す）
 ///
 /// `Window > General > Test Runner` の EditMode から実行できる。
@@ -167,6 +168,139 @@ public class SweeperOnlineTests
 
         yield return null;
         yield return new ExitPlayMode();
+    }
+
+    /// <summary>
+    /// **ほかの人の画面の歩くアニメーション**：本人が歩いたときは歩く。外から運ばれた・瞬間移動しただけなら歩かない（2026/12/1）。
+    /// </summary>
+    [UnityTest]
+    public IEnumerator RemoteBody_WalksOnlyWhenOwnerWalks()
+    {
+        yield return new EnterPlayMode();
+
+        GameObject playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+        GameObject supplyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(SupplyPrefabPath);
+        GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        ground.transform.localScale = new Vector3(30f, 1f, 30f);
+
+        var managers = new List<NetworkManager>();
+        try
+        {
+            NetworkManager host = CreateManager("SweeperTestHost", playerPrefab, supplyPrefab);
+            managers.Add(host);
+            Assert.That(host.StartHost(), Is.True);
+            NetworkManager client = CreateManager("SweeperTestClient", playerPrefab, supplyPrefab);
+            managers.Add(client);
+            Assert.That(client.StartClient(), Is.True);
+            yield return WaitFor("connect", () => client.IsConnectedClient && FindPlayer(client, client.LocalClientId) != null
+                && FindPlayer(host, client.LocalClientId) != null);
+
+            SweeperNetPlayer owner = FindPlayer(client, client.LocalClientId);
+            SweeperNetPlayer copy = FindPlayer(host, client.LocalClientId);
+            Animator copyAnimator = copy.GetComponentInChildren<Animator>();
+            CharacterController controller = owner.GetComponent<CharacterController>();
+            SweeperMover mover = owner.GetComponent<SweeperMover>();
+            VirtualPlayerInput stick = owner.gameObject.AddComponent<VirtualPlayerInput>();
+            yield return Wait(1f);
+
+            // 歩くと、ほかの人の画面でも歩く。止まると止まる
+            stick.Move = Vector2.right;
+            yield return WaitFor("walk", () => IsWalking(copyAnimator));
+            stick.Move = Vector2.zero;
+            yield return WaitFor("stop", () => !IsWalking(copyAnimator));
+
+            // ベルトコンベアのように、当たり判定ごと横に流される
+            yield return ExpectNoWalk(owner, copy, copyAnimator, "流された", dt => controller.Move(Vector3.forward * 5f * dt));
+
+            // 演出のように、当たり判定を切られて運ばれる（横と下へ）
+            owner.transform.position += Vector3.up * 8f;
+            controller.enabled = false;
+            yield return ExpectNoWalk(owner, copy, copyAnimator, "運ばれた", dt => owner.transform.position += new Vector3(-6f, -6f, 0f) * dt);
+            controller.enabled = true;
+
+            // 操作を止められて運ばれる（ロビーの輸送機のように）
+            mover.enabled = false;
+            yield return ExpectNoWalk(owner, copy, copyAnimator, "止められて運ばれた", dt => owner.transform.position += new Vector3(5f, 0f, 5f) * dt);
+            mover.enabled = true;
+            yield return Wait(2f); // 運ばれた高さから床へ落ちて、落ち着くまで
+
+            // 瞬間移動
+            bool far = false;
+            yield return ExpectNoWalk(owner, copy, copyAnimator, "瞬間移動した", dt =>
+            {
+                if (far) return;
+                far = true;
+                controller.enabled = false;
+                owner.transform.position += Vector3.left * 30f;
+                controller.enabled = true;
+            });
+
+            // 横へ吹き飛ばされる
+            bool blown = false;
+            yield return ExpectNoWalk(owner, copy, copyAnimator, "吹き飛ばされた", dt =>
+            {
+                if (blown) return;
+                blown = true;
+                mover.Launch(new Vector3(0f, 0f, 15f));
+            });
+        }
+        finally
+        {
+            for (int i = managers.Count - 1; i >= 0; i--)
+            {
+                if (managers[i] == null) continue;
+                managers[i].Shutdown();
+                Object.Destroy(managers[i].gameObject);
+            }
+            Object.Destroy(ground);
+        }
+
+        yield return null;
+        yield return new ExitPlayMode();
+    }
+
+    /// <summary>0.8 秒のあいだ動かし続け、ほかの人の画面で体が動いたのに Idle のままかを見る。</summary>
+    private static IEnumerator ExpectNoWalk(SweeperNetPlayer owner, SweeperNetPlayer copy, Animator copyAnimator, string label, System.Action<float> move)
+    {
+        Vector3 from = copy.transform.position;
+        float last = Time.realtimeSinceStartup;
+        float until = last + 0.8f;
+        while (Time.realtimeSinceStartup < until)
+        {
+            float time = Time.realtimeSinceStartup;
+            // テストのフレームは速すぎて、1回の移動が小さいと CharacterController に無視されるので、1/60 秒ぶんたまったら動かす
+            if (time - last >= 1f / 60f)
+            {
+                move(time - last);
+                last = time;
+            }
+            yield return null;
+            AnimatorStateInfo now = copyAnimator.IsInTransition(0) ? copyAnimator.GetNextAnimatorStateInfo(0) : copyAnimator.GetCurrentAnimatorStateInfo(0);
+            Assert.That(now.IsName("Idle"), Is.True, $"{label}だけなのに、ほかの人の画面で Idle 以外になった（{DescribeMotion(owner, copy, copyAnimator, now)}）");
+        }
+        float moved = Vector3.Distance(from, copy.transform.position);
+        Debug.Log($"[SweeperOnlineTests] {label}：ほかの人の画面で {moved:F1}m 動いた");
+        Assert.That(moved, Is.GreaterThan(0.5f), label + "はずが、ほかの人の画面で動いていない（テストになっていない）");
+    }
+
+    /// <summary>うまくいかなかったときに、本人と写しの様子を読めるようにする。</summary>
+    private static string DescribeMotion(SweeperNetPlayer owner, SweeperNetPlayer copy, Animator animator, AnimatorStateInfo now)
+    {
+        string state = "?";
+        foreach (string name in new[] { "Idle", "Walk", "AimWalk", "Shoot", "Pull", "Throw", "Drop", "DropLoot", "Fall", "Rise" })
+        {
+            if (now.IsName(name)) state = name;
+        }
+
+        SweeperAnimation body = owner.GetComponent<SweeperAnimation>();
+        SweeperNetSync sync = copy.GetComponent<SweeperNetSync>();
+        return $"状態 {state}、本人の歩く速さ {body.WalkSpeed:F2}・落下 {body.IsFalling}、届いた速さ {sync.WalkSpeed:F2}・落下 {sync.IsFalling}、Speed {animator.GetFloat("Speed"):F2}、本人の位置 {owner.transform.position:F2}";
+    }
+
+    private static bool IsWalking(Animator animator)
+    {
+        AnimatorStateInfo now = animator.IsInTransition(0) ? animator.GetNextAnimatorStateInfo(0) : animator.GetCurrentAnimatorStateInfo(0);
+        return now.IsName("Walk");
     }
 
     private static NetworkManager CreateManager(string name, GameObject playerPrefab, GameObject supplyPrefab)

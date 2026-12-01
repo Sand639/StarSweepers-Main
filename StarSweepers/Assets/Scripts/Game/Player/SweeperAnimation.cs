@@ -14,6 +14,9 @@ using UnityEngine;
 /// | 押して狙っている・光線を振り回している・物資を巻き取っている | AimWalk（歩く速さで再生の速さが変わる。止まっていると止まったポーズ） |
 /// | それ以外 | Idle（Animator が Speed で Idle と Walk を切り替える） |
 ///
+/// **歩く・落ちるは、体を動かしている本人のPCが決めて配る（2026/12/1）。** 位置が動いたかどうかでは決めないので、
+/// 運ばれる・流される・吹き飛ばされる・瞬間移動では歩かない（Idle のまま）。
+///
 /// 撃つ・巻き取る・やめるは <see cref="SweeperShooter"/> が呼ぶ。引っ張ったは <see cref="SweeperReel.PulledBack"/> から（ほかの人の体は <see cref="SweeperShooter"/> から）。
 /// 落ちる・スタン・両手で持つは、ここで毎フレーム調べる。
 /// Animator が無い・その名前の状態が無いときは、何もしない（エラーにもしない）。
@@ -91,10 +94,6 @@ public class SweeperAnimation : MonoBehaviour
     [Min(0f)]
     [SerializeField] private float crossFade = 0.05f;
 
-    [Tooltip("ほかの人の体の速さを、どれだけ早く実際の動きに合わせるか（大きいほど早い）")]
-    [Min(0.1f)]
-    [SerializeField] private float remoteSmoothing = 10f;
-
     [Header("撃つ（Shoot）")]
     [Tooltip("Shoot を、アニメーションの頭から何秒の所から流すか。Shoot は初めの約 0.25 秒が構えたまま止まっていて、0.27 秒で撃った反動が来るので、" +
              "構えの所を飛ばして、押してすぐ反動が出るようにする（0 で頭から）")]
@@ -145,12 +144,9 @@ public class SweeperAnimation : MonoBehaviour
     private SweeperReel reel;
     private SweeperNetSync netSync;
     private PlayerStun stun;
-    private CharacterController characterController;
     private Unity.Netcode.NetworkObject network;
     private Transform leftHand;
     private Transform rightHand;
-    private Vector3 lastPosition;
-    private float remoteSpeed;
 
     /// <summary>光線の様子から決まる状態（<see cref="SweeperShooter"/> が呼ぶ）。</summary>
     private Mode shotMode = Mode.Move;
@@ -211,9 +207,7 @@ public class SweeperAnimation : MonoBehaviour
         reel = GetComponent<SweeperReel>();
         netSync = GetComponent<SweeperNetSync>();
         stun = GetComponent<PlayerStun>();
-        characterController = GetComponent<CharacterController>();
         network = GetComponent<Unity.Netcode.NetworkObject>();
-        lastPosition = transform.position;
         groundY = lastY = transform.position.y;
         shootHash = Animator.StringToHash(shootState);
         throwHash = Animator.StringToHash(throwState);
@@ -288,8 +282,8 @@ public class SweeperAnimation : MonoBehaviour
 
     /// <summary>
     /// **何をしていても Idle（立ち）にしておく。** 呼んでいる間だけ効くので、毎フレーム呼ぶ。
-    /// ロビーの輸送機に乗って出発する間など、体が外から運ばれるときに使う（2026/12/1）。
-    /// ほかの人の体は動いた距離から歩きを決めるので、これが無いと、運ばれているだけで歩いて見える。
+    /// ロビーの輸送機の出発・試合の始まりの演出のように、前の動きが残っていてほしくない場面で使う（2026/12/1）。
+    /// 運ばれているだけなら、呼ばなくても歩かない（歩きは本人が配った値で決めるため）。
     /// </summary>
     public void HoldIdle()
     {
@@ -337,7 +331,8 @@ public class SweeperAnimation : MonoBehaviour
         }
         holdingIdle = false;
 
-        float speed = mover != null ? ReadSpeed() : 0f;
+        float speed = ReadSpeed();
+        WalkSpeed = speed;
         if (hasSpeed)
         {
             animator.SetFloat(speedHash, speed);
@@ -416,9 +411,8 @@ public class SweeperAnimation : MonoBehaviour
             animator.SetFloat(aimSpeedHash, 0f);
         }
 
-        // 止め終わったときに、運ばれていた間の動きを歩き・落下と取り違えないようにする
-        remoteSpeed = 0f;
-        lastPosition = transform.position;
+        // 止め終わったときに、運ばれていた間の動きを落下と取り違えないようにする
+        WalkSpeed = 0f;
         lastY = groundY = transform.position.y;
         stillTime = 0f;
         falling = false;
@@ -453,11 +447,17 @@ public class SweeperAnimation : MonoBehaviour
     }
 
     /// <summary>
-    /// 足場から落ちているかを調べる。位置の上下の動きだけで決めるので、ほかの人の体（通信で位置だけ届く）でも同じに働く。
-    /// 吹き飛ばされて跳ねた・ゆっくり下がる床に乗っている・出てくる場所へ戻されたときは、落ちたことにしない。
+    /// 足場から落ちているかを調べる。ほかの人の体は、本人のPCが決めたもの（<see cref="SweeperNetSync.IsFalling"/>）をそのまま使う。
+    /// 吹き飛ばされて跳ねた・下がる床に乗っている・運ばれている・出てくる場所へ戻されたときは、落ちたことにしない。
     /// </summary>
     private void UpdateFalling()
     {
+        if (IsRemote)
+        {
+            falling = netSync != null && netSync.IsFalling;
+            return;
+        }
+
         float dt = Time.deltaTime;
         float y = transform.position.y;
         float moved = y - lastY;
@@ -484,7 +484,12 @@ public class SweeperAnimation : MonoBehaviour
             falling = false;
             groundY = y;
         }
-        else if (!falling && vy < -fallSpeed && y < groundY - fallDepth)
+        else if (mover != null && !mover.IsSelfDriven)
+        {
+            // 止められた・運ばれている間は落ちていない
+            falling = false;
+        }
+        else if (!falling && vy < -fallSpeed && y < groundY - fallDepth && (mover == null || mover.IsDropping(fallSpeed)))
         {
             falling = true;
         }
@@ -493,7 +498,7 @@ public class SweeperAnimation : MonoBehaviour
     /// <summary>物資を両手で持っているか。自分で動かしている体は <see cref="SweeperReel"/>、ほかの人の体は通信で届いた値。</summary>
     private bool ReadCarrying()
     {
-        if (network != null && network.IsSpawned && !network.IsOwner)
+        if (IsRemote)
         {
             return netSync != null && netSync.IsCarrying;
         }
@@ -501,29 +506,24 @@ public class SweeperAnimation : MonoBehaviour
         return reel != null && reel.IsCarrying;
     }
 
-    /// <summary>
-    /// 歩く速さ。自分で動かしている体は SweeperMover の速さ、
-    /// ほかの人の体（通信で位置だけ届く）は、横に動いた距離から求める。
-    /// </summary>
+    /// <summary>ほかの人の体（通信で届いた様子を見せるだけの体）か。</summary>
+    private bool IsRemote => network != null && network.IsSpawned && !network.IsOwner;
+
+    /// <summary>いまの歩く速さ（自分の足で歩いている分だけ）。<see cref="SweeperNetSync"/> がほかの人の画面へ配る。</summary>
+    public float WalkSpeed { get; private set; }
+
+    /// <summary>足場から落ちているか。<see cref="SweeperNetSync"/> がほかの人の画面へ配る。</summary>
+    public bool IsFalling => falling;
+
+    /// <summary>歩く速さ。自分で動かしている体は SweeperMover の歩く速さ、ほかの人の体は本人が配った値（どちらも、動いた距離からは求めない）。</summary>
     private float ReadSpeed()
     {
-        if (network != null && network.IsSpawned && !network.IsOwner)
+        if (IsRemote)
         {
-            Vector3 position = transform.position;
-            Vector3 moved = position - lastPosition;
-            lastPosition = position;
-            moved.y = 0f;
-
-            float dt = Time.deltaTime;
-            float raw = dt > 0f ? moved.magnitude / dt : 0f;
-            // 届く位置はがたつくので、なめらかにする
-            remoteSpeed = Mathf.Lerp(remoteSpeed, raw, 1f - Mathf.Exp(-remoteSmoothing * dt));
-            return remoteSpeed;
+            return netSync != null ? netSync.WalkSpeed : 0f;
         }
 
-        lastPosition = transform.position;
-        // 当たり判定が切られている間（運ばれている間など）は、SweeperMover が速さを更新しないので 0
-        return characterController != null && !characterController.enabled ? 0f : mover.CurrentSpeed;
+        return mover != null ? mover.WalkSpeed : 0f;
     }
 
     /// <summary>
