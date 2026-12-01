@@ -10,6 +10,7 @@ using UnityEngine.TestTools;
 ///
 /// 通信なしで、新しい体のプレハブ（`SweeperPlayer.prefab`）と箱だけを置いて確かめる。
 /// ・重い物（重さ 2）は投げられず、1回で Heavy Drag Distance ÷ 重さ（初期値 4m ÷ 2 = 2m）ほど手前へ引きずられて、その場に置かれる
+/// ・重い物を引きずっている間は体の向き直りが遅くなり、振り回せる量が減る（少しは残る。離したら元の速さに戻る。2026/12/1）
 /// ・ボット（<see cref="SweeperBot"/>）は、素材 → 自分 → ゴールが並ぶ場所まで歩いて撃ち、後ろへ投げる。
 ///   1回目に投げた物が止まった距離を覚え、2回目はその距離で立って、ゴールの近くに止める
 ///
@@ -26,6 +27,86 @@ public class SweeperHeavyBotTests
         yield return new EnterPlayMode();
         yield return RunHeavy();
         yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
+    public IEnumerator HeavySupply_SwingIsLimitedByTurnSpeed()
+    {
+        yield return new EnterPlayMode();
+
+        // 同じ条件で、制限なし（900度／秒＝前の動き）と、いまの設定を比べる
+        float[] free = new float[2];
+        float[] limited = new float[2];
+        yield return RunHeavySwing(900f, free);
+        yield return RunHeavySwing(-1f, limited);
+        Debug.Log($"[SweeperHeavyBotTests] 振り回し：制限なし 体={free[0]:F0}度 箱={free[1]:F0}度 → いまの設定 体={limited[0]:F0}度 箱={limited[1]:F0}度");
+
+        Assert.That(free[1], Is.GreaterThan(45f), "制限なしでも箱が回っていない（テストの条件がおかしい）");
+        Assert.That(limited[1], Is.LessThan(free[1] * 0.6f), "重い物を振り回せる量が減っていない");
+        Assert.That(limited[1], Is.GreaterThan(5f), "重い物がまったく振り回せなくなった（少しは残す）");
+
+        yield return new ExitPlayMode();
+    }
+
+    /// <summary>
+    /// 正面の重い箱（重さ 2）をつかんだら、狙いを真横（＋X）へ向けたままにする。
+    /// <paramref name="turned"/> に、離すまでに [0]体が回った角度 [1]箱がプレイヤーのまわりを回った角度 を入れる。
+    /// <paramref name="turnSpeed"/> が 0 以上なら Heavy Turn Speed をその値にする。
+    /// </summary>
+    private static IEnumerator RunHeavySwing(float turnSpeed, float[] turned)
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+        GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        ground.transform.localScale = new Vector3(10f, 1f, 10f);
+        GameObject player = Object.Instantiate(prefab, Vector3.zero, Quaternion.identity);
+        GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        try
+        {
+            box.transform.position = new Vector3(0f, 0.5f, 7f);
+            box.AddComponent<Rigidbody>();
+            box.AddComponent<HookableObject>();
+            box.AddComponent<HeavyHookable>().Apply(2f, 1f);
+
+            SweeperShooter shooter = player.GetComponent<SweeperShooter>();
+            SweeperAim aim = player.GetComponent<SweeperAim>();
+            if (turnSpeed >= 0f)
+            {
+                SetField(shooter, "heavyTurnSpeed", turnSpeed);
+            }
+            SetField(aim, "cursorOffset", Vector3.forward);
+            yield return Wait(0.5f);
+
+            Invoke(shooter, "BeginCharge");
+            SetField(shooter, "charge", 1f);
+            yield return NextFrame();
+            Invoke(shooter, "Fire");
+            yield return WaitFor("光線が重い箱に当たる", () => shooter.Phase == SweeperShooter.ShotPhase.Reeling);
+
+            SweeperMover mover = player.GetComponent<SweeperMover>();
+            Vector3 boxStart = box.transform.position - player.transform.position;
+            Vector3 bodyStart = player.transform.forward;
+            SetField(aim, "cursorOffset", Vector3.right);
+
+            float until = Time.realtimeSinceStartup + 6f;
+            while (shooter.Phase == SweeperShooter.ShotPhase.Reeling && Time.realtimeSinceStartup < until)
+            {
+                turned[0] = Vector3.Angle(bodyStart, player.transform.forward);
+                Vector3 now = box.transform.position - player.transform.position;
+                turned[1] = Vector3.Angle(new Vector3(boxStart.x, 0f, boxStart.z), new Vector3(now.x, 0f, now.z));
+                yield return NextFrame();
+            }
+
+            Assert.That(shooter.Phase, Is.Not.EqualTo(SweeperShooter.ShotPhase.Reeling), "いつまでも引きずり終わらない");
+            Assert.That(float.IsPositiveInfinity(mover.TurnSpeedLimit), Is.True, "離したあとも、向き直る速さが下がったまま");
+        }
+        finally
+        {
+            Object.Destroy(player);
+            Object.Destroy(box);
+            Object.Destroy(ground);
+        }
+
+        yield return null;
     }
 
     [UnityTest]

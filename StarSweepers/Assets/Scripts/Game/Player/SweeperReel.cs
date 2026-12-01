@@ -557,6 +557,9 @@ public class SweeperReel : MonoBehaviour
     /// <summary>いま重い物を引きずっているか。</summary>
     public bool IsHeavyDrag => IsActive && heavy;
 
+    /// <summary>いま引きずっている重い物の重さ（<see cref="IsHeavyDrag"/> のときだけ意味がある）。</summary>
+    public float HeavyWeight => heavyWeight;
+
     /// <summary>オンラインでホストの返事（引っ掛けてよいか）を待っている間か。</summary>
     public bool IsWaitingForClaim => IsActive && waitingForClaim;
 

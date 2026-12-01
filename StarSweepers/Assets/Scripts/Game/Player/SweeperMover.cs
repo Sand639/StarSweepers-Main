@@ -73,6 +73,18 @@ public class SweeperMover : MonoBehaviour, ILaunchable
 
     private float moveSpeedScale = 1f;
 
+    /// <summary>
+    /// 向き直る速さの上限（度／秒。ふだんは上限なし）。重い物を引きずっている間に <see cref="SweeperShooter"/> が下げて、
+    /// 体を振って重い物を大きく振り回せないようにする（2026/12/1）。
+    /// </summary>
+    public float TurnSpeedLimit
+    {
+        get => turnSpeedLimit;
+        set => turnSpeedLimit = Mathf.Max(0f, value);
+    }
+
+    private float turnSpeedLimit = float.PositiveInfinity;
+
     /// <summary>ON の間は、移動方向ではなく狙う方向（<see cref="SweeperAim.Direction"/>）を向く。</summary>
     public bool FaceAim { get; set; }
 
@@ -271,6 +283,6 @@ public class SweeperMover : MonoBehaviour, ILaunchable
         }
 
         Quaternion target = Quaternion.LookRotation(look.normalized, Vector3.up);
-        transform.rotation = Quaternion.RotateTowards(transform.rotation, target, turnSpeed * Time.deltaTime);
+        transform.rotation = Quaternion.RotateTowards(transform.rotation, target, Mathf.Min(turnSpeed, turnSpeedLimit) * Time.deltaTime);
     }
 }
