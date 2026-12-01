@@ -170,6 +170,12 @@ public class SweeperAnimation : MonoBehaviour
     /// <summary>Pull の「いちばん引く所」に来る時刻（Time.time）。</summary>
     private float pullPeakTime;
 
+    /// <summary>最後に <see cref="HoldIdle"/> が呼ばれたフレーム（まだ呼ばれていなければ負）。</summary>
+    private int holdIdleFrame = -10;
+
+    /// <summary>運ばれている間など、Idle で止めているか。</summary>
+    private bool holdingIdle;
+
     private bool falling;
     private float groundY;
     private float lastY;
@@ -281,6 +287,16 @@ public class SweeperAnimation : MonoBehaviour
     }
 
     /// <summary>
+    /// **何をしていても Idle（立ち）にしておく。** 呼んでいる間だけ効くので、毎フレーム呼ぶ。
+    /// ロビーの輸送機に乗って出発する間など、体が外から運ばれるときに使う（2026/12/1）。
+    /// ほかの人の体は動いた距離から歩きを決めるので、これが無いと、運ばれているだけで歩いて見える。
+    /// </summary>
+    public void HoldIdle()
+    {
+        holdIdleFrame = Time.frameCount;
+    }
+
+    /// <summary>
     /// 投げるアニメーション（Throw）を流している間だけ、両手の真ん中の位置を返す。
     /// <see cref="SweeperReel"/> が、両手で持った物を手に合わせて動かすのに使う。
     /// </summary>
@@ -312,6 +328,14 @@ public class SweeperAnimation : MonoBehaviour
         {
             return;
         }
+
+        // 呼ぶ側は LateUpdate から呼ぶので、前のフレームに呼ばれていれば続いている
+        if (Time.frameCount - holdIdleFrame <= 1)
+        {
+            StayIdle();
+            return;
+        }
+        holdingIdle = false;
 
         float speed = mover != null ? ReadSpeed() : 0f;
         if (hasSpeed)
@@ -377,6 +401,33 @@ public class SweeperAnimation : MonoBehaviour
         {
             waitingShootEnd = false;
             Play(aimState);
+        }
+    }
+
+    /// <summary>Idle のまま止める（歩く速さは 0、落ちている・引っ張ったの待ちは消す）。</summary>
+    private void StayIdle()
+    {
+        if (hasSpeed)
+        {
+            animator.SetFloat(speedHash, 0f);
+        }
+        if (hasAimSpeed)
+        {
+            animator.SetFloat(aimSpeedHash, 0f);
+        }
+
+        // 止め終わったときに、運ばれていた間の動きを歩き・落下と取り違えないようにする
+        remoteSpeed = 0f;
+        lastPosition = transform.position;
+        lastY = groundY = transform.position.y;
+        stillTime = 0f;
+        falling = false;
+        pullRequested = false;
+
+        if (!holdingIdle || current != Mode.Move)
+        {
+            holdingIdle = true;
+            Enter(Mode.Move);
         }
     }
 

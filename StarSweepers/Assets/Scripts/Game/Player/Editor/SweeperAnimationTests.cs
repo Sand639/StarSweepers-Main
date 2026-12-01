@@ -66,6 +66,94 @@ public class SweeperAnimationTests
         yield return new ExitPlayMode();
     }
 
+    [UnityTest]
+    public IEnumerator HoldIdle_StopsWalkAndAim()
+    {
+        yield return new EnterPlayMode();
+        yield return RunHoldIdle();
+        yield return new ExitPlayMode();
+    }
+
+    /// <summary>ロビーの出発：どの人数でも、左右の真ん中にそろい、床の中に収まり、4人までは横一列。</summary>
+    [Test]
+    public void LobbySeats_LineUpSideBySide()
+    {
+        Vector3 deck = new Vector3(3f, 4f, -3f); // 90 度回した床の大きさ（負になることがある）
+        for (int count = 1; count <= 8; count++)
+        {
+            float sumX = 0f;
+            for (int seat = 0; seat < count; seat++)
+            {
+                Vector3 spot = LobbyTestDeparture.SeatOffset(seat, count, deck);
+                sumX += spot.x;
+                Assert.That(Mathf.Abs(spot.x), Is.LessThanOrEqualTo(1.2f), $"{count}人の{seat}番目が床の横へはみ出す");
+                Assert.That(Mathf.Abs(spot.z), Is.LessThanOrEqualTo(1.2f), $"{count}人の{seat}番目が床の奥行きへはみ出す");
+                if (count <= 4)
+                {
+                    Assert.That(spot.z, Is.EqualTo(0f).Within(0.001f), $"{count}人なのに横一列になっていない");
+                }
+                for (int other = 0; other < seat; other++)
+                {
+                    float gap = Vector3.Distance(spot, LobbyTestDeparture.SeatOffset(other, count, deck));
+                    Assert.That(gap, Is.GreaterThan(0.6f), $"{count}人で{other}番目と{seat}番目が重なる");
+                }
+            }
+            Assert.That(sumX, Is.EqualTo(0f).Within(0.001f), $"{count}人の並びが左右にずれている");
+        }
+    }
+
+    /// <summary>歩く・狙う途中でも、HoldIdle を呼んでいる間は Idle。やめたら元の切り替えに戻る。</summary>
+    private static IEnumerator RunHoldIdle()
+    {
+        GameObject ground = MakeGround();
+        GameObject player = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath), Vector3.zero, Quaternion.identity);
+        try
+        {
+            Animator animator = player.GetComponentInChildren<Animator>();
+            SweeperAnimation anim = player.GetComponent<SweeperAnimation>();
+            player.GetComponent<SweeperMover>().enabled = false;
+            yield return Wait(0.3f);
+
+            // 歩いている途中
+            animator.Play("Walk", 0, 0f);
+            yield return HoldWhileMoving(player, anim, animator);
+
+            // 狙っている途中
+            anim.PlayAim();
+            yield return WaitState(animator, "AimWalk", 0.5f);
+            yield return HoldWhileMoving(player, anim, animator);
+
+            // やめたら、まだ狙っているので AimWalk に戻る
+            yield return WaitState(animator, "AimWalk", 0.5f);
+            anim.PlayIdle();
+            yield return WaitState(animator, "Idle", 0.5f);
+        }
+        finally
+        {
+            Object.Destroy(player);
+            Object.Destroy(ground);
+        }
+    }
+
+    /// <summary>体を横と下へ運びながら HoldIdle を呼び続け、すぐ Idle になり、そのあとも Idle のままかを見る。</summary>
+    private static IEnumerator HoldWhileMoving(GameObject player, SweeperAnimation anim, Animator animator)
+    {
+        float start = Time.realtimeSinceStartup;
+        int checks = 0;
+        while (Time.realtimeSinceStartup < start + 0.6f)
+        {
+            player.transform.position += new Vector3(0.1f, -0.1f, 0f);
+            anim.HoldIdle();
+            yield return null;
+            if (Time.realtimeSinceStartup > start + 0.2f)
+            {
+                checks++;
+                Assert.That(State(animator), Is.EqualTo("Idle"), "運ばれている間に Idle 以外になった");
+            }
+        }
+        Assert.That(checks, Is.GreaterThan(3), "確かめたフレームが少なすぎる");
+    }
+
     private static IEnumerator RunShotCalls()
     {
         GameObject ground = MakeGround();
