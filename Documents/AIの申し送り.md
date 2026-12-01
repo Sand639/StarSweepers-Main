@@ -201,6 +201,12 @@
 
 > こういう手順でやったら失敗した、という記録。次に来たAIへの警告。
 
+### Unity の場所は PC ごとに違う／名前の通信のテストは前から1件落ちている（2026/12/1）
+
+- 下の「ビルドの作り方」にある `C:/Program Files/Unity/Hub/Editor/6000.3.14f1/` は、**大槻さんの PC には無かった**。大槻さんの PC では `D:/011_Unity/Editor/6000.3.14f1/Editor/Unity.exe`。探すときは、ドライブ全体を探すと2分以上かかるので、PowerShell でアンインストール情報（`HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` の `DisplayName` が `Unity 6000.3.14f1` の `DisplayIcon`）を見るとすぐ分かる。
+- PowerShell から画面なしの Unity を `& "…Unity.exe" -runTests …` で呼ぶと、終わるのを待たずに戻ってくる。`Start-Process -Wait -PassThru` で呼ぶと、終わるまで待って終了コードも取れる。
+- `PlayerNameNetworkTests`（名前の通信のテスト）は、**12/1 の時点の develop で、すでに1件落ちている**（119 行目。遅れて入った人の画面で、ホストの名前が「深淵の勇者」のはずが「最強のアリス」になる）。名前のタグの作り替えを外した状態でも同じように落ちることを確かめた。直すかどうかは、名前の通信を作った人（ソウホイチョンさん）か大槻さんに確かめてから。
+
 ### ビルドの作り方（2026/11/27・β版を作ったときのやり方）
 
 - Unity エディタを閉じた状態で、一時的なエディタ用スクリプト（既存の `Assets/Scripts/Game/Match/Editor/` に置いた）から `BuildPipeline.BuildPlayer` を呼んだ。`Unity.exe -batchmode -nographics -projectPath … -executeMethod クラス.Run -logFile …`。終わったら .cs と .meta を消す。この PC では Unity は `C:/Program Files/Unity/Hub/Editor/6000.3.14f1/Editor/Unity.exe`。ビルドは約2分。
@@ -705,3 +711,4 @@
 | 2026/11/27 | Claude Code（依頼：小野田 喬） | 「失敗したこと」に、Animator の流している判定で2回つまずいた件と、新しいリグの左手の LCT_Tool・2つのブランチの片付けを書いた |
 | 2026/11/27 | Claude Code（依頼：小野田 喬） | 「失敗したこと」に、体のプレハブの通信用の番号（GlobalObjectIdHash）が 11/24 から違う値で保存されていた件を書いた |
 | 2026/11/27 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に、β版のビルドの作り方と、ビルドの一覧に検証用シーンが入っている件を書いた |
+| 2026/12/1 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に、Unity の場所が PC ごとに違う件・PowerShell から Unity を待って動かす方法・名前の通信のテストが前から1件落ちている件を書いた |
