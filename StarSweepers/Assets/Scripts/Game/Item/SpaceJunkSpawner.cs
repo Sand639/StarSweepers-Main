@@ -89,8 +89,12 @@ public partial class SpaceJunkSpawner : MonoBehaviour
     [Tooltip("ラウンドが始まった直後に、まとめて出す数")]
     [SerializeField] private int initialSpawnCount = 18;
 
-    [Tooltip("何秒ごとに1つ出すか")]
+    [Tooltip("何秒ごとに出すか（1回に出す数は Spawn Count Per Interval）")]
     [SerializeField] private float spawnIntervalSeconds = 0.8f;
+
+    [Tooltip("Spawn Interval Seconds ごとに、まとめて出す数（例：Interval 3・Count 3 で「3秒ごとに3個」）。2026/12/1・大槻さん")]
+    [Min(1)]
+    [SerializeField] private int spawnCountPerInterval = 1;
 
     [Tooltip("始まってから出し始めるまでの秒数（シーン切り替えが落ち着くのを待つ）")]
     [SerializeField] private float startDelaySeconds = 0.5f;
@@ -211,7 +215,7 @@ public partial class SpaceJunkSpawner : MonoBehaviour
     }
 
     /// <summary>
-    /// 流れ：Start Delay 秒待つ → Initial Spawn Count 個をまとめて出す → あとは Spawn Interval 秒ごとに1個。
+    /// 流れ：Start Delay 秒待つ → Initial Spawn Count 個をまとめて出す → あとは Spawn Interval 秒ごとに Spawn Count Per Interval 個（初期値は1個）。
     /// 出す役目でないPC（参加者）や、結果が出たあとは何もしない。
     /// </summary>
     private void Update()
@@ -246,7 +250,10 @@ public partial class SpaceJunkSpawner : MonoBehaviour
         }
 
         spawnTimer = 0f;
-        TrySpawnOne();
+        for (int i = 0; i < Mathf.Max(1, spawnCountPerInterval); i++)
+        {
+            TrySpawnOne();
+        }
     }
 
     /// <summary>
