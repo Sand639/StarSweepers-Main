@@ -38,6 +38,10 @@ public class SpaceJunkGoal : NetworkBehaviour
     [Tooltip("ゴールの並び順の番号（0=北 / 1=東 / 2=南 / 3=西）。持ち主の割り当てに使う")]
     [SerializeField] private int goalIndex = 0;
 
+    [Tooltip("ON：同じ番号のゴールの2つ目以降（サブのゴール）。点は同じように入るが、プレイヤーが出てくる・始まりの演出で飛んでくるのは" +
+             "OFF のゴール（メインのゴール）だけ。1チームに3つのゴールを使うステージ用（2026/12/1・ひし形ステージ改1）")]
+    [SerializeField] private bool subGoal = false;
+
     [Header("見た目")]
     [Tooltip("チームの色に塗る床の Renderer")]
     [SerializeField] private Renderer padRenderer;
@@ -54,6 +58,9 @@ public class SpaceJunkGoal : NetworkBehaviour
 
     /// <summary>ゴールの並び順の番号。</summary>
     public int GoalIndex => goalIndex;
+
+    /// <summary>同じ番号のゴールの2つ目以降（サブのゴール）か。サブのゴールには、プレイヤーは出てこず、始まりの演出でも飛ばない。</summary>
+    public bool IsSubGoal => subGoal;
 
     /// <summary>始まりの演出で飛ばす見た目のまとまり。設定が無ければ色を塗る床。どちらも無ければ null。</summary>
     public Transform IntroVisual => introVisual != null ? introVisual : padRenderer != null ? padRenderer.transform : null;
@@ -107,6 +114,7 @@ public class SpaceJunkGoal : NetworkBehaviour
     /// **そのシーンにある、そのチームのゴールのうち、番号がいちばん小さいもの**（無ければ null）。
     /// 1チームで全部のゴールが自分たちのものでも、**どのPCでも同じゴールを選べる**ように番号で決める
     /// （<see cref="All"/> の並びはPCによって変わりうるため）。
+    /// **サブのゴール（<see cref="IsSubGoal"/>）は選ばない**（同じ番号が3つあっても、メインのゴールに決まるように。2026/12/1）。
     /// </summary>
     public static SpaceJunkGoal FirstOwnedBy(int team, Scene scene)
     {
@@ -114,7 +122,7 @@ public class SpaceJunkGoal : NetworkBehaviour
 
         foreach (SpaceJunkGoal goal in All)
         {
-            if (goal != null && goal.gameObject.scene == scene && goal.OwnerTeam == team &&
+            if (goal != null && !goal.subGoal && goal.gameObject.scene == scene && goal.OwnerTeam == team &&
                 (found == null || goal.goalIndex < found.goalIndex))
             {
                 found = goal;

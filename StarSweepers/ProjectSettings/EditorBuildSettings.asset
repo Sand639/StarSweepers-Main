@@ -56,6 +56,18 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Test/LobbyTestVersion.unity
     guid: 0265d9b4a4b14378a79adebbe49671b2
+  - enabled: 1
+    path: Assets/Scenes/Stage/STAGE_Diamond.unity
+    guid: aaf84718d3a2a5344924d7c0510008df
+  - enabled: 1
+    path: Assets/Scenes/Stage/STAGE_DiamondSpin.unity
+    guid: 0c5d9667c0d198246976648a2d96fad7
+  - enabled: 1
+    path: Assets/Scenes/Stage/STAGE_Diamond2.unity
+    guid: 3c6118839d68eb548aec0439bc37f972
+  - enabled: 1
+    path: Assets/Scenes/Stage/STAGE_Diamond2Spin.unity
+    guid: 385d0f015a858ae41a14cbe0f2ab4ab0
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

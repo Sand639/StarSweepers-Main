@@ -123,7 +123,8 @@ public class SpaceJunkGoalCarrier
         Scene scene = round.gameObject.scene;
         foreach (SpaceJunkGoal goal in SpaceJunkGoal.All)
         {
-            if (goal != null && goal.gameObject.scene == scene && !goal.IsClosed)
+            // サブのゴール（1チームに3つ使うステージの、両わきの2つ）は飛ばさず、はじめから置いてあるままにする（2026/12/1）
+            if (goal != null && goal.gameObject.scene == scene && !goal.IsClosed && !goal.IsSubGoal)
             {
                 Goals.Add(new FlyingGoal { Goal = goal, Final = goal.transform.position });
             }
