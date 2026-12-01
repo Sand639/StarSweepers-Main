@@ -52,6 +52,35 @@ public class StageBarrier : MonoBehaviour
     [Tooltip("壁からこの距離（m）まで近づいたら「当たった」とみなす")]
     [SerializeField] private float touchDistance = 0.15f;
 
+    [Header("砕ける（2026/12/1・大槻さん）")]
+    [Tooltip("ON：壁に向かって Break Speed より速くぶつかった物資・プレイヤーは、壁が砕けて外へ抜け、そのまま落ちる")]
+    [SerializeField] private bool breakable = true;
+
+    [Tooltip("壁に向かう速さ（m/s）がこれ以上なら砕ける。ふつうに投げた物（12m/s くらい）では砕けない")]
+    [SerializeField] private float breakSpeed = 18f;
+
+    [Tooltip("砕けて抜けた物が、また壁に当たるようになるまでの秒数（落ちて戻ってきたら、また止まる）")]
+    [SerializeField] private float passThroughSeconds = 3f;
+
+    [Tooltip("かけらの見た目（Art/Materials/BarrierShard）。空なら、かけらは出さない（波紋だけ）")]
+    [SerializeField] private Material shardMaterial;
+
+    [Tooltip("1回に飛び散るかけらの数")]
+    [SerializeField] private int shardCount = 18;
+
+    [Tooltip("かけらが消えるまでの秒数")]
+    [SerializeField] private float shardSeconds = 0.9f;
+
+    [Tooltip("かけら1つの大きさ（m）")]
+    [SerializeField] private float shardSize = 0.35f;
+
+    [Tooltip("かけらが飛び散る速さ（m/s）")]
+    [SerializeField] private float shardSpeed = 7f;
+
+    [Tooltip("かけらの色（黄緑〜水色の間でばらつく）")]
+    [SerializeField] private Color shardColorA = new Color(0.65f, 1f, 0.2f, 0.95f);
+    [SerializeField] private Color shardColorB = new Color(0.2f, 0.85f, 1f, 0.95f);
+
     /// <summary>プレイヤーの体の半径の目安（m）。ほかの人のプレイヤーを位置で調べるときに使う。</summary>
     private const float PlayerRadius = 0.4f;
 
@@ -293,8 +322,292 @@ public class StageBarrier : MonoBehaviour
     private void Update()
     {
         LetItemsThroughGaps();
+        if (breakable)
+        {
+            RestorePassedThrough();
+            CheckBreaksByMovement();
+        }
         DetectTouches();
         DrawRipples();
+        DrawShards();
+    }
+
+    /// <summary>物理を回している（Is Kinematic でない）物資は、物理の更新の前に速さで調べる（ぶつかって跳ね返る前に、壁を抜けさせるため）。</summary>
+    private void FixedUpdate()
+    {
+        if (!breakable || walls.Count == 0 || IsQuiet())
+        {
+            return;
+        }
+
+        foreach (HookableObject item in HookableObject.All)
+        {
+            if (item == null || item.IsVanished || item.Body == null || item.Body.isKinematic)
+            {
+                continue;
+            }
+
+            Collider itemCollider = item.GetComponent<Collider>();
+            float radius = itemCollider != null ? Mathf.Max(itemCollider.bounds.extents.x, itemCollider.bounds.extents.z) : 0.3f;
+            TryBreak(item.transform, item.Body.worldCenterOfMass, item.Body.linearVelocity, radius, Time.fixedDeltaTime);
+        }
+    }
+
+    // ------------------------------------------------------------
+    // 砕ける（2026/12/1）
+    // ------------------------------------------------------------
+
+    /// <summary>砕けて抜けている物の当たり判定と、また壁に当たるようになる時刻。</summary>
+    private struct PassThrough
+    {
+        public Collider[] Colliders;
+        public float Until;
+    }
+
+    private readonly List<PassThrough> passThroughs = new List<PassThrough>();
+    private readonly Dictionary<Transform, float> brokenUntil = new Dictionary<Transform, float>();
+    private readonly Dictionary<Transform, Vector3> lastPositions = new Dictionary<Transform, Vector3>();
+
+    /// <summary>飛び散っているかけら1つぶん。</summary>
+    private struct Shard
+    {
+        public Vector3 Position;
+        public Vector3 Velocity;
+        public Quaternion Rotation;
+        public Vector3 Spin;
+        public Color Color;
+        public float StartTime;
+    }
+
+    private readonly List<Shard> shards = new List<Shard>();
+    private MaterialPropertyBlock shardBlock;
+    private static Mesh cube;
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+
+    /// <summary>砕けた回数（確かめる用）。</summary>
+    public int BreakCount { get; private set; }
+
+    /// <summary>始まりの演出中・ロビーの出発の演出中か（このあいだは砕けない・波紋も出さない）。</summary>
+    private bool IsQuiet()
+    {
+        LobbyTestDeparture departure = LobbyTestDeparture.Current;
+        bool lobbyDeparture = departure != null && departure.gameObject.scene == gameObject.scene && departure.IsBoarding;
+        return lobbyDeparture || (SpaceJunkRound.Current != null && SpaceJunkRound.Current.IsIntro);
+    }
+
+    /// <summary>
+    /// プレイヤー（全員）と、このPCでは物理を回していない物資は、前のフレームからの動きで速さを出して調べる。
+    /// プレイヤーを動かしている本人のPCでは、ここで壁を抜けさせる（次のフレームの動きで外へ出る）。
+    /// ほかのPCでは、通信で届いた動きから同じように砕けて見える。
+    /// </summary>
+    private void CheckBreaksByMovement()
+    {
+        float dt = Time.deltaTime;
+        bool quiet = IsQuiet() || walls.Count == 0 || dt <= 0.0001f;
+
+        foreach (SweeperNetPlayer player in SweeperNetPlayer.All)
+        {
+            if (player == null || !player.isActiveAndEnabled)
+            {
+                continue;
+            }
+
+            Vector3 chest = player.transform.position + Vector3.up * PlayerChestHeight;
+            if (TryGetMovement(player.transform, chest, dt, out Vector3 velocity) && !quiet)
+            {
+                TryBreak(player.transform, chest, velocity, PlayerRadius, dt);
+            }
+        }
+
+        foreach (HookableObject item in HookableObject.All)
+        {
+            if (item == null || item.IsVanished || item.Body == null || !item.Body.isKinematic)
+            {
+                continue;
+            }
+
+            Vector3 point = item.Body.worldCenterOfMass;
+            if (TryGetMovement(item.transform, point, dt, out Vector3 velocity) && !quiet)
+            {
+                TryBreak(item.transform, point, velocity, 0.3f, dt);
+            }
+        }
+
+        if (lastPositions.Count > 256)
+        {
+            lastPositions.Clear();
+        }
+    }
+
+    /// <summary>前のフレームの位置から、速さを出す（はじめて見た物・瞬間移動した物は false）。</summary>
+    private bool TryGetMovement(Transform key, Vector3 position, float dt, out Vector3 velocity)
+    {
+        bool known = lastPositions.TryGetValue(key, out Vector3 last);
+        lastPositions[key] = position;
+        velocity = known ? (position - last) / dt : Vector3.zero;
+        // 1秒に 120m より速いのは、出てくる場所へ戻った（瞬間移動した）とみなす
+        return known && velocity.sqrMagnitude < 120f * 120f;
+    }
+
+    /// <summary>
+    /// 壁に向かって Break Speed より速く、次の何フレームかで壁に届く物なら、壁を砕いて抜けさせる
+    /// （その物の当たり判定と、全部の壁を当たらないようにする）。
+    /// </summary>
+    private bool TryBreak(Transform key, Vector3 position, Vector3 velocity, float radius, float dt)
+    {
+        if (brokenUntil.TryGetValue(key, out float until) && Time.time < until)
+        {
+            return false;
+        }
+
+        foreach (BoxCollider wall in walls)
+        {
+            Vector3 normal = inwardOf[wall];
+            float outward = -Vector3.Dot(velocity, normal);
+            if (outward < breakSpeed)
+            {
+                continue;
+            }
+
+            Bounds bounds = wall.bounds;
+            Vector3 face = bounds.center + Vector3.Scale(normal, bounds.extents);
+            float distance = Vector3.Dot(position - face, normal); // 壁の内側の面から、ステージ側へ何 m か
+            float reach = outward * dt * 3f + radius + touchDistance;
+            if (distance > reach || distance < -bounds.size.magnitude)
+            {
+                continue;
+            }
+
+            // 壁の横の範囲・高さの範囲に入っているか
+            Vector3 flat = position - bounds.center;
+            Vector3 along = normal.x != 0f ? Vector3.forward : Vector3.right;
+            if (Mathf.Abs(Vector3.Dot(flat, along)) > Vector3.Dot(bounds.extents, along) + radius ||
+                position.y < bounds.min.y || position.y > bounds.max.y)
+            {
+                continue;
+            }
+
+            Collider[] colliders = key.GetComponentsInChildren<Collider>(true);
+            foreach (Collider c in colliders)
+            {
+                foreach (BoxCollider w in walls)
+                {
+                    Physics.IgnoreCollision(c, w, true);
+                }
+            }
+
+            float release = Time.time + passThroughSeconds;
+            passThroughs.Add(new PassThrough { Colliders = colliders, Until = release });
+            brokenUntil[key] = release;
+            Shatter(wall, position, velocity);
+            BreakCount++;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>砕けて抜けた物が、Pass Through Seconds たったら、また壁に当たるようにする。</summary>
+    private void RestorePassedThrough()
+    {
+        for (int i = passThroughs.Count - 1; i >= 0; i--)
+        {
+            if (Time.time < passThroughs[i].Until)
+            {
+                continue;
+            }
+
+            foreach (Collider c in passThroughs[i].Colliders)
+            {
+                if (c == null) continue;
+                foreach (BoxCollider w in walls)
+                {
+                    Physics.IgnoreCollision(c, w, false);
+                }
+            }
+            passThroughs.RemoveAt(i);
+        }
+
+        if (brokenUntil.Count > 256)
+        {
+            brokenUntil.Clear();
+        }
+    }
+
+    /// <summary>砕けた所に、大きめの波紋と、外へ飛び散るかけらを出す。</summary>
+    private void Shatter(BoxCollider wall, Vector3 near, Vector3 velocity)
+    {
+        SpawnRipple(wall, near);
+
+        Vector3 normal = inwardOf[wall];
+        Bounds bounds = wall.bounds;
+        Vector3 point = bounds.ClosestPoint(near);
+        Vector3 face = bounds.center + Vector3.Scale(normal, bounds.extents);
+        point = normal.x != 0f ? new Vector3(face.x, point.y, point.z) : new Vector3(point.x, point.y, face.z);
+
+        Vector3 outward = -normal;
+        Vector3 carry = Vector3.ProjectOnPlane(velocity, normal) * 0.3f;
+        for (int i = 0; i < Mathf.Max(0, shardCount); i++)
+        {
+            Vector3 spread = Random.insideUnitSphere;
+            shards.Add(new Shard
+            {
+                Position = point + spread * 0.6f,
+                Velocity = (outward * Random.Range(0.5f, 1.2f) + spread * 0.8f + Vector3.up * 0.4f) * shardSpeed + carry,
+                Rotation = Random.rotation,
+                Spin = Random.insideUnitSphere * 720f,
+                Color = Color.Lerp(shardColorA, shardColorB, Random.value),
+                StartTime = Time.time,
+            });
+        }
+    }
+
+    /// <summary>飛び散っているかけらを動かして描く（シーンに物を作らずに描く）。だんだん小さく・薄くなって消える。</summary>
+    private void DrawShards()
+    {
+        if (shardMaterial == null || shards.Count == 0)
+        {
+            shards.Clear();
+            return;
+        }
+
+        if (cube == null)
+        {
+            cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+        }
+
+        shardBlock ??= new MaterialPropertyBlock();
+        RenderParams renderParams = new RenderParams(shardMaterial)
+        {
+            matProps = shardBlock,
+            layer = gameObject.layer,
+            shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
+            receiveShadows = false,
+        };
+
+        float dt = Time.deltaTime;
+        for (int i = shards.Count - 1; i >= 0; i--)
+        {
+            Shard shard = shards[i];
+            float progress = (Time.time - shard.StartTime) / Mathf.Max(0.01f, shardSeconds);
+            if (progress >= 1f)
+            {
+                shards.RemoveAt(i);
+                continue;
+            }
+
+            shard.Velocity += Physics.gravity * dt;
+            shard.Position += shard.Velocity * dt;
+            shard.Rotation = Quaternion.Euler(shard.Spin * dt) * shard.Rotation;
+            shards[i] = shard;
+
+            Color color = shard.Color;
+            color.a *= 1f - progress;
+            shardBlock.SetColor(ColorId, color);
+            float size = shardSize * (1f - progress * 0.6f);
+            Matrix4x4 matrix = Matrix4x4.TRS(shard.Position, shard.Rotation, new Vector3(size, size * 0.15f, size * 0.7f));
+            Graphics.RenderMesh(renderParams, cube, 0, matrix);
+        }
     }
 
     /// <summary>穴に近づいた物資（Rigidbody の付いた物）を、穴の壁と当たらないようにする。プレイヤーはそのまま止まる。</summary>

@@ -181,6 +181,10 @@ public static class TempSpinProbe
                 // 20秒：西の北のゴール（無ければ西のメイン）、40秒：東のメイン
                 if (!dropped20 && Time.time - playStart >= 20f) { dropped20 = true; DropInto("GoalArea_West_North", "GoalArea_West"); }
                 if (!dropped40 && Time.time - playStart >= 40f) { dropped40 = true; DropInto("GoalArea_East", "GoalArea_East"); }
+                // バリアが砕けるか（2026/12/1）：25秒にホストのプレイヤーを北の壁へ、27秒に物資を南の壁へ、40m/s で飛ばす
+                if (!launched25 && Time.time - playStart >= 25f) { launched25 = true; LaunchHostNorth(); }
+                if (!launched27 && Time.time - playStart >= 27f) { launched27 = true; LaunchItemSouth(); }
+                if (launched25 && !reported28 && Time.time - playStart >= 28.5f) { reported28 = true; ReportLaunch(); }
                 if (Time.time - playStart >= SessionState.GetFloat(SecondsKey, 60f))
                 {
                     Report();
@@ -190,7 +194,41 @@ public static class TempSpinProbe
         }
     }
 
-    private static bool dropped20, dropped40;
+    private static bool dropped20, dropped40, launched25, launched27, reported28;
+    private static HookableObject launchedItem;
+    private static float lowestHostY = 99f;
+
+    private static SweeperNetPlayer HostPlayer() =>
+        SweeperNetPlayer.All.FirstOrDefault(p => p != null && p.GetComponent<SweeperBot>() == null);
+
+    private static void LaunchHostNorth()
+    {
+        SweeperNetPlayer host = HostPlayer();
+        if (host == null) return;
+        // 輸送機の上だと手すりに当たるので、床の北寄りで、素材の出る範囲の外（x=-7.5, z=6）へ移してから飛ばす（範囲の中だと物資にぶつかって止まる）。飛ばされる速さは1秒に4ずつ弱まるので、50m/s で飛ばす
+        CharacterController cc = host.GetComponent<CharacterController>();
+        cc.enabled = false;
+        host.transform.position = new Vector3(-7.5f, 0.2f, 6f);
+        cc.enabled = true;
+        host.GetComponent<SweeperMover>().Launch(new Vector3(0f, 2f, 50f));
+        Debug.Log($"[SPIN] LAUNCH ホストを北へ 50m/s pos={host.transform.position:F1} 砕けた回数={Object.FindFirstObjectByType<StageBarrier>().BreakCount}");
+    }
+
+    private static void LaunchItemSouth()
+    {
+        launchedItem = HookableObject.All.FirstOrDefault(h => h != null && !h.IsVanished && !h.IsHooked && h.GetComponent<SpaceJunkMaterial>() != null);
+        if (launchedItem == null) return;
+        launchedItem.Body.position = new Vector3(0f, 1f, -3f);
+        launchedItem.Body.linearVelocity = new Vector3(0f, 1f, -40f);
+        Debug.Log($"[SPIN] LAUNCH 物資 {launchedItem.name} を南へ 40m/s 砕けた回数={Object.FindFirstObjectByType<StageBarrier>().BreakCount}");
+    }
+
+    private static void ReportLaunch()
+    {
+        SweeperNetPlayer host = HostPlayer();
+        string item = launchedItem == null ? "消えた" : $"{launchedItem.transform.position:F1} vanished={launchedItem.IsVanished}";
+        Debug.Log($"[SPIN] LAUNCH結果 ホストの一番低い高さ={lowestHostY:F1} ホストの今={host?.transform.position:F1} 物資={item} 砕けた回数={Object.FindFirstObjectByType<StageBarrier>().BreakCount}");
+    }
     private static string lastTrains = "";
 
     /// <summary>
@@ -198,6 +236,9 @@ public static class TempSpinProbe
     /// </summary>
     private static void TrainSample()
     {
+        SweeperNetPlayer hostPlayer = HostPlayer();
+        if (launched25 && hostPlayer != null) lowestHostY = Mathf.Min(lowestHostY, hostPlayer.transform.position.y);
+
         SpaceJunkTrainWaves waves = Object.FindFirstObjectByType<SpaceJunkTrainWaves>();
         if (waves == null) return;
 
@@ -260,7 +301,9 @@ public static class TempSpinProbe
         string goals = string.Join(" ", SpaceJunkGoal.All.Where(g => g != null).Select(g =>
             $"{g.name}={g.transform.position:F1}/渦{(vortex != null && vortex.TryGetArea(g, out GoalEffect.Area a) ? a.Center.ToString("F1") : "-")}"));
         string bots = string.Join(" ", Object.FindObjectsByType<SweeperBot>(FindObjectsSortMode.None).Select(b => $"{b.name}={b.transform.position:F1}"));
-        Debug.Log($"[SPIN] t={Time.time - playStart:0.0} angle={Angle():0.00} {score} host {host} items={HookableObject.All.Count} onStage={onStage}");
+        StageBarrier barrier = Object.FindFirstObjectByType<StageBarrier>();
+        int bombs = HookableObject.All.Count(h => h != null && !h.IsVanished && h.GetComponent<ExplosiveObject>() != null);
+        Debug.Log($"[SPIN] t={Time.time - playStart:0.0} angle={Angle():0.00} {score} host {host} items={HookableObject.All.Count} onStage={onStage} 爆弾={bombs} 砕けた回数={(barrier != null ? barrier.BreakCount : -1)}");
         Debug.Log($"[SPIN]   goals {goals}");
         Debug.Log($"[SPIN]   bots {bots}");
     }

@@ -1,4 +1,6 @@
 // 【道具の控え】大槻さんの設計図（ステージ案2.svg）から、電車の交差点のステージ（STAGE_TrainCross）を作る。2026/12/1・Claude Code
+// 2026/12/1 の2回目：素材の出る範囲を ステージ案2_改1.svg から読むようにし、スポナーの爆弾（10回に1回）・列車の威力（3倍）・
+// バリアのかけらの材質（StageBarrier.prefab に入れる）を足した。
 //
 // 元にしたのは「SVGからひし形のステージを作る.cs.txt」。部品の決まりは オブジェクトデータ_02.svg（電車出現ポイントが増えた）。
 //
@@ -26,6 +28,21 @@ using UnityEngine;
 public static class TempTrainCrossBuilder
 {
     const string SvgPath = @"C:\Users\yziku\Desktop\StarSweepers\ステージ設計\SVG\ステージ案2.svg";
+
+    // 素材の出る範囲だけは、大槻さんが調整した改1から読む（2026/12/1。改1は床の部分だけを切り出した図で、床・ゴール・爆弾・重いデブリは案2と同じ。
+    // どちらも床の真ん中が図の真ん中なので、そのまま重なる）
+    const string SpawnSvgPath = @"C:\Users\yziku\Desktop\StarSweepers\ステージ設計\SVG\ステージ案2_改1.svg";
+
+    // スポナーの爆弾（2026/12/1・大槻さん「スポナーから10回に1回くらい」）：素材5種類が 1 ずつなので、爆弾は 5/9 ≒ 0.56 で 10回に1回。
+    // マップの爆弾の上限は、置き場所の4つ（BombPoints）に、スポナーから出る分を足した数
+    const float BombWeight = 0.56f;
+    const int MaxBombs = 8;
+
+    // 列車の威力（2026/12/1・大槻さん「電車の威力を3倍くらいに」）：SpaceJunkTrain と同じ初期値の3倍
+    const float TrainPower = 3f;
+
+    const string ShardMaterialPath = "Assets/Art/Materials/BarrierShard.mat";
+    const string BarrierPrefabPath = "Assets/Prefabs/Gimmick/StageBarrier.prefab";
     const string OutDir = @"C:\Users\yziku\AppData\Local\Temp\claude\6918af49c9fc72ff\6a5af132-3e26-418f-a06f-c531b68f657b\scratchpad\";
     const string SourceScene = "Assets/Scenes/Stage/STAGE_GlassChecker.unity";
     const string Scene = "Assets/Scenes/Stage/STAGE_TrainCross.unity";
@@ -62,6 +79,7 @@ public static class TempTrainCrossBuilder
     {
         try
         {
+            SetupBarrierShards();
             Build();
         }
         catch (Exception e)
@@ -130,6 +148,38 @@ public static class TempTrainCrossBuilder
         }
 
         File.WriteAllText(OutDir + "traincross_hash_report.txt", report.ToString(), new UTF8Encoding(false));
+    }
+
+    /// <summary>
+    /// バリアが砕けたときのかけらの材質を作り（無ければ）、全ステージ共通のバリアのプレハブ（StageBarrier.prefab）に入れる。
+    /// プレハブは進行役（SpaceJunkRound.prefab）とロビーの中にあるので、全部のステージとロビーで砕けるようになる。
+    /// </summary>
+    static void SetupBarrierShards()
+    {
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(ShardMaterialPath);
+        if (material == null)
+        {
+            Shader shader = Shader.Find("StarSweepers/BarrierShard");
+            if (shader == null) throw new Exception("シェーダー StarSweepers/BarrierShard がありません");
+            material = new Material(shader) { name = "BarrierShard" };
+            AssetDatabase.CreateAsset(material, ShardMaterialPath);
+        }
+
+        GameObject prefab = PrefabUtility.LoadPrefabContents(BarrierPrefabPath);
+        try
+        {
+            SerializedObject so = new SerializedObject(prefab.GetComponent<StageBarrier>());
+            so.FindProperty("shardMaterial").objectReferenceValue = material;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            PrefabUtility.SaveAsPrefabAsset(prefab, BarrierPrefabPath);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(prefab);
+        }
+
+        AssetDatabase.SaveAssets();
+        report.AppendLine("StageBarrier.prefab にかけらの材質を入れた");
     }
 
     static void Build()
@@ -206,7 +256,9 @@ public static class TempTrainCrossBuilder
         SetupGoals(stage, "West", west, svgW, svgH, transporter, 90f);
         SetupGoals(stage, "East", east, svgW, svgH, transporter, 270f);
 
-        // 素材の出る範囲：ピンクの範囲ごとに1つ（1つ目は SpawnZone_Center を使い、2つ目からは写す）
+        // 素材の出る範囲：ピンクの範囲ごとに1つ（1つ目は SpawnZone_Center を使い、2つ目からは写す）。範囲は改1の図から読む
+        List<Tile> spawnTiles = ReadSvg(SpawnSvgPath, out float spawnW, out float spawnH);
+        areas = spawnTiles.FindAll(t => t.kind == Kind.SpawnArea);
         if (areas.Count == 0) throw new Exception("物資スポーンエリアがありません");
         areas.Sort((a, b) => a.y.CompareTo(b.y));
         Transform firstZone = FindRoot(scene, "SpawnZone_Center").transform;
@@ -216,7 +268,7 @@ public static class TempTrainCrossBuilder
         {
             Transform zone = i == 0 ? firstZone : UnityEngine.Object.Instantiate(firstZone.gameObject).transform;
             zone.name = i == 0 ? "SpawnZone_Center" : $"SpawnZone_{i + 1}";
-            Vector3 c = ToWorld(areas[i], svgW, svgH);
+            Vector3 c = ToWorld(areas[i], spawnW, spawnH);
             zone.SetPositionAndRotation(new Vector3(c.x, 0f, c.z), Quaternion.identity);
             zone.localScale = new Vector3(areas[i].w * MetersPerPx, 1f, areas[i].h * MetersPerPx);
             zones[i] = zone;
@@ -233,6 +285,20 @@ public static class TempTrainCrossBuilder
         spawnerSo.FindProperty("spawnIntervalSeconds").floatValue = SpawnIntervalSeconds;
         spawnerSo.FindProperty("spawnCountPerInterval").intValue = SpawnCountPerInterval;
         spawnerSo.FindProperty("requireGroundBelow").boolValue = true;
+        spawnerSo.FindProperty("maxBombs").intValue = MaxBombs;
+        SerializedProperty spawnList = spawnerSo.FindProperty("spawnList");
+        int bombEntries = 0;
+        for (int i = 0; i < spawnList.arraySize; i++)
+        {
+            SerializedProperty entry = spawnList.GetArrayElementAtIndex(i);
+            GameObject prefab = (GameObject)entry.FindPropertyRelative("prefab").objectReferenceValue;
+            if (prefab != null && prefab.GetComponent<ExplosiveObject>() != null)
+            {
+                entry.FindPropertyRelative("weight").floatValue = BombWeight;
+                bombEntries++;
+            }
+        }
+        if (bombEntries != 1) throw new Exception($"スポナーの一覧に爆弾が {bombEntries} 個あります（1個のはず）");
         spawnerSo.ApplyModifiedPropertiesWithoutUndo();
 
         PlacePoints(scene, "Assets/Prefabs/Gimmick/BombPoints.prefab", "BombPoints", bombs, BombY, svgW, svgH);
@@ -302,6 +368,13 @@ public static class TempTrainCrossBuilder
         SetArray(so.FindProperty("horizontalLanes"), horizontal);
         so.FindProperty("trainMaterial").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(TrainMaterialPath);
         so.FindProperty("warningMaterial").objectReferenceValue = EnsureWarningMaterial();
+        // 威力：SpaceJunkTrain と同じ初期値（横14・前8・上6／物資は横14・前10・上6）の TrainPower 倍
+        so.FindProperty("playerSideSpeed").floatValue = 14f * TrainPower;
+        so.FindProperty("playerForwardSpeed").floatValue = 8f * TrainPower;
+        so.FindProperty("playerLift").floatValue = 6f * TrainPower;
+        so.FindProperty("objectSideSpeed").floatValue = 14f * TrainPower;
+        so.FindProperty("objectForwardSpeed").floatValue = 10f * TrainPower;
+        so.FindProperty("objectLift").floatValue = 6f * TrainPower;
         so.ApplyModifiedPropertiesWithoutUndo();
 
         return $"線路 縦 {vertical.Count} 本（長さ {(vertical.Count > 0 ? vertical[0].localScale.z : 0)}m）・横 {horizontal.Count} 本（長さ {(horizontal.Count > 0 ? horizontal[0].localScale.z : 0)}m）";
