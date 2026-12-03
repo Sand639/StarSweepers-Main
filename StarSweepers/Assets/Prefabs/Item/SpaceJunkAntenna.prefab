@@ -16,6 +16,7 @@ GameObject:
   - component: {fileID: 6995821952284230699}
   - component: {fileID: 6273253585441217390}
   - component: {fileID: 5356276443874979121}
+  - component: {fileID: -296665332740007676}
   m_Layer: 0
   m_Name: SpaceJunkAntenna
   m_TagString: Untagged
@@ -115,7 +116,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 1936305772
+  GlobalObjectIdHash: 2432504814
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -203,6 +204,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkMaterial
   kind: 3
   tintRenderers: []
+--- !u!114 &-296665332740007676
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4064504829068434948}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 479b967aee1b4f5fa1c70b8992f2b9da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkBonusDebris
+  bonusPoints: 4
+  glowColor: {r: 1, g: 0.8617165, b: 0, a: 1}
 --- !u!1001 &2058789912889479647
 PrefabInstance:
   m_ObjectHideFlags: 0
