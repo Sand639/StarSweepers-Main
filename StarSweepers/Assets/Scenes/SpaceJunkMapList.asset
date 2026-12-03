@@ -111,3 +111,10 @@ MonoBehaviour:
     sceneName: STAGE_Train2
     scenePath: Assets/Scenes/Stage/STAGE_Train2.unity
     goalMask: 3
+  - scene: {fileID: 102900000, guid: a52452a415dd8f2429b5e28038c24326, type: 3}
+    showInLobby: 1
+    displayName: "\u6700\u65B0\u30B3\u30F3\u30D9\u30A2\u30FC"
+    thumbnail: {fileID: 0}
+    sceneName: STAGE_Conveyor
+    scenePath: Assets/Scenes/Stage/STAGE_Conveyor.unity
+    goalMask: 3
