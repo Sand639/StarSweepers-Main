@@ -1,5 +1,3 @@
-using System;
-using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -7,7 +5,7 @@ using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 /// <summary>
-/// デブリセットのUIのプレハブ・検証シーン・物資の仮の画像を作るメニュー（エディタ専用）。
+/// デブリセットのUIのプレハブ・検証シーンを作るメニュー（エディタ専用）。
 /// 説明：Documents/スクリプトの説明/Game/UI/DebrisSetUI.md
 /// </summary>
 public static class DebrisSetUISetup
@@ -27,8 +25,10 @@ public static class DebrisSetUISetup
     private const string BracketPath = SpriteFolder + "UI_SET_03_02.png";
     private const string PanelPath = SpriteFolder + "UI_SET_04_01.png";
 
-    // 物資の仮の画像。**同じ名前の本素材で上書きすれば、そのまま差し替わる**（無いときだけ描いて作る）
-    private static string ItemPath(int kind) => $"Assets/Art/Sprites/DebrisSetItem{kind + 1}.png";
+    // 物資のアイコン（デザイナーさんの素材）。上から 装甲板・回路基板・燃料タンク・アンテナ・エンジン（SpaceJunkMaterialKind の順）。
+    // それぞれ、その種類のデブリのモデル（SteelPlate・AK・DrumCont・Parabola・Engine）のアイコン。高単価デブリのルーレットUIも使う
+    private static readonly string[] ItemIcons = { "ICON_08", "ICON_09", "ICON_10", "ICON_11", "ICON_07" };
+    public static string ItemPath(int kind) => $"Assets/Art/Sprites/EventUI/DebrisIcon/{ItemIcons[kind]}.png";
 
     // カードの上に載せる物資の画像の大きさ
     private const float ItemSize = 72f;
@@ -131,8 +131,8 @@ public static class DebrisSetUISetup
         var itemSprites = new Sprite[DebrisSetUI.ItemKinds];
         for (int kind = 0; kind < itemSprites.Length; kind++)
         {
-            int k = kind;
-            itemSprites[kind] = EnsureSprite(ItemPath(kind), 128, 128, (x, y) => DrawItem(k, x, y));
+            itemSprites[kind] = LoadSprite(ItemPath(kind));
+            if (itemSprites[kind] == null) return null;
         }
 
         var sprites = new PanelSprites
@@ -335,91 +335,6 @@ public static class DebrisSetUISetup
         for (int i = 0; i < values.Length; i++)
         {
             property.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
-        }
-    }
-
-    // ---------------------------------------------------------------- 物資の仮の画像
-
-    /// <summary>画像が無ければ、draw で1ピクセルずつ描いて保存する。**もうあれば（本素材も）そのまま使う。**</summary>
-    private static Sprite EnsureSprite(string path, int width, int height, Func<int, int, Color> draw)
-    {
-        var existing = AssetDatabase.LoadAssetAtPath<Sprite>(path);
-        if (existing != null) return existing;
-
-        var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
-        for (int y = 0; y < height; y++)
-        {
-            for (int x = 0; x < width; x++)
-            {
-                texture.SetPixel(x, y, draw(x, y));
-            }
-        }
-
-        File.WriteAllBytes(Path.Combine(Directory.GetCurrentDirectory(), path), texture.EncodeToPNG());
-        Object.DestroyImmediate(texture);
-        AssetDatabase.ImportAsset(path);
-
-        var importer = (TextureImporter)AssetImporter.GetAtPath(path);
-        importer.textureType = TextureImporterType.Sprite;
-        importer.spriteImportMode = SpriteImportMode.Single;
-        importer.alphaIsTransparency = true;
-        importer.mipmapEnabled = false;
-        importer.SaveAndReimport();
-
-        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
-    }
-
-    /// <summary>仮の物資：素材の色の丸に、物資の番号のぶんだけ点（サイコロの目）。</summary>
-    private static Color DrawItem(int kind, int x, int y)
-    {
-        var p = new Vector2(x + 0.5f, y + 0.5f);
-        var center = new Vector2(64f, 64f);
-        Color fill = SpaceJunkMaterials.Color(SpaceJunkMaterials.FromIndex(kind));
-        Color color = Outlined(Vector2.Distance(p, center) - 60f, 5f, fill, new Color(0.08f, 0.08f, 0.08f));
-
-        // 明るい色の物資には黒い点、暗い色の物資には白い点
-        float brightness = fill.r * 0.3f + fill.g * 0.59f + fill.b * 0.11f;
-        Color pip = brightness > 0.5f ? new Color(0.08f, 0.08f, 0.08f) : Color.white;
-
-        foreach (Vector2 offset in PipOffsets(kind + 1))
-        {
-            float coverage = Mathf.Clamp01(0.5f - (Vector2.Distance(p, center + offset * 26f) - 10f));
-            color = new Color(
-                Mathf.Lerp(color.r, pip.r, coverage),
-                Mathf.Lerp(color.g, pip.g, coverage),
-                Mathf.Lerp(color.b, pip.b, coverage),
-                color.a);
-        }
-
-        return color;
-    }
-
-    /// <summary>形の外側からの距離（内側は負）から、縁取りした色を出す（縁は1ピクセルぶんぼかす）。</summary>
-    private static Color Outlined(float distance, float outline, Color fill, Color edge)
-    {
-        float outer = Mathf.Clamp01(0.5f - distance);
-        float inner = Mathf.Clamp01(0.5f - (distance + outline));
-        Color color = Color.Lerp(edge, fill, inner);
-        color.a = outer;
-        return color;
-    }
-
-    /// <summary>サイコロの目の位置（1〜5）。</summary>
-    private static Vector2[] PipOffsets(int count)
-    {
-        var center = Vector2.zero;
-        var ul = new Vector2(-1f, 1f);
-        var ur = new Vector2(1f, 1f);
-        var dl = new Vector2(-1f, -1f);
-        var dr = new Vector2(1f, -1f);
-
-        switch (count)
-        {
-            case 1: return new[] { center };
-            case 2: return new[] { ur, dl };
-            case 3: return new[] { ur, center, dl };
-            case 4: return new[] { ul, ur, dl, dr };
-            default: return new[] { ul, ur, center, dl, dr };
         }
     }
 }
