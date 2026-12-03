@@ -146,3 +146,10 @@ MonoBehaviour:
     sceneName: STAGE_TrainCross
     scenePath: Assets/Scenes/Stage/STAGE_TrainCross.unity
     goalMask: 10
+  - scene: {fileID: 102900000, guid: ed78dcc94462e4d46b224fc1fbd13079, type: 3}
+    showInLobby: 1
+    displayName: "\u3072\u3057\u5F62\u30B9\u30C6\u30FC\u30B83\uFF08\u4EEE\uFF09"
+    thumbnail: {fileID: 0}
+    sceneName: STAGE_Diamond3
+    scenePath: Assets/Scenes/Stage/STAGE_Diamond3.unity
+    goalMask: 10

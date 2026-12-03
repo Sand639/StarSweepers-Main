@@ -1,4 +1,5 @@
 // 【道具の控え】大槻さんの設計図（ステージ案1.svg・ステージ案1_改1.svg）から、ひし形のステージ（動かない版・ゆっくり回る版）を作る。2026/12/1・Claude Code
+// 2026/12/3：改2（9×9 マス・1チームにゴール3つ・爆弾なし）を STAGE_Diamond3 として足した（動かない版だけ）。起動に -onlyMap を付けると、そのマップだけ作る。
 // 2026/12/1 の2回目：改1（1チームにゴール3つ）を足し、物資の出る量を3倍にした。1つの側にゴールが3つあれば、真ん中をメイン、両わきをサブのゴールにする。
 //
 // 元にしたのは「SVGからガラスのステージを作る.cs.txt」（ガラスマップ1〜4）。部品の決まりは オブジェクトデータ_01.svg。
@@ -39,7 +40,23 @@ public static class TempDiamondStageBuilder
     {
         { "ステージ案1.svg", "STAGE_Diamond", "STAGE_DiamondSpin", "ひし形ステージ（仮）", "ひし形ステージ・回転（仮）" },
         { "ステージ案1_改1.svg", "STAGE_Diamond2", "STAGE_Diamond2Spin", "ひし形ステージ2（仮）", "ひし形ステージ2・回転（仮）" },
+        // 回る版のシーン名が空なら、回る版は作らない（2026/12/3：改2は動かない版だけ）
+        { "ステージ案1_改2.svg", "STAGE_Diamond3", "", "ひし形ステージ3（仮）", "" },
     };
+
+    /// <summary>
+    /// 起動のときに <c>-onlyMap STAGE_Diamond3</c> のように付けると、その動かない版の名前のマップだけを作る・登録する・確かめる
+    /// （ほかのシーンを作り直さないため。手で直した値が戻らないように。2026/12/3）。付けなければ全部。
+    /// </summary>
+    static bool Wanted(int i)
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        for (int a = 0; a < args.Length - 1; a++)
+        {
+            if (args[a] == "-onlyMap") return Maps[i, 1] == args[a + 1];
+        }
+        return true;
+    }
 
     // 物資の出る量（2026/12/1・大槻さん「物資の出現量を3倍くらいに」。ガラスマップ3から写した値は 最大10個・最初に3個・1秒ごと）
     const int MaxObjects = 30;
@@ -79,9 +96,10 @@ public static class TempDiamondStageBuilder
         {
             for (int i = 0; i < Maps.GetLength(0); i++)
             {
+                if (!Wanted(i)) continue;
                 string staticScene = StageFolder + Maps[i, 1] + ".unity";
                 BuildStatic(SvgDir + Maps[i, 0], staticScene, Maps[i, 1]);
-                BuildSpin(staticScene, StageFolder + Maps[i, 2] + ".unity", Maps[i, 2]);
+                if (Maps[i, 2].Length > 0) BuildSpin(staticScene, StageFolder + Maps[i, 2] + ".unity", Maps[i, 2]);
             }
         }
         catch (Exception e)
@@ -101,8 +119,9 @@ public static class TempDiamondStageBuilder
             List<(string, string)> entries = new List<(string, string)>();
             for (int i = 0; i < Maps.GetLength(0); i++)
             {
+                if (!Wanted(i)) continue;
                 entries.Add((StageFolder + Maps[i, 1] + ".unity", Maps[i, 3]));
-                entries.Add((StageFolder + Maps[i, 2] + ".unity", Maps[i, 4]));
+                if (Maps[i, 2].Length > 0) entries.Add((StageFolder + Maps[i, 2] + ".unity", Maps[i, 4]));
             }
 
             foreach ((string path, string display) in entries)
@@ -150,8 +169,9 @@ public static class TempDiamondStageBuilder
         List<string> paths = new List<string> { SourceScene };
         for (int i = 0; i < Maps.GetLength(0); i++)
         {
+            if (!Wanted(i)) continue;
             paths.Add(StageFolder + Maps[i, 1] + ".unity");
-            paths.Add(StageFolder + Maps[i, 2] + ".unity");
+            if (Maps[i, 2].Length > 0) paths.Add(StageFolder + Maps[i, 2] + ".unity");
         }
 
         foreach (string path in paths)
