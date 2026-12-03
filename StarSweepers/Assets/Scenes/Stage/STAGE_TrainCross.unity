@@ -6634,11 +6634,11 @@ MonoBehaviour:
   trainSize: {x: 3, y: 2.5, z: 10}
   floorY: 0
   playerSideSpeed: 42
-  playerForwardSpeed: 24
-  playerLift: 18
+  playerForwardSpeed: 80
+  playerLift: 6
   objectSideSpeed: 42
-  objectForwardSpeed: 30
-  objectLift: 18
+  objectForwardSpeed: 80
+  objectLift: 6
   trainMaterial: {fileID: 2100000, guid: 131eed6507f994d47b21b99ac2d5bbe0, type: 2}
   warningMaterial: {fileID: 2100000, guid: c3f9483c8adbff0488afe0fa0a7327d0, type: 2}
   cellLength: 3
@@ -11222,9 +11222,9 @@ MonoBehaviour:
   extraMaterials: []
   bombPrefab: {fileID: 0}
   bombChance: 0.2
-  maxObjects: 30
+  maxObjects: 50
   initialSpawnCount: 9
-  spawnIntervalSeconds: 3
+  spawnIntervalSeconds: 1
   spawnCountPerInterval: 3
   startDelaySeconds: 0.5
   areaHalfSize: {x: 7.5, y: 7.5}

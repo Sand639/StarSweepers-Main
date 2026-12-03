@@ -1,6 +1,7 @@
 // 【道具の控え】大槻さんの設計図（ステージ案2.svg）から、電車の交差点のステージ（STAGE_TrainCross）を作る。2026/12/1・Claude Code
 // 2026/12/1 の2回目：素材の出る範囲を ステージ案2_改1.svg から読むようにし、スポナーの爆弾（10回に1回）・列車の威力（3倍）・
 // バリアのかけらの材質（StageBarrier.prefab に入れる）を足した。
+// 2026/12/3：列車の吹っ飛ばしを「前80・上6」にし、大槻さんが Unity で調整した値（列車1秒ごと・縦0〜2・横0〜1、物資1秒ごと・最大50個）も入れるようにした。
 //
 // 元にしたのは「SVGからひし形のステージを作る.cs.txt」。部品の決まりは オブジェクトデータ_02.svg（電車出現ポイントが増えた）。
 //
@@ -38,8 +39,16 @@ public static class TempTrainCrossBuilder
     const float BombWeight = 0.56f;
     const int MaxBombs = 8;
 
-    // 列車の威力（2026/12/1・大槻さん「電車の威力を3倍くらいに」）：SpaceJunkTrain と同じ初期値の3倍
-    const float TrainPower = 3f;
+    // 列車の吹っ飛ばし（2026/12/1・大槻さん「電車の威力を3倍くらいに」→ 12/3「上方向が多めなのを、前方向を強くして、もっとバリアを貫通するように」）。
+    // 横はSpaceJunkTrain の3倍（42）のまま、前は 80、上は SpaceJunkTrain と同じ 6 に下げた
+    const float TrainSide = 42f;
+    const float TrainForward = 80f;
+    const float TrainLift = 6f;
+
+    // 列車の来かた（2026/12/1 に大槻さんが Unity で調整した値。作り直しても戻らないように、ここにも書いておく）
+    const float TrainInterval = 1f;
+    static readonly Vector2Int TrainVertical = new Vector2Int(0, 2);
+    static readonly Vector2Int TrainHorizontal = new Vector2Int(0, 1);
 
     const string ShardMaterialPath = "Assets/Art/Materials/BarrierShard.mat";
     const string BarrierPrefabPath = "Assets/Prefabs/Gimmick/StageBarrier.prefab";
@@ -59,10 +68,10 @@ public static class TempTrainCrossBuilder
     const float BombY = 0.6f;
     const float HeavyY = 1.2f;
 
-    // 物資：3秒ごとに3個（2026/12/1・大槻さん「3秒間に3個の物資を出すよ みたいな調整」）。最大30個・始まりに9個
-    const int MaxObjects = 30;
+    // 物資：1秒ごとに3個・最大50個・始まりに9個（はじめは3秒ごと・最大30個。2026/12/3 に大槻さんが Unity で調整した値に合わせた）
+    const int MaxObjects = 50;
     const int InitialSpawnCount = 9;
-    const float SpawnIntervalSeconds = 3f;
+    const float SpawnIntervalSeconds = 1f;
     const int SpawnCountPerInterval = 3;
 
     enum Kind { Floor, Glass, Goal, SpawnArea, Heavy, Bomb, TrainSpawn }
@@ -368,13 +377,16 @@ public static class TempTrainCrossBuilder
         SetArray(so.FindProperty("horizontalLanes"), horizontal);
         so.FindProperty("trainMaterial").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(TrainMaterialPath);
         so.FindProperty("warningMaterial").objectReferenceValue = EnsureWarningMaterial();
-        // 威力：SpaceJunkTrain と同じ初期値（横14・前8・上6／物資は横14・前10・上6）の TrainPower 倍
-        so.FindProperty("playerSideSpeed").floatValue = 14f * TrainPower;
-        so.FindProperty("playerForwardSpeed").floatValue = 8f * TrainPower;
-        so.FindProperty("playerLift").floatValue = 6f * TrainPower;
-        so.FindProperty("objectSideSpeed").floatValue = 14f * TrainPower;
-        so.FindProperty("objectForwardSpeed").floatValue = 10f * TrainPower;
-        so.FindProperty("objectLift").floatValue = 6f * TrainPower;
+        // 吹っ飛ばし：横・前・上（プレイヤーも物資も同じ値）
+        so.FindProperty("playerSideSpeed").floatValue = TrainSide;
+        so.FindProperty("playerForwardSpeed").floatValue = TrainForward;
+        so.FindProperty("playerLift").floatValue = TrainLift;
+        so.FindProperty("objectSideSpeed").floatValue = TrainSide;
+        so.FindProperty("objectForwardSpeed").floatValue = TrainForward;
+        so.FindProperty("objectLift").floatValue = TrainLift;
+        so.FindProperty("intervalSeconds").floatValue = TrainInterval;
+        so.FindProperty("verticalCount").vector2IntValue = TrainVertical;
+        so.FindProperty("horizontalCount").vector2IntValue = TrainHorizontal;
         so.ApplyModifiedPropertiesWithoutUndo();
 
         return $"線路 縦 {vertical.Count} 本（長さ {(vertical.Count > 0 ? vertical[0].localScale.z : 0)}m）・横 {horizontal.Count} 本（長さ {(horizontal.Count > 0 ? horizontal[0].localScale.z : 0)}m）";
