@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d4b2f988c974874b07295743d04c213, type: 3}
+  m_Name: RoundResultArtwork
+  m_EditorClassIdentifier: Assembly-CSharp::RoundResultArtwork
+  blueTeam:
+  - {fileID: 2800000, guid: 5d483f73b54288c48b4ba0aa42f541f9, type: 3}
+  - {fileID: 2800000, guid: 6276df244e8d94e42a3dd86840bbef59, type: 3}
+  - {fileID: 2800000, guid: a2c8de9cd15e6fb4d99628432973d05a, type: 3}
+  redTeam:
+  - {fileID: 2800000, guid: b57017e6f3cfc5c4c811a62caed3027e, type: 3}
+  - {fileID: 2800000, guid: 76c995e4640719342b50450dc9e4c64c, type: 3}
+  - {fileID: 2800000, guid: 9314f36c16c70c943b9464ba44365752, type: 3}
