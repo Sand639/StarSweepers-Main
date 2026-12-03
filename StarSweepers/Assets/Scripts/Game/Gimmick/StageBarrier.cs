@@ -66,13 +66,13 @@ public class StageBarrier : MonoBehaviour
     [SerializeField] private Material shardMaterial;
 
     [Tooltip("1回に飛び散るかけらの数")]
-    [SerializeField] private int shardCount = 18;
+    [SerializeField] private int shardCount = 40;
 
     [Tooltip("かけらが消えるまでの秒数")]
-    [SerializeField] private float shardSeconds = 0.9f;
+    [SerializeField] private float shardSeconds = 1.3f;
 
     [Tooltip("かけら1つの大きさ（m）")]
-    [SerializeField] private float shardSize = 0.35f;
+    [SerializeField] private float shardSize = 0.5f;
 
     [Tooltip("かけらが飛び散る速さ（m/s）")]
     [SerializeField] private float shardSpeed = 7f;
@@ -80,6 +80,29 @@ public class StageBarrier : MonoBehaviour
     [Tooltip("かけらの色（黄緑〜水色の間でばらつく）")]
     [SerializeField] private Color shardColorA = new Color(0.65f, 1f, 0.2f, 0.95f);
     [SerializeField] private Color shardColorB = new Color(0.2f, 0.85f, 1f, 0.95f);
+
+    [Header("割れた跡（2026/12/3・大槻さん「割れたことが分かるように」）")]
+    [Tooltip("壁に残るひびの本数（当たった所から放射状に伸びる白い線）")]
+    [SerializeField] private int crackCount = 10;
+
+    [Tooltip("ひびの長さ（m。この間でばらつく）")]
+    [SerializeField] private Vector2 crackLength = new Vector2(1.5f, 3.5f);
+
+    [Tooltip("ひびが消えるまでの秒数（はじめの3割は白く光ったまま、そのあと薄くなる）")]
+    [SerializeField] private float crackSeconds = 1.4f;
+
+    [Tooltip("ひびの色")]
+    [SerializeField] private Color crackColor = new Color(0.9f, 1f, 1f, 1f);
+
+    [Tooltip("割れたときに重ねて出す、大きな波紋の大きさ（ふつうの波紋の何倍か）")]
+    [SerializeField] private float breakRippleScale = 2.4f;
+
+    [Tooltip("ON：割れたときにガラスが割れる音を鳴らす")]
+    [SerializeField] private bool breakSound = true;
+
+    [Header("抜けたあと（2026/12/3・大槻さん「貫通した後に速度を落とさないように」）")]
+    [Tooltip("ON：壁を抜けた物資・プレイヤーは、抜けたときの横の速さのまま飛び続ける（落ちるか、Pass Through Seconds がたつまで）")]
+    [SerializeField] private bool keepSpeedAfterBreak = true;
 
     /// <summary>プレイヤーの体の半径の目安（m）。ほかの人のプレイヤーを位置で調べるときに使う。</summary>
     private const float PlayerRadius = 0.4f;
@@ -112,6 +135,9 @@ public class StageBarrier : MonoBehaviour
         public Vector3 Position;
         public Quaternion Rotation;
         public float StartTime;
+
+        /// <summary>ふつうの波紋の何倍の大きさか（0 なら 1 倍）。</summary>
+        public float Scale;
     }
 
     private readonly List<Ripple> ripples = new List<Ripple>();
@@ -326,16 +352,25 @@ public class StageBarrier : MonoBehaviour
         {
             RestorePassedThrough();
             CheckBreaksByMovement();
+            KeepPlayersFlying();
         }
         DetectTouches();
         DrawRipples();
         DrawShards();
+        DrawCracks();
     }
 
     /// <summary>物理を回している（Is Kinematic でない）物資は、物理の更新の前に速さで調べる（ぶつかって跳ね返る前に、壁を抜けさせるため）。</summary>
     private void FixedUpdate()
     {
-        if (!breakable || walls.Count == 0 || IsQuiet())
+        if (!breakable || walls.Count == 0)
+        {
+            return;
+        }
+
+        KeepItemsFlying();
+
+        if (IsQuiet())
         {
             return;
         }
@@ -499,6 +534,7 @@ public class StageBarrier : MonoBehaviour
             float release = Time.time + passThroughSeconds;
             passThroughs.Add(new PassThrough { Colliders = colliders, Until = release });
             brokenUntil[key] = release;
+            RememberFlying(key, velocity, release);
             Shatter(wall, position, velocity);
             BreakCount++;
             return true;
@@ -538,6 +574,12 @@ public class StageBarrier : MonoBehaviour
     private void Shatter(BoxCollider wall, Vector3 near, Vector3 velocity)
     {
         SpawnRipple(wall, near);
+        SpawnRipple(wall, near, breakRippleScale);
+        SpawnCracks(wall, near);
+        if (breakSound)
+        {
+            GameAudio.PlaySe(GameSe.GlassBreak);
+        }
 
         Vector3 normal = inwardOf[wall];
         Bounds bounds = wall.bounds;
@@ -556,10 +598,192 @@ public class StageBarrier : MonoBehaviour
                 Velocity = (outward * Random.Range(0.5f, 1.2f) + spread * 0.8f + Vector3.up * 0.4f) * shardSpeed + carry,
                 Rotation = Random.rotation,
                 Spin = Random.insideUnitSphere * 720f,
-                Color = Color.Lerp(shardColorA, shardColorB, Random.value),
+                // 3つに1つは白く光るかけらにして、割れたのが目立つようにする
+                Color = Random.value < 0.33f ? Color.white : Color.Lerp(shardColorA, shardColorB, Random.value),
                 StartTime = Time.time,
             });
         }
+    }
+
+    // ------------------------------------------------------------
+    // 割れた跡のひび（2026/12/3）
+    // ------------------------------------------------------------
+
+    /// <summary>壁に残るひび1本ぶん（2つに折れた細い線）。</summary>
+    private struct Crack
+    {
+        public Vector3 Start;
+        public Vector3 Bend;
+        public Vector3 End;
+        public Vector3 Normal;
+        public float StartTime;
+    }
+
+    private readonly List<Crack> cracks = new List<Crack>();
+
+    /// <summary>当たった所から、壁の面に沿って放射状にひびを伸ばす（途中で少し折れる）。</summary>
+    private void SpawnCracks(BoxCollider wall, Vector3 near)
+    {
+        Vector3 normal = inwardOf[wall];
+        Bounds bounds = wall.bounds;
+        Vector3 point = bounds.ClosestPoint(near);
+        Vector3 face = bounds.center + Vector3.Scale(normal, bounds.extents);
+        point = normal.x != 0f ? new Vector3(face.x, point.y, point.z) : new Vector3(point.x, point.y, face.z);
+        point += normal * 0.05f;
+
+        Vector3 along = normal.x != 0f ? Vector3.forward : Vector3.right;
+        int count = Mathf.Max(0, crackCount);
+        for (int i = 0; i < count; i++)
+        {
+            float angle = (i + Random.Range(-0.3f, 0.3f)) * Mathf.PI * 2f / Mathf.Max(1, count);
+            Vector3 dir = along * Mathf.Cos(angle) + Vector3.up * Mathf.Sin(angle);
+            float length = Random.Range(crackLength.x, crackLength.y);
+            float bendAngle = angle + Random.Range(-0.5f, 0.5f);
+            Vector3 bendDir = along * Mathf.Cos(bendAngle) + Vector3.up * Mathf.Sin(bendAngle);
+            Vector3 bend = point + dir * length * Random.Range(0.35f, 0.6f);
+            cracks.Add(new Crack
+            {
+                Start = point,
+                Bend = bend,
+                End = bend + bendDir * length * 0.5f,
+                Normal = normal,
+                StartTime = Time.time,
+            });
+        }
+    }
+
+    /// <summary>ひびを描く（かけらと同じ材質の細い箱を2本ずつ）。はじめの3割は光ったまま、そのあと薄くなって消える。</summary>
+    private void DrawCracks()
+    {
+        if (shardMaterial == null || cracks.Count == 0)
+        {
+            cracks.Clear();
+            return;
+        }
+
+        if (cube == null)
+        {
+            cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+        }
+
+        shardBlock ??= new MaterialPropertyBlock();
+        RenderParams renderParams = new RenderParams(shardMaterial)
+        {
+            matProps = shardBlock,
+            layer = gameObject.layer,
+            shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
+            receiveShadows = false,
+        };
+
+        for (int i = cracks.Count - 1; i >= 0; i--)
+        {
+            float progress = (Time.time - cracks[i].StartTime) / Mathf.Max(0.01f, crackSeconds);
+            if (progress >= 1f)
+            {
+                cracks.RemoveAt(i);
+                continue;
+            }
+
+            Color color = crackColor;
+            color.a *= progress < 0.3f ? 1f : 1f - (progress - 0.3f) / 0.7f;
+            shardBlock.SetColor(ColorId, color);
+            DrawSegment(renderParams, cracks[i].Start, cracks[i].Bend, cracks[i].Normal, 0.09f);
+            DrawSegment(renderParams, cracks[i].Bend, cracks[i].End, cracks[i].Normal, 0.06f);
+        }
+    }
+
+    /// <summary>a から b までの細い箱（壁の面に寝かせる）を1本描く。</summary>
+    private static void DrawSegment(RenderParams renderParams, Vector3 a, Vector3 b, Vector3 normal, float width)
+    {
+        Vector3 d = b - a;
+        if (d.sqrMagnitude < 0.0001f)
+        {
+            return;
+        }
+
+        Quaternion rotation = Quaternion.LookRotation(d.normalized, normal);
+        Matrix4x4 matrix = Matrix4x4.TRS((a + b) * 0.5f, rotation, new Vector3(width, 0.02f, d.magnitude));
+        Graphics.RenderMesh(renderParams, cube, 0, matrix);
+    }
+
+    // ------------------------------------------------------------
+    // 抜けたあと、速さを落とさない（2026/12/3）
+    // ------------------------------------------------------------
+
+    /// <summary>壁を抜けて飛んでいる物1つぶん。</summary>
+    private struct Flying
+    {
+        public Transform Key;
+        public Vector3 Velocity; // 抜けたときの横の速さ（Y は 0）
+        public float Until;
+        public bool WentOut; // いちど囲みの外へ出たか
+    }
+
+    private readonly List<Flying> flying = new List<Flying>();
+
+    /// <summary>壁を抜けた物と、そのときの横の速さを控える。</summary>
+    private void RememberFlying(Transform key, Vector3 velocity, float until)
+    {
+        if (!keepSpeedAfterBreak)
+        {
+            return;
+        }
+
+        velocity.y = 0f;
+        flying.RemoveAll(f => f.Key == key);
+        flying.Add(new Flying { Key = key, Velocity = velocity, Until = until });
+    }
+
+    /// <summary>
+    /// 抜けたプレイヤーに、毎フレーム同じ横の勢いを入れ直す（吹き飛ばされた勢いは、ふだんは1秒に約4割ずつ弱まるため）。
+    /// 縦は重力のままなので、そのまま外へ落ちる。動かしている本人のPCだけで効く（ほかの人の体には Launch が効かない）。
+    /// いちど囲みの外へ出たあと、内側に戻った（落ちて出てくる場所に戻された）ら、やめる。
+    /// </summary>
+    private void KeepPlayersFlying()
+    {
+        for (int i = flying.Count - 1; i >= 0; i--)
+        {
+            Flying f = flying[i];
+            bool inside = f.Key != null && IsInsideArea(f.Key.position);
+            if (f.Key == null || Time.time >= f.Until || (f.WentOut && inside))
+            {
+                flying.RemoveAt(i);
+                continue;
+            }
+
+            if (!inside && !f.WentOut)
+            {
+                f.WentOut = true;
+                flying[i] = f;
+            }
+
+            if (f.Key.TryGetComponent(out SweeperMover mover))
+            {
+                mover.Launch(f.Velocity);
+            }
+        }
+    }
+
+    /// <summary>抜けた物資（このPCで物理を回している物だけ）の横の速さを、抜けたときのままにする（空気の抵抗で遅くならないように）。</summary>
+    private void KeepItemsFlying()
+    {
+        foreach (Flying f in flying)
+        {
+            if (f.Key == null || Time.time >= f.Until || !f.Key.TryGetComponent(out Rigidbody body) || body.isKinematic ||
+                f.Key.GetComponent<SweeperMover>() != null)
+            {
+                continue;
+            }
+
+            body.linearVelocity = new Vector3(f.Velocity.x, body.linearVelocity.y, f.Velocity.z);
+        }
+    }
+
+    /// <summary>囲みの内側（壁の内側の面より中）か。</summary>
+    private bool IsInsideArea(Vector3 position)
+    {
+        Rect area = Area;
+        return position.x > area.xMin && position.x < area.xMax && position.z > area.yMin && position.z < area.yMax;
     }
 
     /// <summary>飛び散っているかけらを動かして描く（シーンに物を作らずに描く）。だんだん小さく・薄くなって消える。</summary>
@@ -732,7 +956,7 @@ public class StageBarrier : MonoBehaviour
     }
 
     /// <summary>壁の内側（ステージ側）の面の、当たった物にいちばん近い所に波紋を出す。</summary>
-    private void SpawnRipple(BoxCollider wall, Vector3 near)
+    private void SpawnRipple(BoxCollider wall, Vector3 near, float scale = 1f)
     {
         Bounds bounds = wall.bounds;
         Vector3 normal = inwardOf[wall];
@@ -746,6 +970,7 @@ public class StageBarrier : MonoBehaviour
             Position = point + normal * 0.02f,
             Rotation = Quaternion.LookRotation(-normal, Vector3.up),
             StartTime = Time.time,
+            Scale = scale,
         });
         RippleCount++;
     }
@@ -784,7 +1009,8 @@ public class StageBarrier : MonoBehaviour
             }
 
             rippleBlock.SetFloat(ProgressId, progress);
-            Matrix4x4 matrix = Matrix4x4.TRS(ripples[i].Position, ripples[i].Rotation, new Vector3(diameter, diameter, 1f));
+            float size = diameter * (ripples[i].Scale > 0f ? ripples[i].Scale : 1f);
+            Matrix4x4 matrix = Matrix4x4.TRS(ripples[i].Position, ripples[i].Rotation, new Vector3(size, size, 1f));
             Graphics.RenderMesh(renderParams, quad, 0, matrix);
         }
     }
