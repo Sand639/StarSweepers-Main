@@ -71,9 +71,9 @@ public class StageBarrier : MonoBehaviour
     [Tooltip("かけらが穴の真ん中から外へ飛び散る速さ（m/s）")]
     [SerializeField] private float shardSpeed = 7f;
 
-    [Tooltip("かけらの色（黄緑〜水色の間でばらつく）")]
-    [SerializeField] private Color shardColorA = new Color(0.65f, 1f, 0.2f, 0.95f);
-    [SerializeField] private Color shardColorB = new Color(0.2f, 0.85f, 1f, 0.95f);
+    [Tooltip("かけらの色（くすんだ黄緑〜くすんだ水色の間でばらつく。2026/12/3 に彩度を半分くらいに下げた）")]
+    [SerializeField] private Color shardColorA = new Color(0.73f, 0.9f, 0.5f, 0.95f);
+    [SerializeField] private Color shardColorB = new Color(0.44f, 0.76f, 0.84f, 0.95f);
 
     [Header("割れた穴（2026/12/3・大槻さん「ガラスが割れた感じ」）")]
     [Tooltip("割れた穴の大きさ。ぶつかった物の大きさ（直径）の何倍か")]

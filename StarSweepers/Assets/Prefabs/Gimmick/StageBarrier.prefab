@@ -64,5 +64,5 @@ MonoBehaviour:
   shardMaterial: {fileID: 2100000, guid: 19ce9716c4841bb40b41276c7dc9eb14, type: 2}
   shardSeconds: 1.3
   shardSpeed: 7
-  shardColorA: {r: 0.65, g: 1, b: 0.2, a: 0.95}
-  shardColorB: {r: 0.2, g: 0.85, b: 1, a: 0.95}
+  shardColorA: {r: 0.73, g: 0.9, b: 0.5, a: 0.95}
+  shardColorB: {r: 0.44, g: 0.76, b: 0.84, a: 0.95}
