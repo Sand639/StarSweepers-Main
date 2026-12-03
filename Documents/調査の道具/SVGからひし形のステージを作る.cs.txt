@@ -1,5 +1,7 @@
 // 【道具の控え】大槻さんの設計図（ステージ案1.svg・ステージ案1_改1.svg）から、ひし形のステージ（動かない版・ゆっくり回る版）を作る。2026/12/1・Claude Code
-// 2026/12/3：改2（9×9 マス・1チームにゴール3つ・爆弾なし）を STAGE_Diamond3 として足した（動かない版だけ）。起動に -onlyMap を付けると、そのマップだけ作る。
+// 2026/12/3：改2（9×9 マス・1チームにゴール3つ・爆弾なし）を STAGE_Diamond3 として足し、同じ日に回る版 STAGE_Diamond3Spin も足した。
+//            起動に -onlyMap を付けると、そのマップだけ作る。-spinOnly を付けると、動かない版は作り直さず回る版だけ作る。
+//            回る版のバリアの余白は、床の形から計算するようにした（前は 1m 決め打ち）。
 // 2026/12/1 の2回目：改1（1チームにゴール3つ）を足し、物資の出る量を3倍にした。1つの側にゴールが3つあれば、真ん中をメイン、両わきをサブのゴールにする。
 //
 // 元にしたのは「SVGからガラスのステージを作る.cs.txt」（ガラスマップ1〜4）。部品の決まりは オブジェクトデータ_01.svg。
@@ -40,14 +42,17 @@ public static class TempDiamondStageBuilder
     {
         { "ステージ案1.svg", "STAGE_Diamond", "STAGE_DiamondSpin", "ひし形ステージ（仮）", "ひし形ステージ・回転（仮）" },
         { "ステージ案1_改1.svg", "STAGE_Diamond2", "STAGE_Diamond2Spin", "ひし形ステージ2（仮）", "ひし形ステージ2・回転（仮）" },
-        // 回る版のシーン名が空なら、回る版は作らない（2026/12/3：改2は動かない版だけ）
-        { "ステージ案1_改2.svg", "STAGE_Diamond3", "", "ひし形ステージ3（仮）", "" },
+        // 回る版のシーン名が空なら、回る版は作らない（2026/12/3：改2は、はじめ動かない版だけ → 同じ日に回る版も足した）
+        { "ステージ案1_改2.svg", "STAGE_Diamond3", "STAGE_Diamond3Spin", "ひし形ステージ3（仮）", "ひし形ステージ3・回転（仮）" },
     };
 
     /// <summary>
     /// 起動のときに <c>-onlyMap STAGE_Diamond3</c> のように付けると、その動かない版の名前のマップだけを作る・登録する・確かめる
     /// （ほかのシーンを作り直さないため。手で直した値が戻らないように。2026/12/3）。付けなければ全部。
     /// </summary>
+    /// <summary>起動のときに <c>-spinOnly</c> を付けると、動かない版は作り直さず、回る版だけ作る（動かない版のシーンをそのまま写す。2026/12/3）。</summary>
+    static bool SpinOnly => Array.IndexOf(Environment.GetCommandLineArgs(), "-spinOnly") >= 0;
+
     static bool Wanted(int i)
     {
         string[] args = Environment.GetCommandLineArgs();
@@ -72,7 +77,7 @@ public static class TempDiamondStageBuilder
     const float CornerY = FloorY - 0.35f;
     const float CornerOffset = 0.125f;
 
-    // 回る版：1周の秒数と、バリアの余白（回ったときに床の角が壁に当たらないよう、少し広げる）
+    // 回る版：1周の秒数と、バリアの余白の最小（回ったときに床の角が壁に当たらないよう広げる。実際の余白は床の形から計算する）
     const float SpinSecondsPerTurn = 120f;
     const float SpinBarrierMargin = 1f;
 
@@ -98,7 +103,7 @@ public static class TempDiamondStageBuilder
             {
                 if (!Wanted(i)) continue;
                 string staticScene = StageFolder + Maps[i, 1] + ".unity";
-                BuildStatic(SvgDir + Maps[i, 0], staticScene, Maps[i, 1]);
+                if (!SpinOnly) BuildStatic(SvgDir + Maps[i, 0], staticScene, Maps[i, 1]);
                 if (Maps[i, 2].Length > 0) BuildSpin(staticScene, StageFolder + Maps[i, 2] + ".unity", Maps[i, 2]);
             }
         }
@@ -374,25 +379,57 @@ public static class TempDiamondStageBuilder
         spinSo.FindProperty("secondsPerTurn").floatValue = SpinSecondsPerTurn;
         spinSo.ApplyModifiedPropertiesWithoutUndo();
 
+        // まとめて回す物。爆弾・重いデブリの置き場所は、設計図に印が無いマップには無いので、あるものだけ（2026/12/3：ひし形ステージ3は爆弾なし）
         foreach (string name in new[] { "Stage", "SpawnZone_Center", "BombPoints", "HeavyDebrisPoint" })
         {
-            FindRoot(scene, name).transform.SetParent(spinRoot.transform, true);
+            GameObject root = Array.Find(scene.GetRootGameObjects(), r => r.name == name);
+            if (root == null)
+            {
+                if (name == "Stage" || name == "SpawnZone_Center") throw new Exception("シーンに " + name + " がありません");
+                continue;
+            }
+            root.transform.SetParent(spinRoot.transform, true);
         }
 
         // 回ったときに床の角が壁に当たらないよう、バリアの余白を広げる（進行役のプレハブの中の物を、このシーンだけ上書き）
         StageBarrier barrier = UnityEngine.Object.FindFirstObjectByType<StageBarrier>(FindObjectsInactive.Include);
         if (barrier == null) throw new Exception("バリア（StageBarrier）がありません");
         SerializedObject barrierSo = new SerializedObject(barrier);
-        barrierSo.FindProperty("margin").floatValue = SpinBarrierMargin;
+        float margin = SpinMargin(spinRoot.transform);
+        barrierSo.FindProperty("margin").floatValue = margin;
         barrierSo.ApplyModifiedPropertiesWithoutUndo();
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
-        report.AppendLine($"{sceneName}: 1周 {SpinSecondsPerTurn} 秒・バリアの余白 {SpinBarrierMargin}m");
+        report.AppendLine($"{sceneName}: 1周 {SpinSecondsPerTurn} 秒・バリアの余白 {margin:0.00}m");
 
         // 30度回したところも撮っておく（保存はしない）
         spinRoot.transform.rotation = Quaternion.Euler(0f, 30f, 0f);
         Snapshot(sceneName + "_30deg", 33f, 33f);
+    }
+
+    /// <summary>
+    /// 回る版のバリアの余白。床（当たり判定）の角のうち、真ん中からいちばん遠い所が、どの向きに回っても壁の内側に入るようにする
+    /// （囲む四角の短いほうの半分＋余白 ≧ いちばん遠い角までの距離＋0.3m）。最小は SpinBarrierMargin。
+    /// 2026/12/3：ひし形ステージ3（27m 四方）は角が四角の外へ 1.9m 出るので、前の決め打ちの 1m では足りなかった。
+    /// </summary>
+    static float SpinMargin(Transform root)
+    {
+        Bounds all = default;
+        bool found = false;
+        float far = 0f;
+        foreach (Collider c in root.GetComponentsInChildren<Collider>(true))
+        {
+            if (c.isTrigger) continue;
+            Bounds b = c.bounds;
+            if (found) all.Encapsulate(b); else { all = b; found = true; }
+            foreach (float x in new[] { b.min.x, b.max.x })
+                foreach (float z in new[] { b.min.z, b.max.z })
+                    far = Mathf.Max(far, new Vector2(x - root.position.x, z - root.position.z).magnitude);
+        }
+        if (!found) return SpinBarrierMargin;
+        float half = Mathf.Min(all.extents.x, all.extents.z);
+        return Mathf.Max(SpinBarrierMargin, far - half + 0.3f);
     }
 
     // ------------------------------------------------------------
