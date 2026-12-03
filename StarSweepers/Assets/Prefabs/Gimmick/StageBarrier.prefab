@@ -62,9 +62,7 @@ MonoBehaviour:
   breakSpeed: 18
   passThroughSeconds: 3
   shardMaterial: {fileID: 2100000, guid: 19ce9716c4841bb40b41276c7dc9eb14, type: 2}
-  shardCount: 40
   shardSeconds: 1.3
-  shardSize: 0.5
   shardSpeed: 7
   shardColorA: {r: 0.65, g: 1, b: 0.2, a: 0.95}
   shardColorB: {r: 0.2, g: 0.85, b: 1, a: 0.95}
