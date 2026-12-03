@@ -52,8 +52,17 @@ MonoBehaviour:
   height: 12
   depthBelow: 4
   thickness: 1
+  openForConveyors: 1
   rippleMaterial: {fileID: 2100000, guid: d5a356fde553f5d46bbc50c9f4d76a79, type: 2}
   rippleSeconds: 0.9
   rippleRadius: 2.5
   rippleCooldown: 0.3
   touchDistance: 0.15
+  breakable: 1
+  breakSpeed: 18
+  passThroughSeconds: 3
+  shardMaterial: {fileID: 2100000, guid: 19ce9716c4841bb40b41276c7dc9eb14, type: 2}
+  shardSeconds: 1.3
+  shardSpeed: 7
+  shardColorA: {r: 0.73, g: 0.9, b: 0.5, a: 0.95}
+  shardColorB: {r: 0.44, g: 0.76, b: 0.84, a: 0.95}

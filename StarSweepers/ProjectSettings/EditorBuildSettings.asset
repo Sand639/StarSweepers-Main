@@ -68,6 +68,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Stage/STAGE_Diamond2Spin.unity
     guid: 385d0f015a858ae41a14cbe0f2ab4ab0
+  - enabled: 1
+    path: Assets/Scenes/Stage/STAGE_TrainCross.unity
+    guid: 67d3de66c17517a4f942eacd7acd2674
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0
