@@ -66,6 +66,43 @@ public class SceneTransitionTests
     }
 
     [Test]
+    public void RoundResult_DrawsNewArtworkFromEachTeamsPool()
+    {
+        var result = root.AddComponent<RoundWinnerResultUI>();
+        var red = new HashSet<string>();
+        var blue = new HashSet<string>();
+        var combinations = new HashSet<(string, string)>();
+        UnityEngine.Random.State previous = UnityEngine.Random.state;
+        try
+        {
+            UnityEngine.Random.InitState(749);
+            for (int round = 0; round < 24; round++)
+            {
+                result.Show(round % 2, 1, 1, 2, RoundWinnerResultUI.ResultStyle.StarAward);
+                RawImage[] artwork = root.GetComponentsInChildren<RawImage>();
+                Assert.That(artwork, Has.Length.EqualTo(2));
+                Assert.That(artwork[0].texture.name, Does.EndWith("_B"));
+                Assert.That(artwork[1].texture.name, Does.EndWith("_A"));
+                foreach (RawImage image in artwork)
+                {
+                    Assert.That(image.transform.parent.name, Is.EqualTo("TeamBadge"));
+                    Assert.That(image.gameObject.layer, Is.EqualTo(image.transform.parent.gameObject.layer));
+                }
+                blue.Add(artwork[0].texture.name);
+                red.Add(artwork[1].texture.name);
+                combinations.Add((artwork[0].texture.name, artwork[1].texture.name));
+            }
+            Assert.That(blue, Has.Count.EqualTo(3));
+            Assert.That(red, Has.Count.EqualTo(3));
+            Assert.That(combinations, Has.Count.GreaterThan(3));
+        }
+        finally
+        {
+            UnityEngine.Random.state = previous;
+        }
+    }
+
+    [Test]
     public void Fade_IsClearAtZeroAndSolidAtOne()
     {
         SceneTransitionEffect effect = SceneTransitionEffect.Create(SceneTransitionType.Fade);
