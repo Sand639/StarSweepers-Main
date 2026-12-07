@@ -266,6 +266,11 @@ public class SweeperNetSync : NetworkBehaviour
                 break;
             case ImpactKind.Shock:
                 ElectricSparks.Spawn(transform, value);
+                // 倒れる代わりに、びりびりするアニメーションにする（2026/12/8）
+                if (body != null)
+                {
+                    body.PlayShock();
+                }
                 break;
         }
     }

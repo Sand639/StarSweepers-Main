@@ -7,6 +7,7 @@ using UnityEngine;
 /// | いまの様子 | 流す状態 |
 /// | --- | --- |
 /// | 足場から落ちている | Drop（落ちる瞬間）→ DropLoot（落ちている間のくり返し。Animator の中でつながる） |
+/// | 電気のデブリで痺れている | BilibiliStart（びりびりし始める）→ BilibiliLoop（びりびりしている間のくり返し）→ BilibiliOver（終わる瞬間）。**痺れが終わる瞬間に流し終わる**。短いと Start → Over にして速める。2026/12/8 |
 /// | スタンしている | Fall（倒れる。頭の構えの部分は飛ばす）→ 倒れたまま → Rise（起き上がる）。**スタンが終わる瞬間に起き上がり終わる**よう、スタンの長さから逆算する。短いスタンでは速める。2026/11/26 |
 /// | 物資を両手で持っている | Throw（持ち上げて前へ投げる。投げ終わるまで流し切る） |
 /// | 物資を後ろへ引っ張った | Pull（1回。いちばん引く所が、物資が飛び出す瞬間に来るよう、途中から流す。2026/11/26） |
@@ -34,6 +35,8 @@ public class SweeperAnimation : MonoBehaviour
         Drop,
         Stun,
         Rise,
+        Shock,
+        ShockOver,
     }
 
     [Tooltip("動かす Animator。空なら体の子から探す")]
@@ -66,6 +69,21 @@ public class SweeperAnimation : MonoBehaviour
 
     [Tooltip("倒れる・起き上がるの再生の速さを渡す float のパラメーター名（スタンが短いと速くする）。空・無ければ渡さない")]
     [SerializeField] private string stunSpeedParameter = "StunSpeed";
+
+    [Tooltip("電気のデブリで痺れたときに流す状態（びりびりし始める。終わると Animator の中でびりびりしている間のくり返しへ移る。2026/12/8）")]
+    [SerializeField] private string shockState = "BilibiliStart";
+
+    [Tooltip("痺れが解ける直前に流す状態（びりびりが終わる瞬間。痺れが終わる瞬間に流し終わる）")]
+    [SerializeField] private string shockOverState = "BilibiliOver";
+
+    [Header("痺れ（BilibiliStart → Loop → Over。2026/12/8）")]
+    [Tooltip("びりびりし始める（AN_Bilibili_Start）の長さ（秒）。素材の中身で決まる値")]
+    [Min(0.01f)]
+    [SerializeField] private float shockStartSeconds = 0.533f;
+
+    [Tooltip("びりびりが終わる瞬間（AN_Bilibili_Over）の長さ（秒）。痺れが終わる瞬間に流し終わるよう、この秒数だけ前から流す。素材の中身で決まる値")]
+    [Min(0.01f)]
+    [SerializeField] private float shockOverSeconds = 0.533f;
 
     [Header("スタン（Fall → Rise。2026/11/26）")]
     [Tooltip("倒れるアニメーション（AN_Fall）をこの秒から流す。頭の約 0.9 秒は銃を構えて腕を上げる動きで、撃つ動きに見えるため飛ばす")]
@@ -196,6 +214,18 @@ public class SweeperAnimation : MonoBehaviour
     /// <summary>前のフレームのスタンの残り（重ねてスタンして伸びたのに気づくため）。</summary>
     private float lastStunRemaining;
 
+    /// <summary>電気で痺れたと知らされた時刻（<see cref="PlayShock"/>。まだなら負）。</summary>
+    private float shockRequestTime = -100f;
+
+    /// <summary>いまのスタンが電気の痺れか（スタンが解けたら戻す）。</summary>
+    private bool shockStun;
+
+    /// <summary>
+    /// 痺れの知らせとスタンを結びつける秒数。ほかの人の体では、スタン（NetworkVariable）と痺れ（RPC）が別々に届き、
+    /// どちらが先に来るか決まっていないので、少しの間なら前後してもよいことにする。
+    /// </summary>
+    private const float ShockMatchSeconds = 0.5f;
+
     private void Awake()
     {
         if (animator == null)
@@ -274,6 +304,16 @@ public class SweeperAnimation : MonoBehaviour
         pullRequested = true;
     }
 
+    /// <summary>
+    /// 電気のデブリで痺れた（2026/12/8）。いまのスタンを、倒れる・起き上がる（Fall → Rise）の代わりに、
+    /// びりびり（BilibiliStart → Loop → Over）で見せる。スタンそのものは <see cref="PlayerStun"/> が持つ。
+    /// 本人のPCは <see cref="SweeperPulledHit"/> から、ほかの人の体は <see cref="SweeperNetSync"/> の痺れの知らせから呼ばれる。
+    /// </summary>
+    public void PlayShock()
+    {
+        shockRequestTime = Time.time;
+    }
+
     /// <summary>投げ終わった・やめた。</summary>
     public void PlayIdle()
     {
@@ -348,22 +388,32 @@ public class SweeperAnimation : MonoBehaviour
         bool stunned = stun != null && stun.IsStunned;
         if (stunned)
         {
+            // 電気で痺れた知らせが、このスタンの前後すぐに来ていたら、痺れとして見せる（途中で知らせが来たら、そこから決め直す）
+            if (!shockStun && Mathf.Abs(Time.time - shockRequestTime) <= ShockMatchSeconds)
+            {
+                shockStun = true;
+                shockRequestTime = -100f;
+                lastStunRemaining = 0f;
+            }
             PlanStun(stun.Remaining);
         }
         else
         {
             lastStunRemaining = 0f;
+            shockStun = false;
         }
 
-        // スタン中：残りが「起き上がりの長さ」を切るまでは倒れる、切ったら起き上がる（スタンが終わる瞬間に立ち上がり終わる）
-        Mode stunMode = stunned && stun.Remaining > stunRiseAt ? Mode.Stun : Mode.Rise;
+        // スタン中：残りが「起き上がり（痺れなら終わる瞬間）の長さ」を切るまでは倒れる（びりびり）、切ったら起き上がる（びりびりが終わる）。
+        // だからスタンが終わる瞬間に流し終わる
+        bool ending = !stunned || stun.Remaining <= stunRiseAt;
+        Mode stunMode = shockStun ? (ending ? Mode.ShockOver : Mode.Shock) : (ending ? Mode.Rise : Mode.Stun);
         Mode want = falling ? Mode.Drop : stunned ? stunMode : ReadCarrying() ? Mode.Throw : shotMode;
 
         // 引っ張った：Pull を1回流す（落ちている・スタン中・両手で投げている間は流さない）
         if (pullRequested)
         {
             pullRequested = false;
-            if (want != Mode.Drop && want != Mode.Stun && want != Mode.Rise && want != Mode.Throw && current != Mode.Throw)
+            if (want != Mode.Drop && !stunned && want != Mode.Throw && current != Mode.Throw)
             {
                 Enter(Mode.Pull);
                 return;
@@ -435,6 +485,8 @@ public class SweeperAnimation : MonoBehaviour
             case Mode.Drop: Play(dropState); break;
             case Mode.Stun: Play(stunState, stunFallStart); break;
             case Mode.Rise: Play(riseState); break;
+            case Mode.Shock: Play(shockState); break;
+            case Mode.ShockOver: Play(shockOverState); break;
             case Mode.Throw: Play(throwState); break;
             case Mode.Pull:
                 Play(pullState, pullOffset);
@@ -544,8 +596,9 @@ public class SweeperAnimation : MonoBehaviour
     }
 
     /// <summary>
-    /// スタンの長さから、倒れる・起き上がるの速さと、起き上がり始める時刻を決める。スタンし始めた・重ねて伸びたときだけ決め直す。
+    /// スタンの長さから、倒れる・起き上がるの速さと、起き上がり始める時刻を決める。スタンし始めた・重ねて伸びた・痺れと分かったときだけ決め直す。
     /// 「倒れる（Stun Fall Seconds）＋起き上がる（Stun Rise Seconds）」よりスタンが短ければ、その割合で速める。
+    /// 痺れのときは「びりびりし始める（Shock Start Seconds）＋終わる瞬間（Shock Over Seconds）」で同じように決める。
     /// </summary>
     private void PlanStun(float remaining)
     {
@@ -556,9 +609,11 @@ public class SweeperAnimation : MonoBehaviour
             return;
         }
 
-        float need = stunFallSeconds + stunRiseSeconds;
-        stunPlaySpeed = Mathf.Clamp(need / Mathf.Max(0.01f, remaining), 1f, stunMaxSpeed);
-        stunRiseAt = stunRiseSeconds / stunPlaySpeed;
+        // 痺れなら「びりびりし始める＋終わる瞬間」。それより長ければ、間はくり返し（BilibiliLoop）でうめる
+        float first = shockStun ? shockStartSeconds : stunFallSeconds;
+        float last = shockStun ? shockOverSeconds : stunRiseSeconds;
+        stunPlaySpeed = Mathf.Clamp((first + last) / Mathf.Max(0.01f, remaining), 1f, stunMaxSpeed);
+        stunRiseAt = last / stunPlaySpeed;
         if (hasStunSpeed)
         {
             animator.SetFloat(stunSpeedHash, stunPlaySpeed);
