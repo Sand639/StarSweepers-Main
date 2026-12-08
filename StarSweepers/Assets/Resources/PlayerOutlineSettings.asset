@@ -17,7 +17,7 @@ MonoBehaviour:
     width: 0.04
     useTeamColor: 1
     color: {r: 1, g: 1, b: 1, a: 1}
-    brightness: 1.5
+    brightness: 2
     saturation: 1
     alpha: 1
   beam:
@@ -25,6 +25,6 @@ MonoBehaviour:
     width: 0.01
     useTeamColor: 1
     color: {r: 1, g: 1, b: 1, a: 1}
-    brightness: 1.5
+    brightness: 2
     saturation: 1
     alpha: 1
