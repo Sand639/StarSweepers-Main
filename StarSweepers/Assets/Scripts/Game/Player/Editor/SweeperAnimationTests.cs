@@ -327,11 +327,22 @@ public class SweeperAnimationTests
 
             foreach (float seconds in new[] { 0.8f, 3f })
             {
-                // ほかの人の体のように、痺れの知らせが先、スタンがあと
-                anim.PlayShock();
-                yield return null;
-                stun.Stun(seconds, false);
+                if (seconds < 1f)
+                {
+                    // ほかの人の体のように、痺れの知らせが先、スタンがあと
+                    anim.PlayShock();
+                    yield return null;
+                    stun.Stun(seconds, false);
+                }
+                else
+                {
+                    // 本人のPCのように、スタンが先、痺れの知らせがあと（同じフレーム）
+                    stun.Stun(seconds, false);
+                    anim.PlayShock();
+                }
                 yield return WaitState(animator, "BilibiliStart", 0.3f);
+                // 痺れのあいだは赤く点滅させない（2026/12/8）
+                Assert.That(stun.IsShock, Is.True, "痺れなのに、ふつうのスタン（赤い点滅）のままになっている");
 
                 bool sawLoop = false;
                 bool sawFall = false;
@@ -368,6 +379,7 @@ public class SweeperAnimationTests
             yield return Wait(ShockMatchWait);
             stun.Stun(1f, false);
             yield return WaitState(animator, "Fall", 0.3f);
+            Assert.That(stun.IsShock, Is.False, "ふつうのスタンなのに痺れ扱いになっている（赤く点滅しない）");
         }
         finally
         {
@@ -376,7 +388,7 @@ public class SweeperAnimationTests
         }
     }
 
-    /// <summary>前の痺れの知らせが、次のスタンに結びつかなくなるまでの秒数（SweeperAnimation の ShockMatchSeconds より長く）。</summary>
+    /// <summary>前の痺れの知らせが、次のスタンに結びつかなくなるまでの秒数（PlayerStun の ShockMatchSeconds より長く）。</summary>
     private const float ShockMatchWait = 0.6f;
 
     /// <summary>離れた物資を巻き取っている途中で押す → 後ろへ飛ぶ瞬間に、Pull の「いちばん引く所」の近くまで来ているか。</summary>

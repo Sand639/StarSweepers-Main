@@ -214,17 +214,8 @@ public class SweeperAnimation : MonoBehaviour
     /// <summary>前のフレームのスタンの残り（重ねてスタンして伸びたのに気づくため）。</summary>
     private float lastStunRemaining;
 
-    /// <summary>電気で痺れたと知らされた時刻（<see cref="PlayShock"/>。まだなら負）。</summary>
-    private float shockRequestTime = -100f;
-
-    /// <summary>いまのスタンが電気の痺れか（スタンが解けたら戻す）。</summary>
+    /// <summary>いまのスタンを電気の痺れとして見せているか（スタンが解けたら戻す）。痺れかどうか自体は <see cref="PlayerStun.IsShock"/> が持つ。</summary>
     private bool shockStun;
-
-    /// <summary>
-    /// 痺れの知らせとスタンを結びつける秒数。ほかの人の体では、スタン（NetworkVariable）と痺れ（RPC）が別々に届き、
-    /// どちらが先に来るか決まっていないので、少しの間なら前後してもよいことにする。
-    /// </summary>
-    private const float ShockMatchSeconds = 0.5f;
 
     private void Awake()
     {
@@ -306,12 +297,16 @@ public class SweeperAnimation : MonoBehaviour
 
     /// <summary>
     /// 電気のデブリで痺れた（2026/12/8）。いまのスタンを、倒れる・起き上がる（Fall → Rise）の代わりに、
-    /// びりびり（BilibiliStart → Loop → Over）で見せる。スタンそのものは <see cref="PlayerStun"/> が持つ。
+    /// びりびり（BilibiliStart → Loop → Over）で見せる。スタンそのものは <see cref="PlayerStun"/> が持ち、
+    /// 痺れのあいだは赤く点滅させない（<see cref="PlayerStun.MarkShock"/>。2026/12/8）。
     /// 本人のPCは <see cref="SweeperPulledHit"/> から、ほかの人の体は <see cref="SweeperNetSync"/> の痺れの知らせから呼ばれる。
     /// </summary>
     public void PlayShock()
     {
-        shockRequestTime = Time.time;
+        if (stun != null)
+        {
+            stun.MarkShock();
+        }
     }
 
     /// <summary>投げ終わった・やめた。</summary>
@@ -388,11 +383,10 @@ public class SweeperAnimation : MonoBehaviour
         bool stunned = stun != null && stun.IsStunned;
         if (stunned)
         {
-            // 電気で痺れた知らせが、このスタンの前後すぐに来ていたら、痺れとして見せる（途中で知らせが来たら、そこから決め直す）
-            if (!shockStun && Mathf.Abs(Time.time - shockRequestTime) <= ShockMatchSeconds)
+            // 電気の痺れなら、びりびりとして見せる（途中で痺れと分かったら、そこから決め直す）
+            if (!shockStun && stun.IsShock)
             {
                 shockStun = true;
-                shockRequestTime = -100f;
                 lastStunRemaining = 0f;
             }
             PlanStun(stun.Remaining);
