@@ -14,17 +14,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerOutlineSettings
   body:
     show: 1
-    width: 0.03
+    width: 0.04
     useTeamColor: 1
     color: {r: 1, g: 1, b: 1, a: 1}
-    brightness: 1
+    brightness: 1.5
     saturation: 1
     alpha: 1
   beam:
     show: 1
-    width: 0.06
+    width: 0.01
     useTeamColor: 1
     color: {r: 1, g: 1, b: 1, a: 1}
-    brightness: 1
+    brightness: 1.5
     saturation: 1
     alpha: 1
