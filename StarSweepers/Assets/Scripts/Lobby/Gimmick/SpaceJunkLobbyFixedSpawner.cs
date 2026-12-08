@@ -14,6 +14,9 @@ public class SpaceJunkLobbyFixedSpawner : MonoBehaviour
     [Tooltip("ロビーで無限に出したいプレハブ（SpaceJunkSpecialなど、NetworkObject付きのもの）")]
     [SerializeField] private GameObject spawnPrefab;
 
+    [Tooltip("ここに入れると、毎回この中からランダムに1つ選んで出す（Spawn Prefab は使わない）。空なら Spawn Prefab だけを出す（2026/12/8 大槻さんの依頼で追加）")]
+    [SerializeField] private GameObject[] spawnPrefabs;
+
     [Header("間隔と制限")]
     [Tooltip("何秒ごとに1つ落とすか（秒）")]
     [SerializeField] private float spawnIntervalSeconds = 3f;
@@ -59,13 +62,14 @@ public class SpaceJunkLobbyFixedSpawner : MonoBehaviour
 
     private void SpawnOne()
     {
-        if (spawnPrefab == null) return;
+        GameObject prefab = PickPrefab();
+        if (prefab == null) return;
 
         // このオブジェクトのまさにその位置、その向きで生成する
         Vector3 spawnPosition = transform.position;
         Quaternion spawnRotation = transform.rotation;
 
-        GameObject spawned = Instantiate(spawnPrefab, spawnPosition, spawnRotation);
+        GameObject spawned = Instantiate(prefab, spawnPosition, spawnRotation);
 
         // 生成したオブジェクトをリストに登録して数を数えられるようにする
         spawnedInstances.Add(spawned);
@@ -80,6 +84,12 @@ public class SpaceJunkLobbyFixedSpawner : MonoBehaviour
                 networkObject.Spawn(true);
             }
         }
+    }
+
+    private GameObject PickPrefab()
+    {
+        if (spawnPrefabs == null || spawnPrefabs.Length == 0) return spawnPrefab;
+        return spawnPrefabs[Random.Range(0, spawnPrefabs.Length)];
     }
 
     private void OnDrawGizmos()
