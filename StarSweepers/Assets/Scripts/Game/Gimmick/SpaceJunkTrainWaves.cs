@@ -13,6 +13,8 @@ using UnityEngine;
 ///   先頭のマスが一番濃く、うしろのマスほど薄くなって消える。なぞり終わると列車が走る
 /// ・走っている間に当たったプレイヤーと物資を弾き飛ばす（列車 <see cref="SpaceJunkTrain"/> と同じ強さ・同じやり方）
 /// ・**試合が動き出した時刻（START）から数え始める。** 始まりの演出の間は来ない
+/// ・Lane Groups を入れると、上の「何秒ごとに・何本」の代わりに、**グループごとに「最小〜最大秒のランダムな間隔」で1本ずつ**来る
+///   （ステージ案4_改1：真ん中の太い線路は 8〜12 秒、左右は 3〜5 秒。2026/12/8）
 ///
 /// <see cref="SpaceJunkTrain"/>（1本の線路を決まった間隔で走る列車）とは別の部品。あちらは線路ごとに置くが、
 /// こちらは「どの線路に来るか」をまとめて決めたいので、1つの部品が全部の線路を受け持つ。
@@ -47,6 +49,21 @@ public class SpaceJunkTrainWaves : MonoBehaviour
 
     [Tooltip("1回の波で、左右の線路から何本走らせるか（最小・最大。この間でランダム）")]
     [SerializeField] private Vector2Int horizontalCount = new Vector2Int(0, 2);
+
+    /// <summary>グループごとの来かた（ステージ案4_改1：真ん中は 8〜12 秒、両サイドは 3〜5 秒。2026/12/8・大槻さん）。</summary>
+    [System.Serializable]
+    private class LaneGroup
+    {
+        [Tooltip("このグループの線路（上の Vertical Lanes・Horizontal Lanes に入れた線路から選ぶ）。1回に1本をランダムに選ぶ")]
+        public Transform[] lanes = new Transform[0];
+
+        [Tooltip("次の列車が来るまでの秒数（最小・最大。毎回この間でランダム）")]
+        public Vector2 intervalRange = new Vector2(3f, 5f);
+    }
+
+    [Tooltip("空でなければ、上の「何秒ごとに・何本」の代わりに、**グループごとに別々の間隔で**列車が来る（グループに入れていない線路には来ない）。" +
+             "最初の列車は、どのグループも First Wave Delay Seconds のあと")]
+    [SerializeField] private LaneGroup[] laneGroups = new LaneGroup[0];
 
     [Tooltip("列車が走り出す前に、予告（AOE）が道をなぞる秒数")]
     [SerializeField] private float warningSeconds = 1.5f;
@@ -119,12 +136,35 @@ public class SpaceJunkTrainWaves : MonoBehaviour
     private long warnedWave = long.MinValue;
     private long passedWave = long.MinValue;
 
+    /// <summary>グループごとの、線路の番号（lanes の中の位置）と、列車が来る時刻（START からの秒。回の番号順に、先へ先へと足していく）。</summary>
+    private readonly List<List<int>> groupLanes = new List<List<int>>();
+    private readonly List<List<double>> groupStarts = new List<List<double>>();
+    private readonly List<long> groupWarned = new List<long>();
+    private readonly List<long> groupPassed = new List<long>();
+
     private void Awake()
     {
         block = new MaterialPropertyBlock();
         foreach (Transform point in verticalLanes) AddLane(point);
         verticalLaneCount = lanes.Count;
         foreach (Transform point in horizontalLanes) AddLane(point);
+
+        foreach (LaneGroup group in laneGroups)
+        {
+            List<int> indices = new List<int>();
+            if (group != null)
+            {
+                foreach (Transform point in group.lanes)
+                {
+                    int index = lanes.FindIndex(lane => lane.point == point);
+                    if (index >= 0) indices.Add(index);
+                }
+            }
+            groupLanes.Add(indices);
+            groupStarts.Add(new List<double>());
+            groupWarned.Add(long.MinValue);
+            groupPassed.Add(long.MinValue);
+        }
     }
 
     /// <summary>線路1本ぶんの列車と予告の板を作る（はじめは隠しておく。全体カメラがステージの大きさを測るときに入らないように）。</summary>
@@ -197,7 +237,11 @@ public class SpaceJunkTrainWaves : MonoBehaviour
         long[] waves = new long[count];
 
         long newest = long.MinValue;
-        if (clock >= 0d)
+        if (groupLanes.Count > 0)
+        {
+            if (clock >= 0d) GroupRuns(clock, warning, speed, warn, run, signs, since, waves);
+        }
+        else if (clock >= 0d)
         {
             newest = (long)System.Math.Floor(clock / interval);
             for (long w = System.Math.Max(0L, newest - overlap); w <= newest; w++)
@@ -235,6 +279,85 @@ public class SpaceJunkTrainWaves : MonoBehaviour
             float runLength = lane.length + Mathf.Abs(trainSize.z);
             UpdateWarning(lane, warn[i], signs[i], since[i] / warning);
             UpdateBody(lane, run[i], signs[i], (since[i] - warning) * speed - runLength * 0.5f);
+        }
+    }
+
+    /// <summary>
+    /// グループごとの来かた。グループ g の k 回目の列車は、START から「First Wave Delay ＋ 0〜k-1 回目の間隔の合計」秒に予告を始める。
+    /// 間隔と線路と向きは (g, k) から作る乱数なので、どのPCでも同じになる。同じ線路に2本重なったら、あとの列車を出す。
+    /// </summary>
+    private void GroupRuns(double clock, float warning, float speed, bool[] warn, bool[] run, float[] signs, float[] since, long[] waves)
+    {
+        for (int g = 0; g < groupLanes.Count; g++)
+        {
+            List<int> indices = groupLanes[g];
+            if (indices.Count == 0)
+            {
+                continue;
+            }
+
+            Vector2 range = laneGroups[g].intervalRange;
+            float minInterval = Mathf.Max(0.2f, Mathf.Min(range.x, range.y));
+            float maxInterval = Mathf.Max(minInterval, Mathf.Max(range.x, range.y));
+
+            // 今の時刻を越えるまで、来る時刻を先へ足していく（clock は First Wave Delay を引いた後なので、0 回目は 0 秒）
+            List<double> starts = groupStarts[g];
+            if (starts.Count == 0) starts.Add(0d);
+            while (starts[starts.Count - 1] <= clock)
+            {
+                long k = starts.Count - 1;
+                ulong state = GroupSeed(g, k);
+                double u = (Next(ref state) >> 11) * (1.0 / (1UL << 53));
+                starts.Add(starts[starts.Count - 1] + minInterval + (maxInterval - minInterval) * u);
+            }
+
+            // まだ予告中か走っている列車（古い順に見て、同じ線路はあとの列車で上書き）
+            int last = starts.Count - 2; // clock 以前に始まった最後の回
+            int first = last;
+            float longest = 0f;
+            foreach (int index in indices) longest = Mathf.Max(longest, (lanes[index].length + Mathf.Abs(trainSize.z)) / speed);
+            while (first > 0 && clock - starts[first - 1] < warning + longest) first--;
+
+            for (int k = first; k <= last; k++)
+            {
+                ulong state = GroupSeed(g, k);
+                Next(ref state); // 間隔に使った分
+                int index = indices[(int)(Next(ref state) % (ulong)indices.Count)];
+                float sign = lanes[index].oneWay || (Next(ref state) & 1UL) == 0UL ? 1f : -1f;
+                float t = (float)(clock - starts[k]);
+                float runTime = (lanes[index].length + Mathf.Abs(trainSize.z)) / speed;
+                if (t >= warning + runTime)
+                {
+                    continue;
+                }
+
+                warn[index] = t < warning;
+                run[index] = t >= warning;
+                signs[index] = sign;
+                since[index] = t;
+                waves[index] = g * 1000000000L + k;
+            }
+
+            // 音：グループごとに、いちばん新しい回の予告の始まりと走り出しで鳴らす
+            float sinceLast = (float)(clock - starts[last]);
+            if (groupWarned[g] != last && sinceLast < warning)
+            {
+                groupWarned[g] = last;
+                GameAudio.PlaySe(GameSe.TrainWarning, warning - sinceLast);
+            }
+            if (groupPassed[g] != last && sinceLast >= warning && sinceLast < warning + 0.5f)
+            {
+                groupPassed[g] = last;
+                GameAudio.PlaySe(GameSe.TrainPass, 1.5f);
+            }
+        }
+    }
+
+    private static ulong GroupSeed(int group, long k)
+    {
+        unchecked
+        {
+            return (ulong)(k + 1) * 0x9E3779B97F4A7C15UL ^ (ulong)(group + 1) * 0xD1B54A32D192ED03UL;
         }
     }
 
