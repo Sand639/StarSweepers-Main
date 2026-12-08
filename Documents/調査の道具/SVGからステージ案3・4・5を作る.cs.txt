@@ -1,5 +1,6 @@
 // 【道具の控え】大槻さんの設計図（ステージ案3_改1.svg・ステージ案4_改1.svg。最初は ステージ案3_1.svg・ステージ案4.svg）から、ベルトコンベアマップ（STAGE_Conveyor3）と回転マップ（STAGE_RotatingBridge）を作る。2026/12/8・Claude Code
 // 同じ日に、ステージ5案.svg から隕石ガラスマップ（STAGE_MeteorGlass）も作れるようにした（水色（aqua）＝合計3秒乗ると割れるガラス、ステージ全体を覆う赤＝どこにでも隕石）。
+// 2026/12/8、ステージ案3_改2.svg から「ベルトコンベアマップ改2」（STAGE_Conveyor3B。幅2マスの輪＝外側と内側の2本が並んで流れる。物資は四すみ）も作れるようにした。
 //
 // 部品の決まりは オブジェクトデータ_04.svg：青＝床、濃い緑＝ゴール（輸送機）、水色（#21fffc）＝持ち主が入れ替わる真ん中のゴール、灰色＋黄緑の矢印＝ベルトコンベア（矢印の向きに流れる）、
 // 赤（#e50006・半透明）＝隕石落下地点、紫（#bd2aff）＝回転床（半透明の紫は回ったあとの場所なので読まない。黒丸のマスが回る中心）、赤（#ff172f）＝電車出現ポイント。
@@ -41,6 +42,7 @@ public static class TempStage34Builder
         { "ステージ案3_改1.svg", "STAGE_Conveyor3", "ベルトコンベアマップ（仮）" },
         { "ステージ案4_改1.svg", "STAGE_RotatingBridge", "回転マップ（仮）" },
         { "ステージ5案.svg", "STAGE_MeteorGlass", "隕石ガラスマップ（仮）" },
+        { "ステージ案3_改2.svg", "STAGE_Conveyor3B", "ベルトコンベアマップ改2（仮）" },
     };
 
     const float Cell = 3f; // 設計図の1マス（100px）＝ Hans さんの床1枚
@@ -54,6 +56,11 @@ public static class TempStage34Builder
     const int InitialSpawnCount = 9;
     const float SpawnIntervalSeconds = 1f;
     const int SpawnCountPerInterval = 2;
+    // ステージ案3_改2 だけ、設計図の文どおり「物資上限20個」「スポナーから3秒間に4個出てくる」（始まりの数は書いていないので、ほかと同じ）
+    const string Conveyor3BScene = "STAGE_Conveyor3B";
+    const int Conveyor3BMaxObjects = 20;
+    const float Conveyor3BSpawnInterval = 3f;
+    const int Conveyor3BSpawnCount = 4;
 
     // ステージ案3：ベルトコンベア（「内側のベルトコンベアは外側より少し遅い」）と、真ん中のゴール（「10秒ごとに切り替わる」）と隕石
     const float OuterBeltSpeed = 4f;
@@ -361,10 +368,11 @@ public static class TempStage34Builder
         SerializedProperty zoneList = spawnerSo.FindProperty("spawnZones");
         zoneList.arraySize = zones.Length;
         for (int i = 0; i < zones.Length; i++) zoneList.GetArrayElementAtIndex(i).objectReferenceValue = zones[i];
-        spawnerSo.FindProperty("maxObjects").intValue = MaxObjects;
+        bool kai2 = sceneName == Conveyor3BScene;
+        spawnerSo.FindProperty("maxObjects").intValue = kai2 ? Conveyor3BMaxObjects : MaxObjects;
         spawnerSo.FindProperty("initialSpawnCount").intValue = InitialSpawnCount;
-        spawnerSo.FindProperty("spawnIntervalSeconds").floatValue = SpawnIntervalSeconds;
-        spawnerSo.FindProperty("spawnCountPerInterval").intValue = SpawnCountPerInterval;
+        spawnerSo.FindProperty("spawnIntervalSeconds").floatValue = kai2 ? Conveyor3BSpawnInterval : SpawnIntervalSeconds;
+        spawnerSo.FindProperty("spawnCountPerInterval").intValue = kai2 ? Conveyor3BSpawnCount : SpawnCountPerInterval;
         spawnerSo.FindProperty("requireGroundBelow").boolValue = true;
         spawnerSo.ApplyModifiedPropertiesWithoutUndo();
         // ベルトは床より 0.19m 高い。スポナーは「自分の高さ＋0.1m」から上が空いているかを調べるので、床の高さのままだとベルトに当たって
@@ -533,10 +541,15 @@ public static class TempStage34Builder
         float beltY = beltSample.transform.position.y, cornerY = cornerSample.transform.position.y;
         SerializedObject beltValues = new SerializedObject(beltSample), cornerValues = new SerializedObject(cornerSample);
 
-        // 輪ごとの四角
-        int ring(Tile t) => (int)Mathf.Max(Mathf.Abs(t.col + 0.5f - centerCol), Mathf.Abs(t.row + 0.5f - centerRow));
-        int outer = 0;
-        foreach (Tile t in belts) outer = Math.Max(outer, ring(t));
+        // 輪ごとの四角。輪の番号は「ベルト全体の外まわりの四角の縁から、何マス内側か」（0 が外側の輪）。
+        // 最初は「ステージの真ん中からの距離」で分けていたが、横長のステージ（改2 は 9×7 マス）だと上下の辺と左右の辺が別の輪に分かれてしまうので変えた（改1 の分け方は変わらない）
+        int bMinC = int.MaxValue, bMaxC = int.MinValue, bMinR = int.MaxValue, bMaxR = int.MinValue;
+        foreach (Tile t in belts)
+        {
+            bMinC = Math.Min(bMinC, t.col); bMaxC = Math.Max(bMaxC, t.col);
+            bMinR = Math.Min(bMinR, t.row); bMaxR = Math.Max(bMaxR, t.row);
+        }
+        int ring(Tile t) => Math.Min(Math.Min(t.col - bMinC, bMaxC - t.col), Math.Min(t.row - bMinR, bMaxR - t.row));
         Dictionary<int, RectInt> loops = new Dictionary<int, RectInt>();
         foreach (Tile t in belts)
         {
@@ -562,7 +575,7 @@ public static class TempStage34Builder
             else dir = '^';
             if (t.arrow == dir) agree++; else disagree++;
 
-            bool isOuter = ring(t) == outer;
+            bool isOuter = ring(t) == 0;
             float speed = isOuter ? OuterBeltSpeed : InnerBeltSpeed;
             Vector3 c = Center(t);
             if (!corner)
