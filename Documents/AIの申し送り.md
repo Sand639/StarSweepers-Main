@@ -203,6 +203,14 @@
 
 > こういう手順でやったら失敗した、という記録。次に来たAIへの警告。
 
+### 「プレイヤーの色」と「チームの色」は別物になった（2026/12/8）
+
+- 12/8 から、プレイヤーの見た目（服・リング・名前・光線・輪郭線）は **`SweeperPlayer.PlayerColor`**（`Resources/PlayerColorPalette.asset` の、そのチームの何番目か）。赤チームは暖色8色、青チームは寒色8色で、**同じチームでも人によって色が違う。**
+- ゴール・得点のバー・結果画面・レーダーなど「チーム」を表す物は、今までどおり **`SpaceJunkTeams.TeamColor`**。
+- 新しくプレイヤーに色を付ける物を作るときは、`SpaceJunkTeams.TeamColor(team)` ではなく `SweeperPlayer.PlayerColor`（オンラインなら `SweeperNetPlayer.PlayerColor`）を使うこと。詳しくは `機能ドキュメント/プレイヤーの色.md`。
+- `SweeperNetPlayer.ColorIndex` は中で `SpaceJunkSession.Slots`（使い回しの入れ物）を回す。**`Slots` を `foreach` している途中で `ColorIndex` を呼ばないこと**（中身が入れ替わる）。
+- この PC（小野田さん）では `node` も無い。Unity は `C:/Program Files/Unity/Hub/Editor/6000.3.14f1/Editor/Unity.exe` で動いた（12/8）。`PlayerNameNetworkTests` は 12/8 の develop でも落ちる（60 行目。12/1 の項目と同じ件）。
+
 ### perl で日本語を置き換えるときは `-Mutf8 -CSD`、区切り文字を中で `\|` と逃がさない（2026/12/8）
 
 - `perl -CSD -i -pe 's{日本語}{日本語}'` だけだと、置き換え後の日本語が文字化けして書き込まれる。**`-Mutf8 -CSD`** を両方付ける（`-Mutf8` が無いと、スクリプトに書いた日本語を文字として読まない）。
@@ -755,3 +763,4 @@
 | 2026/12/3 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」に、エディタを開いたまま Unity の中でファイルを消す、自分で消える一時スクリプトのやり方を足した |
 | 2026/12/8 | Claude Code（依頼：小野田 喬） | 「新しいアニメーションの FBX を入れるとき／小野田さんの PC の癖」を足した |
 | 2026/12/8 | Claude Code（依頼：小野田 喬） | 「失敗したこと」に、perl で日本語を置き換えるときの注意・Animator を手で直したら並べる道具も直す・テストの距離を決め打ちしない、の3つを足した |
+| 2026/12/8 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に「プレイヤーの色とチームの色は別物になった」を足した |
