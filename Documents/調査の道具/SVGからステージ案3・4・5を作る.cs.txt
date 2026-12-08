@@ -62,15 +62,17 @@ public static class TempStage34Builder
     const float MeteorInterval = 6f;
     const float MeteorRadius = 3f; // 隕石落下地点は 2×2 マス（6m 四方）。その中だけに爆風が収まる大きさ
 
-    // ステージ5案：ステージ全体に隕石（「1秒間隔で2〜4個の隕石が抽選されてランダムな2×2のサイズで落ちてくる」）と、ガラス（「3秒間（累計）乗ると割れる」）
-    const float WideMeteorInterval = 1f;
-    const int WideMeteorMin = 2, WideMeteorMax = 4;
-    const float WideMeteorWarning = 2f; // 予告の秒数（ほかのマップは5秒。1秒ごとに落ちるので、5秒だと床の大半が予告で埋まる）
+    // ステージ5案：ステージ全体に隕石と、ガラス（「3秒間（累計）乗ると割れる」）。
+    // 隕石は最初「1秒間隔で2〜4個・ランダムな2×2」、2026/12/8 大槻さんの依頼で「3秒間隔で3個・ランダムな3×3」にした
+    const float WideMeteorInterval = 3f;
+    const int WideMeteorMin = 3, WideMeteorMax = 3;
+    const int WideMeteorCells = 3; // 1つの隕石が落ちる範囲（マス。3なら 3×3 マス＝9m 四方、爆風の半径 4.5m）
+    const float WideMeteorWarning = 2f; // 予告の秒数（ほかのマップは5秒。大きな範囲がしょっちゅう落ちるので短めにした）
     const float GlassStaySeconds = 3f;
     const float GlassRespawnSeconds = 3f; // ほかのガラスマップと同じく、割れて3秒で戻る
 
     // ステージ案4：回転床（「真ん中の床が15秒周期で回転」）と列車
-    const float RotateInterval = 15f;
+    const float RotateInterval = 7f; // 最初は「15秒周期」で15秒。2026/12/8 大槻さんの依頼で7秒ごとにした
     const float RotateSeconds = 1.5f;
     // 列車（改1・大槻さん）：真ん中の太い線路は 8〜12 秒、両サイド（左の2本・右の2本）はそれぞれ 3〜5 秒のランダムな間隔で1本ずつ
     static readonly Vector2 CenterTrainInterval = new Vector2(8f, 12f);
@@ -685,8 +687,8 @@ public static class TempStage34Builder
     }
 
     /// <summary>
-    /// ステージ5案：大きな赤い範囲の中の、**床（青・ガラス）が 2×2 そろっている所すべて**を落下地点の候補（MeteorArea 6m 四方）にし、
-    /// Wide Meteor Interval 秒ごとに Wide Meteor Min〜Max 個を、候補の中からかぶらないように選んで、その真ん中に落とす（＝ランダムな 2×2 マスに落ちる）。ゴールのマスは含めない。
+    /// ステージ5案：大きな赤い範囲の中の、**床（青・ガラス）が N×N（Wide Meteor Cells）そろっている所すべて**を落下地点の候補（MeteorArea）にし、
+    /// Wide Meteor Interval 秒ごとに Wide Meteor Min〜Max 個を、候補の中からかぶらないように選んで、その真ん中に落とす（＝ランダムな N×N マスに落ちる）。ゴールのマスは含めない。
     /// </summary>
     static string PlaceWideMeteors(UnityEngine.SceneManagement.Scene scene, List<Tile> regions, List<Tile> tiles)
     {
@@ -700,13 +702,17 @@ public static class TempStage34Builder
         }
         List<Tile> marks = new List<Tile>();
         HashSet<(int, int)> seen = new HashSet<(int, int)>();
+        int n = WideMeteorCells;
         foreach (Tile region in regions)
         {
-            for (int c = region.col; c < region.col + region.w - 1; c++)
-                for (int r = region.row; r < region.row + region.h - 1; r++)
+            for (int c = region.col; c <= region.col + region.w - n; c++)
+                for (int r = region.row; r <= region.row + region.h - n; r++)
                 {
-                    if (!ground.Contains((c, r)) || !ground.Contains((c + 1, r)) || !ground.Contains((c, r + 1)) || !ground.Contains((c + 1, r + 1))) continue;
-                    if (seen.Add((c, r))) marks.Add(new Tile { kind = Kind.Meteor, col = c, row = r, w = 2, h = 2 });
+                    bool all = true;
+                    for (int dc = 0; dc < n && all; dc++)
+                        for (int dr = 0; dr < n && all; dr++)
+                            all = ground.Contains((c + dc, r + dr));
+                    if (all && seen.Add((c, r))) marks.Add(new Tile { kind = Kind.Meteor, col = c, row = r, w = n, h = n });
                 }
         }
         PlaceMeteors(scene, marks);
@@ -717,8 +723,9 @@ public static class TempStage34Builder
         so.FindProperty("meteorsPerRound").intValue = WideMeteorMin;
         so.FindProperty("meteorsPerRoundMax").intValue = WideMeteorMax;
         so.FindProperty("warningSeconds").floatValue = WideMeteorWarning;
+        so.FindProperty("impactRadius").floatValue = n * Cell * 0.5f;
         so.ApplyModifiedPropertiesWithoutUndo();
-        return $"隕石 ステージ全体（2×2 マスの落下地点の候補 {marks.Count} か所・{WideMeteorInterval}秒ごとに {WideMeteorMin}〜{WideMeteorMax} 個・予告 {WideMeteorWarning} 秒・半径 {MeteorRadius}m）";
+        return $"隕石 ステージ全体（{n}×{n} マスの落下地点の候補 {marks.Count} か所・{WideMeteorInterval}秒ごとに {WideMeteorMin}〜{WideMeteorMax} 個・予告 {WideMeteorWarning} 秒・半径 {n * Cell * 0.5f}m）";
     }
 
     // ------------------------------------------------------------
