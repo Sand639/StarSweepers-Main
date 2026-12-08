@@ -96,21 +96,9 @@ public class LiquidBeam : MonoBehaviour
     [Tooltip("太さのムラの波の長さ（メートル）")]
     [SerializeField] private float bulgeWavelength = 0.9f;
 
-    [Header("輪郭線（2026/12/8・小野田さん「マップと区別しやすいように」）")]
-    [Tooltip("流れ本体のまわりに、プレイヤーの色の輪郭線を付けるか（色は SetOutlineColor で渡されたときだけ出る）")]
-    [SerializeField] private bool outline = true;
-
-    [Tooltip("輪郭線の太さ（流れ本体の両側に、この m ずつはみ出す）")]
-    [Min(0f)]
-    [SerializeField] private float outlineWidth = 0.06f;
-
-    [Tooltip("輪郭線の色に掛ける明るさ（1 でプレイヤーの色そのまま。1 より大きいとブルームで光る）")]
-    [Min(0f)]
-    [SerializeField] private float outlineBrightness = 1f;
-
-    [Tooltip("輪郭線の濃さ（0 で透明、1 で不透明）")]
-    [Range(0f, 1f)]
-    [SerializeField] private float outlineAlpha = 1f;
+    // 輪郭線（2026/12/8・小野田さん「マップと区別しやすいように」）の太さ・色・濃さは、
+    // **`Assets/Resources/PlayerOutlineSettings.asset` の「Beam」で変える**（体の線は「Body」。PlayerOutlineSettings）。
+    // 色は SetOutlineColor で渡されたときだけ出る（ほかの使い方のビームには付かない）。
 
     [Header("まわりのらせん（水流）")]
     [Tooltip("らせん（水流）の本数。始まったとき（Awake）に作るので、再生中に変えても反映されない")]
@@ -846,7 +834,9 @@ public class LiquidBeam : MonoBehaviour
     /// </summary>
     private void DrawOutline(float fade)
     {
-        if (!outline || !hasOutlineColor || outlineWidth <= 0f || outlineAlpha <= 0f)
+        PlayerOutlineSettings.Line settings = PlayerOutlineSettings.Current.beam;
+        float outlineWidth = settings.width;
+        if (!settings.show || !hasOutlineColor || outlineWidth <= 0f || settings.alpha <= 0f)
         {
             outlineLine.SetVisible(false);
             return;
@@ -861,8 +851,8 @@ public class LiquidBeam : MonoBehaviour
         outlineCurve.keys = outlineKeys;
         outlineLine.SetWidthCurve(outlineCurve);
 
-        Color shown = outlineColor * outlineBrightness;
-        outlineLine.SetSolidColor(shown, outlineAlpha * fade);
+        Color shown = settings.Resolve(outlineColor);
+        outlineLine.SetSolidColor(shown, settings.alpha * fade);
         outlineLine.SetPoints(streamPoints, StreamPointCount, 1f);
     }
 
