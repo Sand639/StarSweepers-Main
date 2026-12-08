@@ -1,0 +1,187 @@
+using System.Collections.Generic;
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// 【道具の控え・2026/12/8】Assets/Scripts/Game/Match/Editor/TempLobbyBeltProbe.cs として一時的に置き（エディタは閉じるか写しで）、Unity.exe -batchmode -projectPath … -executeMethod TempLobbyBeltProbe.Run -logFile … で動かす。[BELT] の行を読む。終わったら .cs と .meta を消す。ロビーで自分のプレイヤーを、ベルトのマスをまたいで向こうのマスまで歩かせ、
+/// たどり着けたか・どこで何に止められたかをログに出す（ロビーのベルトを越えられない件。2026/12/8）。
+/// </summary>
+[InitializeOnLoad]
+public static class TempLobbyBeltProbe
+{
+    private const string Flag = "TempLobbyBeltProbe.Active";
+    private const string StepKey = "TempLobbyBeltProbe.Step";
+    private const string TimeKey = "TempLobbyBeltProbe.T";
+
+    static TempLobbyBeltProbe()
+    {
+        if (SessionState.GetBool(Flag, false)) EditorApplication.update += Tick;
+    }
+
+    public static void Run()
+    {
+        SessionState.SetBool(Flag, true);
+        SessionState.SetInt(StepKey, 0);
+        SessionState.SetFloat(TimeKey, 0f);
+        EditorSceneManager.OpenScene("Assets/Scenes/MainLoop/StarSweepersTitle.unity");
+        EditorApplication.update += Tick;
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static float Now => (float)EditorApplication.timeSinceStartup;
+    private static readonly List<(Vector3 from, Vector3 to, string label)> paths = new List<(Vector3, Vector3, string)>();
+    private static int pathIndex = -1;
+    private static float pathStart;
+    private static Vector3 lowest;
+    private static string lastBlock = "";
+    private static float lastTime;
+
+    private static void Tick()
+    {
+        if (!EditorApplication.isPlaying) return;
+        AudioListener.volume = 0f;
+        Application.runInBackground = true;
+        if (EditorApplication.isPaused) EditorApplication.isPaused = false;
+        EditorApplication.QueuePlayerLoopUpdate();
+
+        if (SessionState.GetFloat(TimeKey, 0f) <= 0f) { SessionState.SetFloat(TimeKey, Now); return; }
+        int step = SessionState.GetInt(StepKey, 0);
+        float waited = Now - SessionState.GetFloat(TimeKey, 0f);
+        if (waited > 200f) { Debug.Log("[BELT] 時間切れ"); Finish(); return; }
+
+        try
+        {
+            switch (step)
+            {
+                case 0:
+                    if (waited < 3f) return;
+                    NetworkManager.Singleton.GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 17997, "127.0.0.1");
+                    Debug.Log($"[BELT] StartHost={NetworkManager.Singleton.StartHost()}");
+                    Next(1);
+                    break;
+                case 1:
+                    if (waited < 8f || SceneManager.GetActiveScene().name != "Lobby") return;
+                    BuildPaths();
+                    Next(2);
+                    break;
+                case 2:
+                    Walk();
+                    break;
+            }
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError("[BELT] 例外：" + e);
+            Finish();
+        }
+    }
+
+    private static void Next(int step)
+    {
+        SessionState.SetInt(StepKey, step);
+        SessionState.SetFloat(TimeKey, Now);
+    }
+
+    private static SweeperNetPlayer Host()
+    {
+        foreach (SweeperNetPlayer p in SweeperNetPlayer.All) if (p != null && p.IsOwner) return p;
+        return null;
+    }
+
+    /// <summary>ベルト（まっすぐ・角）のマスごとに、4方向について「手前のマス → 向こうのマス」の道を作る（両方に床がある所だけ）。</summary>
+    private static void BuildPaths()
+    {
+        List<(Vector3 c, string name)> cells = new List<(Vector3, string)>();
+        foreach (SpaceJunkConveyor b in Object.FindObjectsByType<SpaceJunkConveyor>(FindObjectsSortMode.None))
+        {
+            cells.Add((Snap(b.transform.position), b.name));
+            Debug.Log($"[BELT] ベルト {b.name} 位置={b.transform.position:F2} 流れ={b.FlowDirection:F1}");
+        }
+        foreach (HookableObject h in Object.FindObjectsByType<HookableObject>(FindObjectsSortMode.None))
+        {
+            Debug.Log($"[BELT] 物資 {h.name} {h.transform.position:F2} → 消す");
+            Object.Destroy(h.gameObject);
+        }
+        foreach (SpaceJunkConveyorCorner c in Object.FindObjectsByType<SpaceJunkConveyorCorner>(FindObjectsSortMode.None))
+        {
+            // 角は、回る中心（マスの角）から内側へ半マス × 2 の所がマスの真ん中
+            Vector3 p = c.transform.position + c.transform.rotation * new Vector3(-1.5f, 0f, -1.5f);
+            cells.Add((Snap(p), c.name));
+            Debug.Log($"[BELT] 角 {c.name} 中心={c.transform.position:F2} 向き={c.transform.eulerAngles.y:0} → マス {Snap(p):F1}");
+        }
+
+        foreach ((Vector3 c, string name) in cells)
+        {
+            foreach (Vector3 d in new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back })
+            {
+                Vector3 from = c - d * 3f, to = c + d * 3f;
+                if (!HasFloor(from) || !HasFloor(to)) continue;
+                paths.Add((from, to, $"{name} を {(d.x > 0 ? "東" : d.x < 0 ? "西" : d.z > 0 ? "北" : "南")}へまたぐ {from:F1}→{to:F1}"));
+            }
+        }
+        Debug.Log($"[BELT] 道 {paths.Count} 本");
+    }
+
+    private static Vector3 Snap(Vector3 p) => new Vector3(Mathf.Round(p.x / 3f) * 3f, 0f, Mathf.Round(p.z / 3f) * 3f);
+
+    private static bool HasFloor(Vector3 p)
+    {
+        return Physics.Raycast(new Vector3(p.x, 5f, p.z), Vector3.down, out RaycastHit hit, 10f, ~0, QueryTriggerInteraction.Ignore)
+               && hit.collider.GetComponentInParent<SweeperNetPlayer>() == null && hit.point.y > -1f;
+    }
+
+    private static void Walk()
+    {
+        SweeperNetPlayer host = Host();
+        if (host == null) return;
+        CharacterController cc = host.GetComponent<CharacterController>();
+
+        if (pathIndex < 0 || Now - pathStart > 4f || (pathIndex >= 0 && Flat(host.transform.position - paths[pathIndex].to) < 0.4f))
+        {
+            if (pathIndex >= 0)
+            {
+                var p = paths[pathIndex];
+                float left = Flat(host.transform.position - p.to);
+                Debug.Log($"[BELT] {(left < 0.6f ? "OK　" : "止まった")} {p.label} 着いた所={host.transform.position:F2}（残り {left:F1}m）{(left >= 0.6f ? " 止めた物=" + lastBlock : "")}");
+            }
+            pathIndex++;
+            if (pathIndex >= paths.Count) { Finish(); return; }
+            cc.enabled = false;
+            host.transform.position = paths[pathIndex].from + Vector3.up * 0.3f;
+            cc.enabled = true;
+            pathStart = Now;
+            lastBlock = "";
+            return;
+        }
+
+        Vector3 dir = paths[pathIndex].to - host.transform.position;
+        dir.y = 0f;
+        if (dir.sqrMagnitude < 0.01f) return;
+        dir.Normalize();
+        Vector3 bottom = host.transform.position + Vector3.up * (cc.radius + 0.05f);
+        Vector3 top = host.transform.position + Vector3.up * (cc.height - cc.radius);
+        if (Physics.CapsuleCast(bottom, top, cc.radius * 0.95f, dir, out RaycastHit hit, 0.3f, ~0, QueryTriggerInteraction.Ignore)
+            && !hit.collider.transform.IsChildOf(host.transform))
+        {
+            lastBlock = $"{Path(hit.collider.transform)}（{hit.collider.GetType().Name}・当たった高さ {hit.point.y:F2}・上面 {hit.collider.bounds.max.y:F2}）";
+        }
+        float dt = Time.time - lastTime;
+        lastTime = Time.time;
+        if (dt <= 0f || dt > 0.1f) return;
+        cc.Move(dir * 6f * dt + Vector3.down * 2f * dt);
+    }
+
+    private static string Path(Transform t) => t.parent != null ? Path(t.parent) + "/" + t.name : t.name;
+    private static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
+
+    private static void Finish()
+    {
+        SessionState.SetBool(Flag, false);
+        Debug.Log("[BELT] finish");
+        EditorApplication.Exit(0);
+    }
+}
