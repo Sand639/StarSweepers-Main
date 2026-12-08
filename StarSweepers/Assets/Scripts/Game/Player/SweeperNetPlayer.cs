@@ -51,6 +51,16 @@ public class SweeperNetPlayer : NetworkBehaviour
     private readonly NetworkVariable<int> expressionIndex = new NetworkVariable<int>(
         -1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+    /// <summary>
+    /// **本人が選んだ色の番号**（<see cref="PlayerColorPalette"/> の何番目か）。-1 は「まだ選んでいない」で、チームの中で何人目かで自動で決まる。
+    /// 書き込みはホストだけ（本人のPCからは <see cref="SetColorIndex"/> で頼む）。2026/12/8
+    /// </summary>
+    private readonly NetworkVariable<int> colorChoice = new NetworkVariable<int>(
+        -1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+    /// <summary>選べる色の番号の上限（これ以上の番号は受け付けない。パレットの数より大きければよい）。</summary>
+    private const int MaxColorChoice = 64;
+
     private static readonly FaceExpressionController.Expression[] AvailableExpressions =
     {
         FaceExpressionController.Expression.Neutral,
@@ -188,6 +198,89 @@ public class SweeperNetPlayer : NetworkBehaviour
     private void SetNameServerRpc(int prefix, int connector, int suffix)
     {
         SetName(prefix, connector, suffix);
+    }
+
+    // ------------------------------------------------------------
+    // プレイヤーの色（2026/12/8）
+    // ------------------------------------------------------------
+
+    /// <summary>本人が選んだ色の番号。まだ選んでいなければ -1。</summary>
+    public int ColorChoice => colorChoice.Value;
+
+    /// <summary>
+    /// **いま使う色の番号**（<see cref="PlayerColorPalette"/> の何番目か）。
+    /// 選んでいればその番号、選んでいなければ**チームの中で何人目か**（ロビーで入った順）。どのPCで計算しても同じになる。
+    /// </summary>
+    public int ColorIndex => colorChoice.Value >= 0 ? colorChoice.Value : OrderInTeam();
+
+    /// <summary>このプレイヤーの色（服・リング・名前・光線・輪郭線に使う）。</summary>
+    public Color PlayerColor => PlayerColorPalette.Current.ColorOf(TeamIndex, ColorIndex);
+
+    /// <summary>
+    /// 色の番号を決める。ホスト、または本人のPCから呼ぶ（本人のPCからはホストへ頼む）。
+    /// -1 を渡すと「自動」に戻る。戻り値は「決めた／頼めたか」。
+    /// </summary>
+    public bool SetColorIndex(int index)
+    {
+        if (!IsSpawned || (!IsServer && !IsOwner) || index < -1 || index >= MaxColorChoice)
+        {
+            return false;
+        }
+
+        if (IsServer)
+        {
+            colorChoice.Value = index;
+        }
+        else
+        {
+            SetColorServerRpc(index);
+        }
+
+        return true;
+    }
+
+    /// <summary>**次の色へ変える**（いまのチームの色の並びで、最後の次は最初に戻る）。ロビーの <see cref="ColorChangeTerminal"/> が呼ぶ。</summary>
+    public bool NextColor()
+    {
+        int team = Mathf.Max(0, TeamIndex);
+        return SetColorIndex(PlayerColorPalette.Current.NextIndex(team, ColorIndex));
+    }
+
+    // 既定の所有者制限により、本人以外からこのRPCを送ることはできない。
+    [ServerRpc]
+    private void SetColorServerRpc(int index)
+    {
+        SetColorIndex(index);
+    }
+
+    /// <summary>
+    /// チームの中で何人目か（0から。ロビーで入った順）。リングの形（<see cref="SweeperNetSync"/>）と同じ数え方。
+    /// 試合の係がいない場面では参加番号を使う。
+    /// </summary>
+    private int OrderInTeam()
+    {
+        SpaceJunkSession session = SpaceJunkSession.Current;
+        if (session != null)
+        {
+            int team = session.TeamOf(PlayerKey);
+            int order = 0;
+            foreach (SpaceJunkPlayerSlot slot in session.Slots)
+            {
+                if (slot.Team != team)
+                {
+                    continue;
+                }
+
+                if (slot.ClientId == PlayerKey)
+                {
+                    return order;
+                }
+
+                order++;
+            }
+        }
+
+        return Mathf.Max(0, playerIndex.Value);
     }
 
     private PlayerInputSource input;

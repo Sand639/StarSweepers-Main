@@ -33,7 +33,7 @@ public class SpaceJunkNameplate : MonoBehaviour
     [SerializeField] private int fontSize = 30;
 
     [Header("見た目")]
-    [Tooltip("ON：文字をチームの色にする。OFF：Fixed Color にする")]
+    [Tooltip("ON：文字をプレイヤーの色（体と同じ色）にする。OFF：Fixed Color にする")]
     [SerializeField] private bool useTeamColor = true;
 
     [Tooltip("Use Team Color が OFF のときの文字の色")]
@@ -68,7 +68,11 @@ public class SpaceJunkNameplate : MonoBehaviour
     {
         owner = player;
         ownerSetup = player != null ? player.GetComponent<SpaceJunkPlayerSetup>() : null;
+        ownerBody = player != null ? player.GetComponent<SweeperPlayer>() : null;
     }
+
+    /// <summary>相手のプレイヤーの体のまとめ役。名前の色はここの色（プレイヤーの色）に合わせる（2026/12/8）。</summary>
+    private SweeperPlayer ownerBody;
 
     /// <summary>
     /// 頭が映る画面の点（<see cref="Camera.WorldToScreenPoint(Vector3)"/> の値）から、共有の画面の中で文字の下の真ん中を置く点を求める。
@@ -273,7 +277,10 @@ public class SpaceJunkNameplate : MonoBehaviour
             text.text = label;
         }
 
-        // チームはロビーで変わることがあるので、色は毎フレーム合わせる（影の色は変えない）
-        text.color = useTeamColor ? SpaceJunkTeams.TeamColor(session.TeamOf(owner.PlayerKey)) : fixedColor;
+        // チームや色はロビーで変わることがあるので、色は毎フレーム合わせる（影の色は変えない）。
+        // 2026/12/8 から、チームの色ではなく体と同じプレイヤーの色（体が無ければチームの色）
+        text.color = !useTeamColor ? fixedColor
+            : ownerBody != null ? ownerBody.PlayerColor
+            : SpaceJunkTeams.TeamColor(session.TeamOf(owner.PlayerKey));
     }
 }
