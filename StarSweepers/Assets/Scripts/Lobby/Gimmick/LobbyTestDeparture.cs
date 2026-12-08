@@ -13,6 +13,13 @@ public sealed class LobbyTestDeparture : MonoBehaviour
 
     private const float BoardingPause = 0.75f;
     private const float FlightSeconds = 2.5f;
+
+    /// <summary>横一列に並ぶ人数。これより多いチームは、次の列に続ける。</summary>
+    private const int SeatsPerRow = 4;
+
+    /// <summary>乗っている人の向き（手前。輸送機の手すりの無い側で、ロビーのカメラの側）。</summary>
+    private static readonly Quaternion SeatFacing = Quaternion.LookRotation(Vector3.back);
+
     private readonly Dictionary<SweeperNetPlayer, SweeperNameTag> marks = new();
     private readonly List<SweeperNetPlayer> removedMarks = new();
     private Vector3 blueStart;
@@ -76,21 +83,25 @@ public sealed class LobbyTestDeparture : MonoBehaviour
             }
 
             ulong key = player.PlayerKey;
-            if (carrying && session.TryGetTestBoardingSeat(key, out int team, out int seat))
+
+            // 出発が決まってから運ばれ終わるまで、歩き・落下などのアニメーションを止めて立たせておく
+            if (IsBoarding && player.TryGetComponent(out SweeperAnimation body))
             {
+                body.HoldIdle();
+            }
+
+            if (carrying && session.TryGetTestBoardingSeat(key, out int team, out int seat, out int count))
+            {
+                // 床は 90 度回して置いてあるので、床の向きではなく、画面の左右と奥行きで並べる
                 BoxCollider deck = Deck(team);
-                Vector3 offset = new Vector3(
-                    (seat % 4 - 1.5f) * deck.size.x * 0.22f,
-                    0.02f,
-                    (seat / 4 - 0.5f) * deck.size.z * 0.4f);
-                Vector3 position = deck.transform.TransformPoint(offset);
+                Vector3 position = deck.transform.position + SeatOffset(seat, count, deck.transform.TransformVector(deck.size));
                 if (player.IsOwner && player.TryGetComponent(out SpaceJunkPlayerSetup setup))
                 {
-                    setup.MoveWithLobbyTestShip(position);
+                    setup.MoveWithLobbyTestShip(position, SeatFacing);
                 }
                 else
                 {
-                    player.transform.position = position;
+                    player.transform.SetPositionAndRotation(position, SeatFacing);
                 }
             }
 
@@ -109,6 +120,25 @@ public sealed class LobbyTestDeparture : MonoBehaviour
     }
 
     private BoxCollider Deck(int team) => team == 0 ? blueDeck : redDeck;
+
+    /// <summary>
+    /// 床の中心から見た、<paramref name="seat"/> 番目（0から）の人の場所（ワールドの向き）。
+    /// 床の幅を人数で等分して左右に横一列に並べ、真ん中にそろえる。<see cref="SeatsPerRow"/> 人を超えたら次の列へ続ける。
+    /// </summary>
+    public static Vector3 SeatOffset(int seat, int count, Vector3 deckSize)
+    {
+        count = Mathf.Max(count, seat + 1);
+        int rows = (count - 1) / SeatsPerRow + 1;
+        int row = seat / SeatsPerRow;
+        int inRow = Mathf.Min(SeatsPerRow, count - row * SeatsPerRow);
+        float spacing = Mathf.Abs(deckSize.x) / Mathf.Min(SeatsPerRow, count);
+        float rowSpacing = Mathf.Abs(deckSize.z) * 0.4f;
+
+        return new Vector3(
+            (seat % SeatsPerRow - (inRow - 1) * 0.5f) * spacing,
+            0.02f,
+            (row - (rows - 1) * 0.5f) * rowSpacing);
+    }
 
     private static Vector3 FlightOffset(float t, float outerSide, float turnDepth)
     {

@@ -325,6 +325,13 @@ public class SpaceJunkGoalCarrier
             // 向きも、設置されたときの向き（中心のほう）をゴールエリアと同じだけ回す（地面と一緒に回る）
             Vector3 position = ride.Position + ride.Rotation * (spot - ride.Final);
             player.transform.SetPositionAndRotation(position, ride.Rotation * SpaceJunkPlayerSetup.SpawnFacing(spot));
+
+            // 乗っている間は、前の動き（歩く・引っ張るなど）を残さず立たせておく
+            if (player.TryGetComponent(out SweeperAnimation body))
+            {
+                body.HoldIdle();
+            }
+
             Riders.Add((player, Vector3.Dot(position, Right)));
         }
     }

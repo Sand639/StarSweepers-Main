@@ -7,12 +7,16 @@ using UnityEngine;
 /// | いまの様子 | 流す状態 |
 /// | --- | --- |
 /// | 足場から落ちている | Drop（落ちる瞬間）→ DropLoot（落ちている間のくり返し。Animator の中でつながる） |
+/// | 電気のデブリで痺れている | BilibiliStart（びりびりし始める）→ BilibiliLoop（びりびりしている間のくり返し）→ BilibiliOver（終わる瞬間）。**痺れが終わる瞬間に流し終わる**。短いと Start → Over にして速める。2026/12/8 |
 /// | スタンしている | Fall（倒れる。頭の構えの部分は飛ばす）→ 倒れたまま → Rise（起き上がる）。**スタンが終わる瞬間に起き上がり終わる**よう、スタンの長さから逆算する。短いスタンでは速める。2026/11/26 |
 /// | 物資を両手で持っている | Throw（持ち上げて前へ投げる。投げ終わるまで流し切る） |
 /// | 物資を後ろへ引っ張った | Pull（1回。いちばん引く所が、物資が飛び出す瞬間に来るよう、途中から流す。2026/11/26） |
 /// | 光線を撃った | Shoot（構えたままの所は飛ばして、撃つ瞬間の少し前から流す。終わったら AimWalk へ戻る。2026/11/26） |
 /// | 押して狙っている・光線を振り回している・物資を巻き取っている | AimWalk（歩く速さで再生の速さが変わる。止まっていると止まったポーズ） |
 /// | それ以外 | Idle（Animator が Speed で Idle と Walk を切り替える） |
+///
+/// **歩く・落ちるは、体を動かしている本人のPCが決めて配る（2026/12/1）。** 位置が動いたかどうかでは決めないので、
+/// 運ばれる・流される・吹き飛ばされる・瞬間移動では歩かない（Idle のまま）。
 ///
 /// 撃つ・巻き取る・やめるは <see cref="SweeperShooter"/> が呼ぶ。引っ張ったは <see cref="SweeperReel.PulledBack"/> から（ほかの人の体は <see cref="SweeperShooter"/> から）。
 /// 落ちる・スタン・両手で持つは、ここで毎フレーム調べる。
@@ -31,6 +35,8 @@ public class SweeperAnimation : MonoBehaviour
         Drop,
         Stun,
         Rise,
+        Shock,
+        ShockOver,
     }
 
     [Tooltip("動かす Animator。空なら体の子から探す")]
@@ -64,6 +70,21 @@ public class SweeperAnimation : MonoBehaviour
     [Tooltip("倒れる・起き上がるの再生の速さを渡す float のパラメーター名（スタンが短いと速くする）。空・無ければ渡さない")]
     [SerializeField] private string stunSpeedParameter = "StunSpeed";
 
+    [Tooltip("電気のデブリで痺れたときに流す状態（びりびりし始める。終わると Animator の中でびりびりしている間のくり返しへ移る。2026/12/8）")]
+    [SerializeField] private string shockState = "BilibiliStart";
+
+    [Tooltip("痺れが解ける直前に流す状態（びりびりが終わる瞬間。痺れが終わる瞬間に流し終わる）")]
+    [SerializeField] private string shockOverState = "BilibiliOver";
+
+    [Header("痺れ（BilibiliStart → Loop → Over。2026/12/8）")]
+    [Tooltip("びりびりし始める（AN_Bilibili_Start）の長さ（秒）。素材の中身で決まる値")]
+    [Min(0.01f)]
+    [SerializeField] private float shockStartSeconds = 0.533f;
+
+    [Tooltip("びりびりが終わる瞬間（AN_Bilibili_Over）の長さ（秒）。痺れが終わる瞬間に流し終わるよう、この秒数だけ前から流す。素材の中身で決まる値")]
+    [Min(0.01f)]
+    [SerializeField] private float shockOverSeconds = 0.533f;
+
     [Header("スタン（Fall → Rise。2026/11/26）")]
     [Tooltip("倒れるアニメーション（AN_Fall）をこの秒から流す。頭の約 0.9 秒は銃を構えて腕を上げる動きで、撃つ動きに見えるため飛ばす")]
     [Min(0f)]
@@ -90,10 +111,6 @@ public class SweeperAnimation : MonoBehaviour
     [Tooltip("状態を切り替えるときのつなぎの秒数")]
     [Min(0f)]
     [SerializeField] private float crossFade = 0.05f;
-
-    [Tooltip("ほかの人の体の速さを、どれだけ早く実際の動きに合わせるか（大きいほど早い）")]
-    [Min(0.1f)]
-    [SerializeField] private float remoteSmoothing = 10f;
 
     [Header("撃つ（Shoot）")]
     [Tooltip("Shoot を、アニメーションの頭から何秒の所から流すか。Shoot は初めの約 0.25 秒が構えたまま止まっていて、0.27 秒で撃った反動が来るので、" +
@@ -145,12 +162,9 @@ public class SweeperAnimation : MonoBehaviour
     private SweeperReel reel;
     private SweeperNetSync netSync;
     private PlayerStun stun;
-    private CharacterController characterController;
     private Unity.Netcode.NetworkObject network;
     private Transform leftHand;
     private Transform rightHand;
-    private Vector3 lastPosition;
-    private float remoteSpeed;
 
     /// <summary>光線の様子から決まる状態（<see cref="SweeperShooter"/> が呼ぶ）。</summary>
     private Mode shotMode = Mode.Move;
@@ -169,6 +183,12 @@ public class SweeperAnimation : MonoBehaviour
 
     /// <summary>Pull の「いちばん引く所」に来る時刻（Time.time）。</summary>
     private float pullPeakTime;
+
+    /// <summary>最後に <see cref="HoldIdle"/> が呼ばれたフレーム（まだ呼ばれていなければ負）。</summary>
+    private int holdIdleFrame = -10;
+
+    /// <summary>運ばれている間など、Idle で止めているか。</summary>
+    private bool holdingIdle;
 
     private bool falling;
     private float groundY;
@@ -194,6 +214,9 @@ public class SweeperAnimation : MonoBehaviour
     /// <summary>前のフレームのスタンの残り（重ねてスタンして伸びたのに気づくため）。</summary>
     private float lastStunRemaining;
 
+    /// <summary>いまのスタンを電気の痺れとして見せているか（スタンが解けたら戻す）。痺れかどうか自体は <see cref="PlayerStun.IsShock"/> が持つ。</summary>
+    private bool shockStun;
+
     private void Awake()
     {
         if (animator == null)
@@ -205,9 +228,7 @@ public class SweeperAnimation : MonoBehaviour
         reel = GetComponent<SweeperReel>();
         netSync = GetComponent<SweeperNetSync>();
         stun = GetComponent<PlayerStun>();
-        characterController = GetComponent<CharacterController>();
         network = GetComponent<Unity.Netcode.NetworkObject>();
-        lastPosition = transform.position;
         groundY = lastY = transform.position.y;
         shootHash = Animator.StringToHash(shootState);
         throwHash = Animator.StringToHash(throwState);
@@ -274,10 +295,34 @@ public class SweeperAnimation : MonoBehaviour
         pullRequested = true;
     }
 
+    /// <summary>
+    /// 電気のデブリで痺れた（2026/12/8）。いまのスタンを、倒れる・起き上がる（Fall → Rise）の代わりに、
+    /// びりびり（BilibiliStart → Loop → Over）で見せる。スタンそのものは <see cref="PlayerStun"/> が持ち、
+    /// 痺れのあいだは赤く点滅させない（<see cref="PlayerStun.MarkShock"/>。2026/12/8）。
+    /// 本人のPCは <see cref="SweeperPulledHit"/> から、ほかの人の体は <see cref="SweeperNetSync"/> の痺れの知らせから呼ばれる。
+    /// </summary>
+    public void PlayShock()
+    {
+        if (stun != null)
+        {
+            stun.MarkShock();
+        }
+    }
+
     /// <summary>投げ終わった・やめた。</summary>
     public void PlayIdle()
     {
         SetShotMode(Mode.Move);
+    }
+
+    /// <summary>
+    /// **何をしていても Idle（立ち）にしておく。** 呼んでいる間だけ効くので、毎フレーム呼ぶ。
+    /// ロビーの輸送機の出発・試合の始まりの演出のように、前の動きが残っていてほしくない場面で使う（2026/12/1）。
+    /// 運ばれているだけなら、呼ばなくても歩かない（歩きは本人が配った値で決めるため）。
+    /// </summary>
+    public void HoldIdle()
+    {
+        holdIdleFrame = Time.frameCount;
     }
 
     /// <summary>
@@ -313,7 +358,16 @@ public class SweeperAnimation : MonoBehaviour
             return;
         }
 
-        float speed = mover != null ? ReadSpeed() : 0f;
+        // 呼ぶ側は LateUpdate から呼ぶので、前のフレームに呼ばれていれば続いている
+        if (Time.frameCount - holdIdleFrame <= 1)
+        {
+            StayIdle();
+            return;
+        }
+        holdingIdle = false;
+
+        float speed = ReadSpeed();
+        WalkSpeed = speed;
         if (hasSpeed)
         {
             animator.SetFloat(speedHash, speed);
@@ -329,22 +383,31 @@ public class SweeperAnimation : MonoBehaviour
         bool stunned = stun != null && stun.IsStunned;
         if (stunned)
         {
+            // 電気の痺れなら、びりびりとして見せる（途中で痺れと分かったら、そこから決め直す）
+            if (!shockStun && stun.IsShock)
+            {
+                shockStun = true;
+                lastStunRemaining = 0f;
+            }
             PlanStun(stun.Remaining);
         }
         else
         {
             lastStunRemaining = 0f;
+            shockStun = false;
         }
 
-        // スタン中：残りが「起き上がりの長さ」を切るまでは倒れる、切ったら起き上がる（スタンが終わる瞬間に立ち上がり終わる）
-        Mode stunMode = stunned && stun.Remaining > stunRiseAt ? Mode.Stun : Mode.Rise;
+        // スタン中：残りが「起き上がり（痺れなら終わる瞬間）の長さ」を切るまでは倒れる（びりびり）、切ったら起き上がる（びりびりが終わる）。
+        // だからスタンが終わる瞬間に流し終わる
+        bool ending = !stunned || stun.Remaining <= stunRiseAt;
+        Mode stunMode = shockStun ? (ending ? Mode.ShockOver : Mode.Shock) : (ending ? Mode.Rise : Mode.Stun);
         Mode want = falling ? Mode.Drop : stunned ? stunMode : ReadCarrying() ? Mode.Throw : shotMode;
 
         // 引っ張った：Pull を1回流す（落ちている・スタン中・両手で投げている間は流さない）
         if (pullRequested)
         {
             pullRequested = false;
-            if (want != Mode.Drop && want != Mode.Stun && want != Mode.Rise && want != Mode.Throw && current != Mode.Throw)
+            if (want != Mode.Drop && !stunned && want != Mode.Throw && current != Mode.Throw)
             {
                 Enter(Mode.Pull);
                 return;
@@ -380,6 +443,32 @@ public class SweeperAnimation : MonoBehaviour
         }
     }
 
+    /// <summary>Idle のまま止める（歩く速さは 0、落ちている・引っ張ったの待ちは消す）。</summary>
+    private void StayIdle()
+    {
+        if (hasSpeed)
+        {
+            animator.SetFloat(speedHash, 0f);
+        }
+        if (hasAimSpeed)
+        {
+            animator.SetFloat(aimSpeedHash, 0f);
+        }
+
+        // 止め終わったときに、運ばれていた間の動きを落下と取り違えないようにする
+        WalkSpeed = 0f;
+        lastY = groundY = transform.position.y;
+        stillTime = 0f;
+        falling = false;
+        pullRequested = false;
+
+        if (!holdingIdle || current != Mode.Move)
+        {
+            holdingIdle = true;
+            Enter(Mode.Move);
+        }
+    }
+
     /// <summary>その状態に入る（アニメーションを頭から流す）。</summary>
     private void Enter(Mode mode)
     {
@@ -390,6 +479,8 @@ public class SweeperAnimation : MonoBehaviour
             case Mode.Drop: Play(dropState); break;
             case Mode.Stun: Play(stunState, stunFallStart); break;
             case Mode.Rise: Play(riseState); break;
+            case Mode.Shock: Play(shockState); break;
+            case Mode.ShockOver: Play(shockOverState); break;
             case Mode.Throw: Play(throwState); break;
             case Mode.Pull:
                 Play(pullState, pullOffset);
@@ -402,11 +493,17 @@ public class SweeperAnimation : MonoBehaviour
     }
 
     /// <summary>
-    /// 足場から落ちているかを調べる。位置の上下の動きだけで決めるので、ほかの人の体（通信で位置だけ届く）でも同じに働く。
-    /// 吹き飛ばされて跳ねた・ゆっくり下がる床に乗っている・出てくる場所へ戻されたときは、落ちたことにしない。
+    /// 足場から落ちているかを調べる。ほかの人の体は、本人のPCが決めたもの（<see cref="SweeperNetSync.IsFalling"/>）をそのまま使う。
+    /// 吹き飛ばされて跳ねた・下がる床に乗っている・運ばれている・出てくる場所へ戻されたときは、落ちたことにしない。
     /// </summary>
     private void UpdateFalling()
     {
+        if (IsRemote)
+        {
+            falling = netSync != null && netSync.IsFalling;
+            return;
+        }
+
         float dt = Time.deltaTime;
         float y = transform.position.y;
         float moved = y - lastY;
@@ -433,7 +530,12 @@ public class SweeperAnimation : MonoBehaviour
             falling = false;
             groundY = y;
         }
-        else if (!falling && vy < -fallSpeed && y < groundY - fallDepth)
+        else if (mover != null && !mover.IsSelfDriven)
+        {
+            // 止められた・運ばれている間は落ちていない
+            falling = false;
+        }
+        else if (!falling && vy < -fallSpeed && y < groundY - fallDepth && (mover == null || mover.IsDropping(fallSpeed)))
         {
             falling = true;
         }
@@ -442,7 +544,7 @@ public class SweeperAnimation : MonoBehaviour
     /// <summary>物資を両手で持っているか。自分で動かしている体は <see cref="SweeperReel"/>、ほかの人の体は通信で届いた値。</summary>
     private bool ReadCarrying()
     {
-        if (network != null && network.IsSpawned && !network.IsOwner)
+        if (IsRemote)
         {
             return netSync != null && netSync.IsCarrying;
         }
@@ -450,29 +552,24 @@ public class SweeperAnimation : MonoBehaviour
         return reel != null && reel.IsCarrying;
     }
 
-    /// <summary>
-    /// 歩く速さ。自分で動かしている体は SweeperMover の速さ、
-    /// ほかの人の体（通信で位置だけ届く）は、横に動いた距離から求める。
-    /// </summary>
+    /// <summary>ほかの人の体（通信で届いた様子を見せるだけの体）か。</summary>
+    private bool IsRemote => network != null && network.IsSpawned && !network.IsOwner;
+
+    /// <summary>いまの歩く速さ（自分の足で歩いている分だけ）。<see cref="SweeperNetSync"/> がほかの人の画面へ配る。</summary>
+    public float WalkSpeed { get; private set; }
+
+    /// <summary>足場から落ちているか。<see cref="SweeperNetSync"/> がほかの人の画面へ配る。</summary>
+    public bool IsFalling => falling;
+
+    /// <summary>歩く速さ。自分で動かしている体は SweeperMover の歩く速さ、ほかの人の体は本人が配った値（どちらも、動いた距離からは求めない）。</summary>
     private float ReadSpeed()
     {
-        if (network != null && network.IsSpawned && !network.IsOwner)
+        if (IsRemote)
         {
-            Vector3 position = transform.position;
-            Vector3 moved = position - lastPosition;
-            lastPosition = position;
-            moved.y = 0f;
-
-            float dt = Time.deltaTime;
-            float raw = dt > 0f ? moved.magnitude / dt : 0f;
-            // 届く位置はがたつくので、なめらかにする
-            remoteSpeed = Mathf.Lerp(remoteSpeed, raw, 1f - Mathf.Exp(-remoteSmoothing * dt));
-            return remoteSpeed;
+            return netSync != null ? netSync.WalkSpeed : 0f;
         }
 
-        lastPosition = transform.position;
-        // 当たり判定が切られている間（運ばれている間など）は、SweeperMover が速さを更新しないので 0
-        return characterController != null && !characterController.enabled ? 0f : mover.CurrentSpeed;
+        return mover != null ? mover.WalkSpeed : 0f;
     }
 
     /// <summary>
@@ -493,8 +590,9 @@ public class SweeperAnimation : MonoBehaviour
     }
 
     /// <summary>
-    /// スタンの長さから、倒れる・起き上がるの速さと、起き上がり始める時刻を決める。スタンし始めた・重ねて伸びたときだけ決め直す。
+    /// スタンの長さから、倒れる・起き上がるの速さと、起き上がり始める時刻を決める。スタンし始めた・重ねて伸びた・痺れと分かったときだけ決め直す。
     /// 「倒れる（Stun Fall Seconds）＋起き上がる（Stun Rise Seconds）」よりスタンが短ければ、その割合で速める。
+    /// 痺れのときは「びりびりし始める（Shock Start Seconds）＋終わる瞬間（Shock Over Seconds）」で同じように決める。
     /// </summary>
     private void PlanStun(float remaining)
     {
@@ -505,9 +603,11 @@ public class SweeperAnimation : MonoBehaviour
             return;
         }
 
-        float need = stunFallSeconds + stunRiseSeconds;
-        stunPlaySpeed = Mathf.Clamp(need / Mathf.Max(0.01f, remaining), 1f, stunMaxSpeed);
-        stunRiseAt = stunRiseSeconds / stunPlaySpeed;
+        // 痺れなら「びりびりし始める＋終わる瞬間」。それより長ければ、間はくり返し（BilibiliLoop）でうめる
+        float first = shockStun ? shockStartSeconds : stunFallSeconds;
+        float last = shockStun ? shockOverSeconds : stunRiseSeconds;
+        stunPlaySpeed = Mathf.Clamp((first + last) / Mathf.Max(0.01f, remaining), 1f, stunMaxSpeed);
+        stunRiseAt = last / stunPlaySpeed;
         if (hasStunSpeed)
         {
             animator.SetFloat(stunSpeedHash, stunPlaySpeed);

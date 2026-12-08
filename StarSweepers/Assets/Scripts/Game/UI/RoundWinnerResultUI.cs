@@ -7,10 +7,10 @@ using UnityEngine.UI;
 public sealed class RoundWinnerResultUI : MonoBehaviour
 {
     public enum ResultStyle { StarAward, Collision, HookThrow }
-
-
     private static readonly Color Gold = new Color(1f, 0.78f, 0.25f);
     private readonly RectTransform[] badges = new RectTransform[2];
+    private readonly RawImage[] badgeArtwork = new RawImage[2];
+    private RoundResultArtwork artwork;
     private readonly List<WinnerResultSymbol>[] stars =
         { new List<WinnerResultSymbol>(), new List<WinnerResultSymbol>() };
     private readonly RectTransform[] hooks = new RectTransform[2];
@@ -56,6 +56,9 @@ public sealed class RoundWinnerResultUI : MonoBehaviour
         foreach (LiquidBeam beam in beams) beam.gameObject.SetActive(false);
         for (int team = 0; team < 2; team++)
         {
+            Texture2D texture = artwork != null ? artwork.PickForTeam(team) : null;
+            badgeArtwork[team].texture = texture;
+            badgeArtwork[team].enabled = texture != null;
             int displayed = Mathf.Max(0, totals[team] - (team == winner ? 1 : 0));
             EnsureStars(team, Mathf.Max(winsNeeded, totals[team]));
             SetScore(team, displayed);
@@ -120,6 +123,7 @@ public sealed class RoundWinnerResultUI : MonoBehaviour
         background.rectTransform.anchorMax = Vector2.one;
         background.rectTransform.sizeDelta = Vector2.zero;
 
+        artwork = Resources.Load<RoundResultArtwork>("RoundResultArtwork");
         motion = Rect("Animation", root, Vector2.zero, new Vector2(1920, 1080));
         for (int team = 0; team < 2; team++)
         {
@@ -127,6 +131,9 @@ public sealed class RoundWinnerResultUI : MonoBehaviour
             WinnerResultSymbol badge = Symbol("TeamBadge", motion, new Vector2(x, -20),
                 280, WinnerResultSymbol.Shape.Circle, Color.Lerp(SpaceJunkTeams.TeamColor(team), Color.white, 0.45f));
             badges[team] = badge.rectTransform;
+            badgeArtwork[team] = Rect("Character", badges[team], Vector2.zero, new Vector2(250, 250))
+                .gameObject.AddComponent<RawImage>();
+            badgeArtwork[team].raycastTarget = false;
             hooks[team] = Symbol("Hook", motion, Vector2.zero, 55,
                 WinnerResultSymbol.Shape.Hook, SpaceJunkTeams.TeamColor(team)).rectTransform;
         }

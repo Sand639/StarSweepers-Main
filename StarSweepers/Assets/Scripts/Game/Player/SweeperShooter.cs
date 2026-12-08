@@ -264,6 +264,11 @@ public class SweeperShooter : MonoBehaviour
     [Range(0f, 1f)]
     [SerializeField] private float heavyReelMoveScale = 0.1f;
 
+    [Header("重い物を引きずっている間の向き直り（2026/12/1）")]
+    [Tooltip("重さ 1 の物を引きずっている間に、体が向き直る速さの上限（度／秒）。重さで割る（重さ 2 なら半分）。小さいほど振り回して動かせる距離が短くなる。0 で向きを変えられない。重さで割った値が Turn Speed 以上なら、前と同じ（制限なし）")]
+    [Min(0f)]
+    [SerializeField] private float heavyTurnSpeed = 45f;
+
     [Header("巻き取り中のしなり（向きを変えたとき。2026/11/4）")]
     [Tooltip("光線の曲がる強さ（0 でしならない＝いつもまっすぐ、1 で手元から出る向きがちょうど『しなりの向き』になる）")]
     [Range(0f, 1.5f)]
@@ -731,7 +736,7 @@ public class SweeperShooter : MonoBehaviour
                     EndShot();
                     break;
                 }
-                AllowSlowWalk();
+                ApplyReelMovement();
                 break;
         }
     }
@@ -740,8 +745,11 @@ public class SweeperShooter : MonoBehaviour
     /// 巻き取り中は止めずに、ゆっくり歩けるようにする（2026/11/10）。
     /// 物資はいつも「いまのプレイヤーの位置」へ引き寄せられるので（<see cref="SweeperReel"/>）、歩いても着く時間とクリティカルのタイミングは変わらない。
     /// 体の向きは狙いのまま（<see cref="SweeperMover.FaceAim"/>）なので、歩いても光線はしならない。
+    ///
+    /// **重い物を引きずっている間は、向き直る速さも下げる**（2026/12/1）。物資は体の向きへ回り込むので、
+    /// 体がすばやく回ると、引きずれる距離よりずっと遠くまで振り回せてしまうため。離したら <see cref="EndShot"/> で元に戻る。
     /// </summary>
-    private void AllowSlowWalk()
+    private void ApplyReelMovement()
     {
         if (mover == null)
         {
@@ -751,6 +759,7 @@ public class SweeperShooter : MonoBehaviour
         float scale = reel.IsHeavyDrag ? heavyReelMoveScale : reelMoveScale;
         mover.MoveLocked = scale <= 0f;
         mover.MoveSpeedScale = scale;
+        mover.TurnSpeedLimit = reel.IsHeavyDrag ? heavyTurnSpeed / reel.HeavyWeight : float.PositiveInfinity;
     }
 
     private void LateUpdate()
@@ -1074,6 +1083,7 @@ public class SweeperShooter : MonoBehaviour
             {
                 phase = ShotPhase.Reeling;
                 reel.Begin(hookable);
+                ApplyReelMovement();
                 beam?.ChangeColorFromTip(teamColor);
                 PlayWrap(hookable);
                 animationPlayer?.PlayPull();
@@ -1434,6 +1444,7 @@ public class SweeperShooter : MonoBehaviour
         bendYawSpeed = 0f;
 
         reel.Begin(hookable);
+        ApplyReelMovement();
         beam?.ChangeColorFromTip(teamColor);
         PlayWrap(hookable);
         animationPlayer?.PlayPull();
@@ -1580,6 +1591,7 @@ public class SweeperShooter : MonoBehaviour
         {
             mover.MoveLocked = false;
             mover.MoveSpeedScale = 1f;
+            mover.TurnSpeedLimit = float.PositiveInfinity;
             mover.FaceAim = false;
             mover.TurnLocked = false;
         }

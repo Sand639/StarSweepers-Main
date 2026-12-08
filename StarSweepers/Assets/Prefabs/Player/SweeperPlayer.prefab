@@ -384,7 +384,7 @@ MonoBehaviour:
   throwFollowNear: 1
   throwFollowSwitch: 0
   arriveThrowsBack: 1
-  nearThrowDistance: 2.4
+  nearThrowDistance: 1.5
   carryForward: 0.75
   carryHeight: 0.8
   carryInSeconds: 0.1
@@ -474,7 +474,6 @@ MonoBehaviour:
   speedParameter: Speed
   aimSpeedParameter: AimSpeed
   crossFade: 0.05
-  remoteSmoothing: 10
   shootStartSeconds: 0.2
   pullPeakSeconds: 0.95
   pullLeadSeconds: 0.1
@@ -551,6 +550,7 @@ MonoBehaviour:
   idleWhiten: 0.45
   reelMoveScale: 0.25
   heavyReelMoveScale: 0.1
+  heavyTurnSpeed: 45
   bendStrength: 1
   bendStiffness: 9
   bendDamping: 0.45

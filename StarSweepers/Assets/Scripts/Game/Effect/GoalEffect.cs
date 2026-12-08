@@ -144,6 +144,19 @@ public class GoalEffect : MonoBehaviour
     [Tooltip("消える直前に、床の下へ沈む深さ（m）")]
     [SerializeField] private float sinkDepth = 0.4f;
 
+    [Header("真ん中で止まったら得点（2026/12/1・大槻さん「真ん中に来た時に得点確定に。勢いよく来た物資は通り過ぎる」）")]
+    [Tooltip("渦の真ん中から、この半径（m）の中を「真ん中」とみなす")]
+    [SerializeField] private float centerRadius = 0.6f;
+
+    [Tooltip("真ん中にこの秒数いつづけたら、吸い込みを始めて得点にする（勢いよく通り過ぎた物は数えない）")]
+    [SerializeField] private float centerHoldSeconds = 0.1f;
+
+    [Tooltip("渦の円柱の中で、真ん中へ引き寄せる強さ（加速度 m/s²）")]
+    [SerializeField] private float insidePullAcceleration = 15f;
+
+    [Tooltip("渦の円柱の中で、横の速さを落とす強さ（1秒あたり。大きいほど真ん中で止まりやすく、速い物も通り過ぎにくい）")]
+    [SerializeField] private float insideDamping = 2f;
+
     [Header("引き寄せ（ゴールに入ったが、渦の外にいる物資）")]
     [Tooltip("渦のほうへ引き寄せる強さ（加速度 m/s²）")]
     [SerializeField] private float pullAcceleration = 9f;
@@ -319,7 +332,8 @@ public class GoalEffect : MonoBehaviour
     // ------------------------------------------------------------
 
     /// <summary>
-    /// **ホストが、ゴールの中にいる物資1つについて呼ぶ。** 渦の円柱に入っていれば吸い込みを始め、外なら渦のほうへ引き寄せる。
+    /// **ホストが、ゴールの中にいる物資1つについて呼ぶ。** 渦の円柱の真ん中に Center Hold Seconds いつづけたら吸い込みを始め、
+    /// それまでは真ん中のほうへ引き寄せる（円柱の外でも引き寄せる）。
     /// 吸い込み終わったら onAbsorbed（得点を数えて消す）を呼ぶ。
     /// </summary>
     public void ServerFeed(Component goal, HookableObject item, Action<HookableObject> onAbsorbed)
@@ -343,28 +357,68 @@ public class GoalEffect : MonoBehaviour
         }
 
         Vector3 point = item.Body != null ? item.Body.worldCenterOfMass : item.transform.position;
-        if (IsInside(area, point))
+        if (!IsInside(area, point))
         {
-            float start = GoalAbsorb.ClockOf(item);
-            float seconds = CurrentAbsorbSeconds;
-            bool pillarMotion = UsesPillarMotion;
-            GoalAbsorb.Begin(item, area, start, seconds, pillarMotion, done =>
-            {
-                Absorbed?.Invoke(goal);
-                onAbsorbed?.Invoke(done);
-            });
-
-            // 参加者のPCへも、どちらの動きかを送る（参加者のPCでプルダウンの値がちがっても、ホストと同じ動きになるように）
-            if (supply != null && supply.IsSpawned)
-            {
-                supply.ServerBeginAbsorb(start, seconds, pillarMotion);
-            }
-
-            AbsorbCount++;
+            centerSince.Remove(item);
+            Pull(item, area, point, pullAcceleration, 0f);
             return;
         }
 
-        Pull(item, area, point);
+        // **渦の円柱に入っただけでは数えない。** 真ん中へ引き寄せ、真ん中（Center Radius の中）に Center Hold Seconds いつづけたら吸い込む。
+        // 勢いよく入ってきた物は、真ん中を一瞬で通り過ぎるので数えられず、そのまま抜けていく（2026/12/1）
+        if (!HeldAtCenter(item, area, point))
+        {
+            Pull(item, area, point, insidePullAcceleration, insideDamping);
+            return;
+        }
+
+        centerSince.Remove(item);
+        float start = GoalAbsorb.ClockOf(item);
+        float seconds = CurrentAbsorbSeconds;
+        bool pillarMotion = UsesPillarMotion;
+        GoalAbsorb.Begin(item, area, start, seconds, pillarMotion, done =>
+        {
+            Absorbed?.Invoke(goal);
+            onAbsorbed?.Invoke(done);
+        });
+
+        // 参加者のPCへも、どちらの動きかを送る（参加者のPCでプルダウンの値がちがっても、ホストと同じ動きになるように）
+        if (supply != null && supply.IsSpawned)
+        {
+            supply.ServerBeginAbsorb(start, seconds, pillarMotion);
+        }
+
+        AbsorbCount++;
+    }
+
+    /// <summary>物資ごとの「真ん中に入った物理の時刻」と「最後に真ん中で見かけた物理の時刻」。</summary>
+    private readonly Dictionary<HookableObject, (float since, float last)> centerSince = new Dictionary<HookableObject, (float, float)>();
+
+    /// <summary>
+    /// 物資が真ん中に Center Hold Seconds いつづけたか。真ん中から出た・しばらく見かけなかった（物理の更新を1回より多く飛んだ）ら数え直す。
+    /// </summary>
+    private bool HeldAtCenter(HookableObject item, Area area, Vector3 point)
+    {
+        float now = Time.fixedTime;
+        Vector2 flat = new Vector2(point.x - area.Center.x, point.z - area.Center.z);
+        if (flat.magnitude > Mathf.Max(0.05f, centerRadius))
+        {
+            centerSince.Remove(item);
+            return false;
+        }
+
+        if (!centerSince.TryGetValue(item, out (float since, float last) entry) || now - entry.last > Time.fixedDeltaTime * 1.5f)
+        {
+            entry.since = now;
+        }
+
+        if (centerSince.Count > 64)
+        {
+            centerSince.Clear();
+        }
+
+        centerSince[item] = (entry.since, now);
+        return now - entry.since >= centerHoldSeconds;
     }
 
     /// <summary>その点が渦の円柱の中か。</summary>
@@ -374,8 +428,11 @@ public class GoalEffect : MonoBehaviour
         return flat.magnitude <= area.Radius && point.y >= area.Center.y - depthBelowFloor && point.y <= area.Top;
     }
 
-    /// <summary>渦の外にいる物資を、渦のほうへ引き寄せる（1つの物理の更新で1回だけ）。</summary>
-    private void Pull(HookableObject item, Area area, Vector3 point)
+    /// <summary>
+    /// 物資を渦の真ん中のほうへ引き寄せる（1つの物理の更新で1回だけ）。damping が 0 より大きければ、横の速さも落とす
+    /// （円柱の中だけ。真ん中で止まりやすくするため）。
+    /// </summary>
+    private void Pull(HookableObject item, Area area, Vector3 point, float acceleration, float damping)
     {
         Rigidbody body = item.Body;
         if (body == null || body.isKinematic)
@@ -398,7 +455,14 @@ public class GoalEffect : MonoBehaviour
         toCenter.y = 0f;
         if (toCenter.sqrMagnitude > 0.0001f)
         {
-            body.AddForce(toCenter.normalized * pullAcceleration, ForceMode.Acceleration);
+            body.AddForce(toCenter.normalized * acceleration, ForceMode.Acceleration);
+        }
+
+        if (damping > 0f)
+        {
+            Vector3 flatVelocity = body.linearVelocity;
+            flatVelocity.y = 0f;
+            body.AddForce(-flatVelocity * damping, ForceMode.Acceleration);
         }
     }
 

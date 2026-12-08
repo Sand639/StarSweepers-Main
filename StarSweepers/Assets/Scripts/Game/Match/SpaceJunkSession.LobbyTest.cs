@@ -38,8 +38,10 @@ public partial class SpaceJunkSession
         }
     }
 
-    public bool TryGetTestBoardingSeat(ulong key, out int team, out int seat)
+    /// <summary>出発のとき、その人が乗るチームと、チームの中で何番目か（0から）・チームで乗る人数。乗らない人なら false。</summary>
+    public bool TryGetTestBoardingSeat(ulong key, out int team, out int seat, out int count)
     {
+        count = 0;
         for (int i = 0; i < testReadyPlayers.Count; i++)
         {
             SpaceJunkPlayerSlot player = testReadyPlayers[i];
@@ -50,9 +52,15 @@ public partial class SpaceJunkSession
 
             team = player.Team;
             seat = 0;
-            for (int j = 0; j < i; j++)
+            for (int j = 0; j < testReadyPlayers.Count; j++)
             {
-                if (testReadyPlayers[j].Team == team)
+                if (testReadyPlayers[j].Team != team)
+                {
+                    continue;
+                }
+
+                count++;
+                if (j < i)
                 {
                     seat++;
                 }

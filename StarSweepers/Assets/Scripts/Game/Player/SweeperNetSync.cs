@@ -69,6 +69,19 @@ public class SweeperNetSync : NetworkBehaviour
     private readonly NetworkVariable<double> stunUntil = new NetworkVariable<double>(
         0d, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
+    /// <summary>
+    /// **本人の歩く速さと、落ちているか（2026/12/1）。** 歩く速さを <see cref="WalkStep"/> で割った数。落ちている間は <see cref="FallingMark"/>。
+    /// ほかの人の画面のアニメーションはこれで決める（位置の動きで決めると、運ばれる・吹き飛ばされるだけで歩いて見えるため）。
+    /// </summary>
+    private readonly NetworkVariable<byte> bodyMotion = new NetworkVariable<byte>(
+        0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+    /// <summary>歩く速さを配る刻み（メートル／秒）。細かい変化のたびに送らないため。</summary>
+    private const float WalkStep = 0.25f;
+
+    /// <summary><see cref="bodyMotion"/> の「落ちている」の値。</summary>
+    private const byte FallingMark = byte.MaxValue;
+
     /// <summary>ほかのPCから届いた知らせの種類（<see cref="ImpactClientRpc"/>）。</summary>
     private enum ImpactKind
     {
@@ -84,6 +97,7 @@ public class SweeperNetSync : NetworkBehaviour
     private SweeperShooter shooter;
     private SweeperReel reel;
     private PlayerStun stun;
+    private SweeperAnimation body;
 
     private bool controlAllowed = true;
     private Vector3 lastPosition;
@@ -110,6 +124,7 @@ public class SweeperNetSync : NetworkBehaviour
         shooter = GetComponent<SweeperShooter>();
         reel = GetComponent<SweeperReel>();
         stun = GetComponent<PlayerStun>();
+        body = GetComponent<SweeperAnimation>();
     }
 
     public override void OnNetworkSpawn()
@@ -159,6 +174,12 @@ public class SweeperNetSync : NetworkBehaviour
 
     /// <summary>この体の人が、いま物資を両手で持っているか（ほかのPCの人の体でも分かる。アニメーションの切り替えに使う。2026/11/25）。</summary>
     public bool IsCarrying => carrying.Value;
+
+    /// <summary>この体の人が、自分の足で歩いている速さ（メートル／秒）。落ちている間は 0。</summary>
+    public float WalkSpeed => IsFalling ? 0f : bodyMotion.Value * WalkStep;
+
+    /// <summary>この体の人が、足場から落ちているか。</summary>
+    public bool IsFalling => bodyMotion.Value == FallingMark;
 
     /// <summary>参加番号 <paramref name="playerIndex"/> の人が、いま物資を両手で持っているか（ほかのPCの人でも分かる）。</summary>
     public static bool IsPlayerCarrying(int playerIndex)
@@ -245,6 +266,11 @@ public class SweeperNetSync : NetworkBehaviour
                 break;
             case ImpactKind.Shock:
                 ElectricSparks.Spawn(transform, value);
+                // 倒れる代わりに、びりびりするアニメーションにする（2026/12/8）
+                if (body != null)
+                {
+                    body.PlayShock();
+                }
                 break;
         }
     }
@@ -270,6 +296,11 @@ public class SweeperNetSync : NetworkBehaviour
 
     private void LateUpdate()
     {
+        if (IsSpawned && IsOwner)
+        {
+            SendBodyMotion();
+        }
+
         if (!IsSpawned || shooter == null)
         {
             return;
@@ -427,6 +458,23 @@ public class SweeperNetSync : NetworkBehaviour
     // ------------------------------------------------------------
     // 狙い・光線の様子（自分のぶん → ほかの人のぶん）
     // ------------------------------------------------------------
+
+    /// <summary>自分の歩く速さ・落ちているかを配る（変わったときだけ）。</summary>
+    private void SendBodyMotion()
+    {
+        if (body == null)
+        {
+            return;
+        }
+
+        byte motion = body.IsFalling
+            ? FallingMark
+            : (byte)Mathf.Clamp(Mathf.RoundToInt(body.WalkSpeed / WalkStep), 0, FallingMark - 1);
+        if (bodyMotion.Value != motion)
+        {
+            bodyMotion.Value = motion;
+        }
+    }
 
     /// <summary>自分の光線の様子を配る。何もしていない間は、段階だけ（ほかの値は送らない）。</summary>
     private void SendShot()

@@ -73,6 +73,18 @@ public class SweeperMover : MonoBehaviour, ILaunchable
 
     private float moveSpeedScale = 1f;
 
+    /// <summary>
+    /// 向き直る速さの上限（度／秒。ふだんは上限なし）。重い物を引きずっている間に <see cref="SweeperShooter"/> が下げて、
+    /// 体を振って重い物を大きく振り回せないようにする（2026/12/1）。
+    /// </summary>
+    public float TurnSpeedLimit
+    {
+        get => turnSpeedLimit;
+        set => turnSpeedLimit = Mathf.Max(0f, value);
+    }
+
+    private float turnSpeedLimit = float.PositiveInfinity;
+
     /// <summary>ON の間は、移動方向ではなく狙う方向（<see cref="SweeperAim.Direction"/>）を向く。</summary>
     public bool FaceAim { get; set; }
 
@@ -91,6 +103,18 @@ public class SweeperMover : MonoBehaviour, ILaunchable
 
     /// <summary>いまの横の速さ（メートル／秒）。アニメーションの切り替えに使う。</summary>
     public float CurrentSpeed { get; private set; }
+
+    /// <summary>自分の足で動ける状態か。止められている間（部品が OFF）・運ばれている間（当たり判定が OFF）は false。</summary>
+    public bool IsSelfDriven => isActiveAndEnabled && characterController != null && characterController.enabled;
+
+    /// <summary>
+    /// **自分の足で歩いている速さ（メートル／秒）。** 運ばれる・流される・吹き飛ばされる・瞬間移動などで動いた分は入らない。
+    /// 歩くアニメーションはこれだけで決める（2026/12/1）。
+    /// </summary>
+    public float WalkSpeed => IsSelfDriven ? CurrentSpeed : 0f;
+
+    /// <summary>自分の重力で、下向きに <paramref name="speed"/>（メートル／秒）より速く落ちているか。運ばれて下がっているだけなら false。</summary>
+    public bool IsDropping(float speed) => IsSelfDriven && verticalVelocity < -speed;
 
     /// <summary>いま向いている方向（水平）。</summary>
     public Vector3 Facing
@@ -259,6 +283,6 @@ public class SweeperMover : MonoBehaviour, ILaunchable
         }
 
         Quaternion target = Quaternion.LookRotation(look.normalized, Vector3.up);
-        transform.rotation = Quaternion.RotateTowards(transform.rotation, target, turnSpeed * Time.deltaTime);
+        transform.rotation = Quaternion.RotateTowards(transform.rotation, target, Mathf.Min(turnSpeed, turnSpeedLimit) * Time.deltaTime);
     }
 }

@@ -106,6 +106,8 @@
   `EditorApplication.update` の中で毎回 `EditorApplication.isPaused = false` と `EditorApplication.QueuePlayerLoopUpdate()` を呼ぶと進む。
   **「進まない」を不具合の再現と取り違えないよう、最初に `Time.frameCount` をログに出すこと。**
 - 通信は `UnityTransport.SetConnectionData("127.0.0.1", 17993, "127.0.0.1")` で、いつもと違うポートにした（本人が別の Unity で遊んでいても当たらないように）。
+- **参加者がつながるのが、ホストがロビーへ移る最中だと、参加者の体が消えて「参加者を待つ」で止まったまま時間切れになる**（2026/12/1）。ホストがロビーに着いたら出力フォルダに目印のファイルを書き、参加者役はそれがあるときだけ `StartClient` するようにしたら通った。
+- **ロビーの出発の乗り込みも通したいとき**は、乗り込みの係を消さずに、各役が自分の体で `RequestLobbyZonePresence(キー, 自分のチーム, true)` → `RequestTestReady(キー)` を呼ぶ（1回だと間に合わないことがあるので、出発が決まるまで 0.5 秒おきに）。
 - 本人が Unity で開いているプロジェクトには、この方法は使えない（同じプロジェクトを2つ開けない）。複製を2つ作れば使える。
 
 ---
@@ -219,6 +221,13 @@
 - PowerShell から画面なしの Unity を `& "…Unity.exe" -runTests …` で呼ぶと、終わるのを待たずに戻ってくる。`Start-Process -Wait -PassThru` で呼ぶと、終わるまで待って終了コードも取れる。
 - `PlayerNameNetworkTests`（名前の通信のテスト）は、**12/1 の時点の develop で、すでに1件落ちている**（119 行目。遅れて入った人の画面で、ホストの名前が「深淵の勇者」のはずが「最強のアリス」になる）。名前のタグの作り替えを外した状態でも同じように落ちることを確かめた。直すかどうかは、名前の通信を作った人（ソウホイチョンさん）か大槻さんに確かめてから。
 
+### 新しいアニメーションの FBX を入れるとき／小野田さんの PC の癖（2026/12/8）
+
+- 共有フォルダの FBX を `Assets/Art/Animation/` に写すとき、`.meta` は**既存の `AN_Fall.fbx.meta` を写して `guid:` だけ新しくした**（Generic・アバター無し・`clipAnimations: []` で、ほかの AN_ と同じ取り込みの設定になる）。画面なしの Unity で開いても `.meta` は書き換わらなかった。
+- 入れたら、まず画面なしの Unity で **長さ・大きさ（`GRP_ExportScale_DO_NOT_TOUCH` が 3.3 か）・骨が体に当たるか・前後のアニメーションと最初／最後の形が同じか**を調べると、つなぎ方がすぐ決まる（`AnimationUtility.GetCurveBindings` と `GetEditorCurve(...).Evaluate(t)` で、回転の差を足すだけ）。AN_Bilibili は Start の最後＝Loop の最初＝Over の最初、Over の最後＝Idle の最初だった。
+- **この PC（小野田さん）では `python` が Microsoft Store の入口だけで、動かない**（`Python` と1語出るだけ）。GUID は PowerShell の `[guid]::NewGuid().ToString('N')` で作った。Unity は `C:\Program Files\Unity\Hub\Editor\Editor\Unity.exe`（バージョンのフォルダが無い所にある）。
+- `SweeperAnimationTests.NearPress_PlaysThrow` は、12/8 の時点で元のコードでも落ちる（`git stash` して確かめた）。今回のアニメーションとは関係ない。
+
 ### ビルドの作り方（2026/11/27・β版を作ったときのやり方）
 
 - Unity エディタを閉じた状態で、一時的なエディタ用スクリプト（既存の `Assets/Scripts/Game/Match/Editor/` に置いた）から `BuildPipeline.BuildPlayer` を呼んだ。`Unity.exe -batchmode -nographics -projectPath … -executeMethod クラス.Run -logFile …`。終わったら .cs と .meta を消す。この PC では Unity は `C:/Program Files/Unity/Hub/Editor/6000.3.14f1/Editor/Unity.exe`。ビルドは約2分。
@@ -310,6 +319,7 @@
 
 | 日付 | 書いたAI | 何をしようとして | どう失敗したか | どうすればよかったか |
 | --- | --- | --- | --- | --- |
+| 2026/12/3 | Claude Code | 本人が Unity エディタを開いている間に、使わなくなった画像（`Art/Sprites/DebrisSetItem1〜5.png` など8枚）を Unity の中で消したかった（OS で消してはいけない決まり。エディタが開いていると画面なしの Unity は使えない） | 失敗ではなく、うまくいったやり方の記録 | 消す物を書いた一時的なエディタ用スクリプトを `Editor/` に置き、`[InitializeOnLoad]` で `EditorApplication.delayCall` に登録した処理で `AssetDatabase.MoveAssetToTrash`（Windows のごみ箱へ）を呼び、最後に**自分自身も `MoveAssetToTrash` で消す**。結果は `Temp/` のテキストに書き、Bash で出来上がるのを待つ。本人に「Unity の画面を一度クリックして」と頼むだけで、コンパイル → 削除 → 自分の削除まで進んだ（11/26 の受け口より簡単。1回きりの作業向け）。置く前に、コンパイルが通るかを 11/25 の行の csc のやり方で確かめておくと安心 |
 | 2026/11/25 | Claude Code | 大槻さんの「試合の背景の星のエフェクトが無い」を調べた | **11/18 のロビーのブランチ（`Sou-Lobby`、PR #28）のマージで、全マップ共通の空の素材 `Resources/SpaceJunkSkybox.mat` が、計算で作る星空（11/17）より前の版に上書きされていた。** Hans さんの空を回す部品 `Script_SkyboxRotation` が `RenderSettings.skybox`（＝この共通の素材）を書き換えて保存するため、古い develop から作ったブランチでこの素材に差分ができ、マージのときに古いほうが採用されたと思われる。この部品は今も `STAGE_Train2`・`HansStages/` の2つ・`WuStage/longstage_01・02` に付いている | マージで `SpaceJunkSkybox.mat` がぶつかったら、**シェーダーが `StarSweepers/ProceduralStarrySky`（guid `8c5d0e83…`）の版を残す**。マージのあとは `grep m_Shader StarSweepers/Assets/Resources/SpaceJunkSkybox.mat` で確かめる。11/25 に `f4959c4` の中身へ戻し、試合では写しを空に貼るようにした（`SpaceJunkSkybox.cs`）。**戻すときの注意：Unity を開いたままだと、閉じるときに Unity が手元の古い版でファイルを上書きする**（1回目はこれでコミットに入らなかった）。Unity を閉じてから戻し、`git hash-object` と `git rev-parse :パス` が同じかを確かめてからコミットする。同じ 11/18 のマージではロビーのゴールの演出も消えていたので、**このマージで消えた物がほかにもあるかもしれない** |
 | 2026/11/26 | Claude Code | タイトル画面（StarSweepersTitle）を作り替えた | ソウホイチョンさんに「渡した画像を使わず、自分で作った物で代わりをしている」と叱られた。Codex は**ノートの画像に描いてある「○確認 ×戻る」を、同じ画像の切り抜き（NotebookLegendBacking）で隠し**、その上に文字「Esc 戻る」を出していた。わたしも、素材が無い部分を内蔵の丸や自分で描いた画像で埋めた。さらに、ボタンの画像がテーマから**再生時（OnEnable）にしか入らず**、シーンには空の Image が保存されていた。フォントも再生時にパソコンのものへ差し替えていた | **まず共有フォルダの `GAME_UI/Title` の画像を全部開いて、どこに何が描いてあるかを確かめる**（ノートの画像には戻る矢印・リング・操作の案内まで入っている）。画像に描いてある物を隠したり、同じ物を作り直したりしない。素材が無い部分は勝手に作らず、**「どの名前の画像が無いか」をユーザーに伝えて**、仮の物はドキュメントに「仮」と書く。見た目は**再生しなくてもシーンに入っている状態**にする（テーマの画像も Image に入れて保存する）。文字は `Assets/Art/Title/HarmonyOS_Sans_SC_Black.ttf` |
 | 2026/11/26 | Claude Code | 本人が Unity エディタを開いている間に、シーン（StarSweepersTitle）を道具で組み替えて、画像で確かめたかった（画面なしの Unity はエディタが開いていると使えない） | 失敗ではなく、うまくいったやり方の記録。computer-use でエディタを前に出すのは、ウィンドウが他の画面の後ろに隠れていて手間取った（`open_application` は「Unity」だと別の版 6000.6 の exe が許可されるので、`request_access` で `Unity.exe` を頼むと動いている 6000.3.14f1 が許可された。前に出すのはタスクバーの Unity をクリック＝File Explorer の許可が要る） | 一時的なエディタ用スクリプトに `[InitializeOnLoad]` で `EditorApplication.update` を登録し、**`Temp/ClaudeBridge/request.txt` があれば中の命令（status・refresh・apply・capture・save）を実行して `result.txt` に結果を書く**「受け口」を作った。最初の1回だけエディタを前に出してコンパイルさせれば、あとは**エディタが裏にあっても**ファイルを置くだけで動く（`refresh` で `AssetDatabase.Refresh()` を呼べば、スクリプトを直したあとのコンパイルも裏で進んだ）。撮影は 11/25 の行と同じく画面を一時的に ScreenSpaceCamera にして `Render()`。**保存（save）の前に `status` で、本人の未保存の変更（dirty）が無いかを確かめる**。使い終わったら .meta ごと消す。ついでに：エディタでは `GetComponent<T>() ?? AddComponent<T>()` は使えない（無い部品が「偽の null」で返り、`??` を通り抜ける）。`TryGetComponent` を使う |
@@ -724,5 +734,8 @@
 | 2026/11/27 | Claude Code（依頼：小野田 喬） | 「失敗したこと」に、体のプレハブの通信用の番号（GlobalObjectIdHash）が 11/24 から違う値で保存されていた件を書いた |
 | 2026/11/27 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に、β版のビルドの作り方と、ビルドの一覧に検証用シーンが入っている件を書いた |
 | 2026/12/1 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に、Unity の場所が PC ごとに違う件・PowerShell から Unity を待って動かす方法・名前の通信のテストが前から1件落ちている件を書いた |
+| 2026/12/1 | Claude Code（依頼：小野田 喬） | 2台の Unity で再現する方法の「はまった所」に、参加者の参加が早すぎる件と、ロビーの出発の乗り込みを通す方法を足した |
 | 2026/12/1 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に、ステージ全体を回すときに動く Rigidbody にしない理由と、画面なしの試合を音なしで動かす・今のロビーで試合を始める方法を書いた |
 | 2026/12/1 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に、写したゴールの通信の番号が同じまま保存される件と、ゴールの渦が場所を覚えていた件を書いた |
+| 2026/12/3 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」に、エディタを開いたまま Unity の中でファイルを消す、自分で消える一時スクリプトのやり方を足した |
+| 2026/12/8 | Claude Code（依頼：小野田 喬） | 「新しいアニメーションの FBX を入れるとき／小野田さんの PC の癖」を足した |

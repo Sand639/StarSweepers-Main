@@ -39,6 +39,14 @@ public class SweeperAnimationTests
     }
 
     [UnityTest]
+    public IEnumerator Shock_PlaysBilibiliStartLoopOver()
+    {
+        yield return new EnterPlayMode();
+        yield return RunShock();
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
     public IEnumerator PressBack_PullPeaksAtLaunch()
     {
         yield return new EnterPlayMode();
@@ -64,6 +72,94 @@ public class SweeperAnimationTests
         yield return new EnterPlayMode();
         yield return RunFall();
         yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
+    public IEnumerator HoldIdle_StopsWalkAndAim()
+    {
+        yield return new EnterPlayMode();
+        yield return RunHoldIdle();
+        yield return new ExitPlayMode();
+    }
+
+    /// <summary>ロビーの出発：どの人数でも、左右の真ん中にそろい、床の中に収まり、4人までは横一列。</summary>
+    [Test]
+    public void LobbySeats_LineUpSideBySide()
+    {
+        Vector3 deck = new Vector3(3f, 4f, -3f); // 90 度回した床の大きさ（負になることがある）
+        for (int count = 1; count <= 8; count++)
+        {
+            float sumX = 0f;
+            for (int seat = 0; seat < count; seat++)
+            {
+                Vector3 spot = LobbyTestDeparture.SeatOffset(seat, count, deck);
+                sumX += spot.x;
+                Assert.That(Mathf.Abs(spot.x), Is.LessThanOrEqualTo(1.2f), $"{count}人の{seat}番目が床の横へはみ出す");
+                Assert.That(Mathf.Abs(spot.z), Is.LessThanOrEqualTo(1.2f), $"{count}人の{seat}番目が床の奥行きへはみ出す");
+                if (count <= 4)
+                {
+                    Assert.That(spot.z, Is.EqualTo(0f).Within(0.001f), $"{count}人なのに横一列になっていない");
+                }
+                for (int other = 0; other < seat; other++)
+                {
+                    float gap = Vector3.Distance(spot, LobbyTestDeparture.SeatOffset(other, count, deck));
+                    Assert.That(gap, Is.GreaterThan(0.6f), $"{count}人で{other}番目と{seat}番目が重なる");
+                }
+            }
+            Assert.That(sumX, Is.EqualTo(0f).Within(0.001f), $"{count}人の並びが左右にずれている");
+        }
+    }
+
+    /// <summary>歩く・狙う途中でも、HoldIdle を呼んでいる間は Idle。やめたら元の切り替えに戻る。</summary>
+    private static IEnumerator RunHoldIdle()
+    {
+        GameObject ground = MakeGround();
+        GameObject player = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath), Vector3.zero, Quaternion.identity);
+        try
+        {
+            Animator animator = player.GetComponentInChildren<Animator>();
+            SweeperAnimation anim = player.GetComponent<SweeperAnimation>();
+            player.GetComponent<SweeperMover>().enabled = false;
+            yield return Wait(0.3f);
+
+            // 歩いている途中
+            animator.Play("Walk", 0, 0f);
+            yield return HoldWhileMoving(player, anim, animator);
+
+            // 狙っている途中
+            anim.PlayAim();
+            yield return WaitState(animator, "AimWalk", 0.5f);
+            yield return HoldWhileMoving(player, anim, animator);
+
+            // やめたら、まだ狙っているので AimWalk に戻る
+            yield return WaitState(animator, "AimWalk", 0.5f);
+            anim.PlayIdle();
+            yield return WaitState(animator, "Idle", 0.5f);
+        }
+        finally
+        {
+            Object.Destroy(player);
+            Object.Destroy(ground);
+        }
+    }
+
+    /// <summary>体を横と下へ運びながら HoldIdle を呼び続け、すぐ Idle になり、そのあとも Idle のままかを見る。</summary>
+    private static IEnumerator HoldWhileMoving(GameObject player, SweeperAnimation anim, Animator animator)
+    {
+        float start = Time.realtimeSinceStartup;
+        int checks = 0;
+        while (Time.realtimeSinceStartup < start + 0.6f)
+        {
+            player.transform.position += new Vector3(0.1f, -0.1f, 0f);
+            anim.HoldIdle();
+            yield return null;
+            if (Time.realtimeSinceStartup > start + 0.2f)
+            {
+                checks++;
+                Assert.That(State(animator), Is.EqualTo("Idle"), "運ばれている間に Idle 以外になった");
+            }
+        }
+        Assert.That(checks, Is.GreaterThan(3), "確かめたフレームが少なすぎる");
     }
 
     private static IEnumerator RunShotCalls()
@@ -213,6 +309,88 @@ public class SweeperAnimationTests
         }
     }
 
+    /// <summary>
+    /// 電気のデブリで痺れた（2026/12/8）：倒れる（Fall）の代わりに、BilibiliStart → (BilibiliLoop) → BilibiliOver が流れ、
+    /// 痺れが終わる瞬間には Over を流し終わっている。短い痺れはくり返しを挟まない。痺れの知らせがスタンより少し先に来ても同じ。
+    /// </summary>
+    private static IEnumerator RunShock()
+    {
+        GameObject ground = MakeGround();
+        GameObject player = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath), Vector3.zero, Quaternion.identity);
+        try
+        {
+            Animator animator = player.GetComponentInChildren<Animator>();
+            SweeperAnimation anim = player.GetComponent<SweeperAnimation>();
+            PlayerStun stun = player.GetComponent<PlayerStun>();
+            yield return Wait(0.3f);
+            Assert.That(State(animator), Is.EqualTo("Idle"));
+
+            foreach (float seconds in new[] { 0.8f, 3f })
+            {
+                if (seconds < 1f)
+                {
+                    // ほかの人の体のように、痺れの知らせが先、スタンがあと
+                    anim.PlayShock();
+                    yield return null;
+                    stun.Stun(seconds, false);
+                }
+                else
+                {
+                    // 本人のPCのように、スタンが先、痺れの知らせがあと（同じフレーム）
+                    stun.Stun(seconds, false);
+                    anim.PlayShock();
+                }
+                yield return WaitState(animator, "BilibiliStart", 0.3f);
+                // 痺れのあいだは赤く点滅させない（2026/12/8）
+                Assert.That(stun.IsShock, Is.True, "痺れなのに、ふつうのスタン（赤い点滅）のままになっている");
+
+                bool sawLoop = false;
+                bool sawFall = false;
+                float until = Time.realtimeSinceStartup + seconds + 1f;
+                while (State(animator) != "BilibiliOver" && Time.realtimeSinceStartup < until)
+                {
+                    sawLoop |= State(animator) == "BilibiliLoop";
+                    sawFall |= State(animator) == "Fall" || State(animator) == "Rise";
+                    yield return null;
+                }
+                Assert.That(State(animator), Is.EqualTo("BilibiliOver"), "びりびりが終わる動きにならない");
+                Assert.That(stun.IsStunned, Is.True, "痺れが終わってから終わる動きを始めている");
+                float overStartRemaining = stun.Remaining;
+
+                while (stun.IsStunned && Time.realtimeSinceStartup < until)
+                {
+                    sawFall |= State(animator) == "Fall" || State(animator) == "Rise";
+                    yield return null;
+                }
+                AnimatorStateInfo end = Info(animator);
+                string endState = State(animator);
+                Debug.Log($"[SweeperAnimationTests] 痺れ {seconds} 秒：くり返し={sawLoop}、終わる動きの始め＝残り {overStartRemaining:F2} 秒、痺れが終わった瞬間＝{endState} {end.normalizedTime:F2}");
+                Assert.That(sawFall, Is.False, "痺れなのに倒れる・起き上がるが出た");
+                Assert.That(sawLoop, Is.EqualTo(seconds > 1.5f), seconds > 1.5f ? "長い痺れでくり返しが出ない" : "短い痺れでくり返しが出た");
+                Assert.That(endState == "Idle" || (endState == "BilibiliOver" && end.normalizedTime > 0.85f), Is.True,
+                    $"痺れが終わった瞬間に終わる動きを流し終わっていない（{endState} {end.normalizedTime:F2}）");
+                yield return WaitState(animator, "Idle", 1f);
+
+                // 無敵の間が過ぎるまで待つ（次のスタンを受けられるように）
+                yield return Wait(stun.InvincibleSeconds + 0.1f);
+            }
+
+            // 痺れの知らせが無いふつうのスタンは、今までどおり倒れる
+            yield return Wait(ShockMatchWait);
+            stun.Stun(1f, false);
+            yield return WaitState(animator, "Fall", 0.3f);
+            Assert.That(stun.IsShock, Is.False, "ふつうのスタンなのに痺れ扱いになっている（赤く点滅しない）");
+        }
+        finally
+        {
+            Object.Destroy(player);
+            Object.Destroy(ground);
+        }
+    }
+
+    /// <summary>前の痺れの知らせが、次のスタンに結びつかなくなるまでの秒数（PlayerStun の ShockMatchSeconds より長く）。</summary>
+    private const float ShockMatchWait = 0.6f;
+
     /// <summary>離れた物資を巻き取っている途中で押す → 後ろへ飛ぶ瞬間に、Pull の「いちばん引く所」の近くまで来ているか。</summary>
     private static IEnumerator RunPullBack()
     {
@@ -309,7 +487,7 @@ public class SweeperAnimationTests
         return ground;
     }
 
-    private static readonly string[] Names = { "Idle", "Walk", "AimWalk", "Shoot", "Pull", "Throw", "Drop", "DropLoot", "Fall", "Rise" };
+    private static readonly string[] Names = { "Idle", "Walk", "AimWalk", "Shoot", "Pull", "Throw", "Drop", "DropLoot", "Fall", "Rise", "BilibiliStart", "BilibiliLoop", "BilibiliOver" };
 
     /// <summary>Animator がいまいる状態（移り変わり中なら行き先）。</summary>
     private static AnimatorStateInfo Info(Animator animator)

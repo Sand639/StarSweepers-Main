@@ -18,7 +18,7 @@ public static class HighValueRouletteUISetup
     private const string FramePath = "Assets/Art/Sprites/EventUI/HighValueDebris/UI_roulette.png";
 
     // 物資の画像は、デブリセットのUIと同じ画像を使う（1回差し替えれば両方に効く）
-    private static string ItemPath(int kind) => $"Assets/Art/Sprites/DebrisSetItem{kind + 1}.png";
+    private static string ItemPath(int kind) => DebrisSetUISetup.ItemPath(kind);
 
     // 大きさ（1920×1080 の画面での値）。得点バー（フレーム版）は、横長の枠が画面の上から 110〜217、
     // 時間の板は 176〜230 にある（Assets/Prefabs/UI/TeamScoreBarFrameUI.prefab）
@@ -96,7 +96,7 @@ public static class HighValueRouletteUISetup
             itemSprites[kind] = AssetDatabase.LoadAssetAtPath<Sprite>(ItemPath(kind));
             if (itemSprites[kind] == null)
             {
-                Debug.LogError($"{ItemPath(kind)} が無い。先に Tools > StarSweepers > デブリセットUIのプレハブを更新 で物資の画像を作ってください。");
+                Debug.LogError($"{ItemPath(kind)} が無いか、Texture Type が Sprite でない（物資のアイコン）。");
                 return null;
             }
         }

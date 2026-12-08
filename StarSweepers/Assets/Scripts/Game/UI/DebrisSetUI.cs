@@ -94,8 +94,8 @@ public sealed class DebrisSetUI : MonoBehaviour
     [Tooltip("物資の画像。上から 物資1＝装甲板、物資2＝回路基板、物資3＝燃料タンク、物資4＝アンテナ、物資5＝エンジン")]
     [SerializeField] private Sprite[] itemSprites = new Sprite[ItemKinds];
 
-    [Tooltip("オンなら、カードの地を物資の色（ゲームの中の物資の色）に染める。物資の画像の本素材が来るまでの目印")]
-    [SerializeField] private bool tintCardByItem = true;
+    [Tooltip("オンなら、カードの地を物資の色（ゲームの中の物資の色）に染める。物資のアイコンが入ったのでオフ（2026/12/3）")]
+    [SerializeField] private bool tintCardByItem = false;
 
     [Tooltip("カードの地の画像（染めないとき）")]
     [SerializeField] private Sprite cardSprite;
