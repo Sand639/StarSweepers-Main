@@ -1954,6 +1954,41 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 3, y: 0.25026247, z: 2.9999995}
   m_Center: {x: 0, y: 0.12513123, z: 0}
+--- !u!1 &561686730
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 561686731}
+  m_Layer: 0
+  m_Name: DeburiTest
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &561686731
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 561686730}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 6.07}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1910812814}
+  - {fileID: 1507254344}
+  - {fileID: 1400201954}
+  - {fileID: 1105550500}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &579793450
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3099,24 +3134,6 @@ MonoBehaviour:
   - kind: 1
     prefab: {fileID: 4064504829068434948, guid: 95d8330f359c47c44920975dc17a8356, type: 3}
   regions:
-  - zone: {fileID: 1910812814}
-    intervalSeconds: 5
-    guaranteed:
-    - kind: 0
-      count: 1
-    extraMin: 0
-    extraMax: 1
-    maxInRegion: 0
-    extraPool: 00000000
-  - zone: {fileID: 1507254344}
-    intervalSeconds: 5
-    guaranteed:
-    - kind: 1
-      count: 1
-    extraMin: 0
-    extraMax: 1
-    maxInRegion: 0
-    extraPool: 01000000
   - zone: {fileID: 1400201954}
     intervalSeconds: 5
     guaranteed:
@@ -3126,6 +3143,24 @@ MonoBehaviour:
     extraMax: 2
     maxInRegion: 0
     extraPool: 000000000100000002000000
+  - zone: {fileID: 1910812814}
+    intervalSeconds: 5
+    guaranteed:
+    - kind: 0
+      count: 1
+    extraMin: 0
+    extraMax: 1
+    maxInRegion: 0
+    extraPool: 02000000
+  - zone: {fileID: 1507254344}
+    intervalSeconds: 5
+    guaranteed:
+    - kind: 1
+      count: 1
+    extraMin: 0
+    extraMax: 1
+    maxInRegion: 0
+    extraPool: 02000000
   startDelaySeconds: 0.5
   maxOnField: 12
   dropHeight: 3
@@ -3143,12 +3178,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1105550498}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -0, z: 6.07}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 561686731}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1179758830
 PrefabInstance:
@@ -3847,12 +3882,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1400201953}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: -6.07}
   m_LocalScale: {x: 5, y: 1, z: 9}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 561686731}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1444582817
 PrefabInstance:
@@ -4014,12 +4049,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1507254343}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -4, y: 0, z: 0}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -4, y: 0, z: -6.07}
   m_LocalScale: {x: 2.5, y: 1, z: 12}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 561686731}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1514655405
 PrefabInstance:
@@ -4951,12 +4986,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1910812813}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 4, y: 0, z: 0}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 4, y: 0, z: -6.07}
   m_LocalScale: {x: 2.5, y: 1, z: 12}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 561686731}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1965301248
 GameObject:
@@ -6040,7 +6075,4 @@ SceneRoots:
   - {fileID: 473454912}
   - {fileID: 335614270}
   - {fileID: 1278910917}
-  - {fileID: 1910812814}
-  - {fileID: 1507254344}
-  - {fileID: 1400201954}
-  - {fileID: 1105550500}
+  - {fileID: 561686731}

@@ -139,3 +139,17 @@ MonoBehaviour:
     sceneName: STAGE_Diamond2Spin
     scenePath: Assets/Scenes/Stage/STAGE_Diamond2Spin.unity
     goalMask: 10
+  - scene: {fileID: 102900000, guid: 385d0f015a858ae41a14cbe0f2ab4ab0, type: 3}
+    showInLobby: 1
+    displayName: "\u3072\u3057\u5F62\u30B9\u30C6\u30FC\u30B82\u30FB\u56DE\u8EE2\uFF08\u4EEE\uFF09"
+    thumbnail: {fileID: 0}
+    sceneName: STAGE_Diamond2Spin
+    scenePath: Assets/Scenes/Stage/STAGE_Diamond2Spin.unity
+    goalMask: 10
+  - scene: {fileID: 102900000, guid: f026699f6cac54e4d9bca8e32dd9602a, type: 3}
+    showInLobby: 1
+    displayName: "\u9577\u3044\u30B9\u30C6\u30FC\u30B8"
+    thumbnail: {fileID: 0}
+    sceneName: longstage_02
+    scenePath: Assets/Scenes/WuStage/longstage_02.unity
+    goalMask: 10

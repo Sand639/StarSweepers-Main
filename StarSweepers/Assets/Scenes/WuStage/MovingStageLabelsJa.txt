@@ -1,0 +1,23 @@
+# MovingStageDirector の Inspector 表示ラベル
+# 書式: フィールド名=表示ラベル|ツールチップ（ツールチップは省略可）
+# 保存後、Inspector 上の「ラベルファイルを再読込」ボタンで反映
+groups=プラットフォームグループ|移動も固定も同じ prefab を使う
+formations=フォーメーション|順に循環する陣型のリスト
+slotObjects=槽位（空オブジェクト）|Scene/Hierarchy でドラッグすれば陣型を編集できる
+slots=槽位座標（旧データ）|slotObjects が無い時だけ使う
+dwellSeconds=停止時間（秒）|陣型に着いてから次の警告までの待ち
+warnSeconds=警告時間（秒）|動き出す前に点滅する長さ
+moveSpeed=移動速度（m/秒）|一定速度・イージングなし
+gapDistance=後退距離（m）|回転前に中心から離れる距離
+warnStyle=警告スタイル|Steady=常灯 / Blink=点滅 / None=無
+warnColor=警告色|点滅・常灯の色
+blinkPeriod=点滅1周期（秒）|点→滅 の1往復
+carryPassengers=乗客を一緒に運ぶ|オフなら平台だけ滑って人は残る
+platePrefab=プラットフォーム prefab|SM_Platform を入れる
+halfPlatePrefab=半プラットフォーム|SM_Half_Platform：側面のトリム
+halfEdgePrefab=端キャップ|SM_Half_Edge：トリムの端
+buildTrim=トリム輪を作る|オフ＝内部グリッドのみ
+tileSize=タイルサイズ（m）|1マスの辺の長さ
+gridCount=グリッド数（1辺）|3 なら 3x3、5 なら 5x5
+playOnStart=再生時に開始|オフならポーズ状態で開始
+paused=ポーズ中|チェック中で一時停止
