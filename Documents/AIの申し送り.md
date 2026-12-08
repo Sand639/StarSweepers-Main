@@ -270,6 +270,7 @@
 - **ビルドの一覧（`EditorBuildSettings.asset`）に、検証用の `Assets/Scenes/Test/LobbyTestVersion.unity` が入っている**（11/5 のコミット 5ff4e78 から）。README の「検証用シーンは製品のビルドに含めない」に合わせ、スクリプト側で `Assets/Scenes/Test/` を外して作った。一覧そのものを直すかは、入れた人に確かめてから。
 - 出力は `StarSweepers/Builds/`（`.gitignore` 済み）。`StarSweepers_BurstDebugInformation_DoNotShip` は配らないので、zip には入れない（`tar.exe -a -c -f x.zip --exclude "*_DoNotShip" フォルダ`）。
 - 画面なしの Unity を動かすと、`ProjectSettings/Packages/com.unity.probuilder/Settings.json` に既定値が1項目書き足される。中身に意味は無いので `git checkout` で戻した。
+- **（2026/12/8 追記）Unity エディタを開いたままでも作れる。** `git worktree add --detach ../StarSweepers-BuildTemp HEAD` で別フォルダに取り出し、そこに一時的なビルド用スクリプトを置いて `-batchmode -nographics -quit -projectPath 別フォルダ/StarSweepers -executeMethod … -buildTarget Win64` で動かした。別のプロジェクト扱いなので開いているエディタとぶつからない。Library が無いので最初の取り込みから始まるが、**この PC（小野田さん、RTX 3070 Ti）では取り込み込みで10分ほど**で終わった。出力先はスクリプトの中で元のフォルダの `StarSweepers/Builds/` を絶対パスで指定すれば、片付けで消えない。終わったら `git worktree remove --force`（置いたスクリプトが未追跡なので --force が要る）。Git の LFS は使っていないので、取り出しただけで素材はそろう。起動確認のログは `%USERPROFILE%/AppData/LocalLow/DefaultCompany/StarSweepers/Player.log`（PowerShell の `Get-Content` だと日本語が化ける。`Select-String` か `Get-Content -Encoding UTF8` で読む）
 
 ### 体のプレハブの通信用の番号（GlobalObjectIdHash）が、11/24 から違う値で保存されていた（2026/11/27 に直した）
 
@@ -780,3 +781,4 @@
 | 2026/12/8 | Claude Code（依頼：大槻 海斗） | 「ロビーと同じ高さのベルトとスポナー」と「ロビーのベルトを越えられない件を調べた」を足した |
 | 2026/12/8 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に「プレイヤーの色とチームの色は別物になった」を足した |
 | 2026/12/8 | Claude Code（依頼：小野田 喬） | 「うまくいったやり方」に「画面揺れは描く直前にだけカメラを回す」を足した |
+| 2026/12/8 | Claude Code（依頼：小野田 喬） | 「ビルドの作り方」に、Unity エディタを開いたまま別フォルダ（git worktree）で作るやり方を足した |
