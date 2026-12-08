@@ -296,7 +296,9 @@ public class SweeperPulledHit : MonoBehaviour
         if (electric != null)
         {
             electric.PlayShock(transform, hitStun);
-            // ほかの人の画面にも、体に電気が走るのを出す（2026/11/24）
+            // 倒れる代わりに、びりびりするアニメーションにする（2026/12/8）
+            GetComponent<SweeperAnimation>()?.PlayShock();
+            // ほかの人の画面にも、体に電気が走るのを出す（2026/11/24）。アニメーションも向こうで同じく切り替わる
             GetComponent<SweeperNetSync>()?.BroadcastShock(hitStun);
         }
 

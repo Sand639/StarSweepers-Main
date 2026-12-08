@@ -28,6 +28,10 @@ public static class SweeperAnimationSetup
         ("DropLoot", "AN_DropLoot.fbx", true, new Vector2(300, 550)),
         ("Fall", "AN_Fall.fbx", false, new Vector2(600, 450)),
         ("Rise", "AN_Rise.fbx", false, new Vector2(600, 550)),
+        // 電気のデブリで痺れたとき（2026/12/8）：びりびりし始める → びりびりしている間（くり返し）→ 終わる瞬間
+        ("BilibiliStart", "AN_Bilibili_Start.fbx", false, new Vector2(900, 350)),
+        ("BilibiliLoop", "AN_Bilibili_Loop.fbx", true, new Vector2(900, 450)),
+        ("BilibiliOver", "AN_Bilibili_Over.fbx", false, new Vector2(900, 550)),
     };
 
     [MenuItem("Tools/StarSweepers/プレイヤーのアニメーションを Animator に並べる")]
@@ -93,12 +97,19 @@ public static class SweeperAnimationSetup
             made[name].speedParameter = "StunSpeed";
         }
 
+        // 痺れ始め・終わる瞬間も、痺れが短いと速める（くり返しの間は速めない）
+        foreach (string name in new[] { "BilibiliStart", "BilibiliOver" })
+        {
+            made[name].speedParameterActive = true;
+            made[name].speedParameter = "StunSpeed";
+        }
+
         // 落ちる瞬間（Drop）が終わったら、落ちている間のくり返し（DropLoot）へ
-        AnimatorStateTransition next = made["Drop"].AddTransition(made["DropLoot"]);
-        next.hasExitTime = true;
-        next.exitTime = 1f;
-        next.duration = 0.1f;
-        next.hasFixedDuration = true;
+        AddExitTransition(made["Drop"], made["DropLoot"], 0.1f);
+
+        // びりびりし始め（BilibiliStart）が終わったら、びりびりしている間のくり返し（BilibiliLoop）へ。
+        // Start の最後と Loop の最初は同じ形なので、つながずに切り替える。終わる瞬間（BilibiliOver）へは SweeperAnimation が切り替える
+        AddExitTransition(made["BilibiliStart"], made["BilibiliLoop"], 0f);
 
         EditorUtility.SetDirty(controller);
         AssetDatabase.SaveAssets();
@@ -111,6 +122,16 @@ public static class SweeperAnimationSetup
         {
             controller.AddParameter(new AnimatorControllerParameter { name = name, type = AnimatorControllerParameterType.Float, defaultFloat = defaultValue });
         }
+    }
+
+    /// <summary>from を終わりまで流したら to へ移る。</summary>
+    private static void AddExitTransition(AnimatorState from, AnimatorState to, float duration)
+    {
+        AnimatorStateTransition next = from.AddTransition(to);
+        next.hasExitTime = true;
+        next.exitTime = 1f;
+        next.duration = duration;
+        next.hasFixedDuration = true;
     }
 
     private static void AddSpeedTransition(AnimatorState from, AnimatorState to, AnimatorConditionMode mode)

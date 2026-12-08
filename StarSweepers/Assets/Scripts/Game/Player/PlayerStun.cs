@@ -6,6 +6,10 @@ using UnityEngine;
 /// 爆発に巻き込まれると、ここに <see cref="Stun"/> が呼ばれて一定時間動けなくなる。
 /// スタン中だと分かるように、体を赤く点滅させ、頭の上に印を出す。
 ///
+/// **電気のデブリで痺れたとき（<see cref="MarkShock"/>。2026/12/8）は、赤く点滅させず、頭の上の印も出さない。**
+/// 痺れは、びりびりのアニメーション（<see cref="SweeperAnimation"/>）と体に走る電気（<see cref="ElectricSparks"/>）で見せるため。
+/// 動けない・光線が出せないのは、ふつうのスタンと同じ。
+///
 /// 「動けない」の判定を持つだけで、移動を止めるのは <see cref="FishingPlayerController"/>、
 /// フックを止めるのは <see cref="HookController"/> の側で <see cref="IsStunned"/> を見て行う。
 /// </summary>
@@ -79,6 +83,24 @@ public class PlayerStun : MonoBehaviour
     public event System.Action<float> Stunned;
 
     private SweeperStunStars stars;
+
+    /// <summary>
+    /// 痺れの知らせとスタンを結びつける秒数。ほかの人の体では、スタン（NetworkVariable）と痺れ（RPC）が別々に届き、
+    /// どちらが先に来るか決まっていないので、少しの間なら前後してもよいことにする。
+    /// </summary>
+    private const float ShockMatchSeconds = 0.5f;
+
+    // 痺れと知らされた時刻（まだスタンしていないとき用。まだなら負）
+    private float shockMarkTime = -100f;
+
+    // いまのスタンが電気の痺れか
+    private bool shock;
+
+    /// <summary>
+    /// いまのスタンが電気のデブリの痺れか（2026/12/8）。true の間は赤く点滅させず、頭の上の印も出さない。
+    /// <see cref="SweeperAnimation"/> は、これを見て倒れる（Fall）の代わりにびりびり（Bilibili）を流す。
+    /// </summary>
+    public bool IsShock => IsStunned && shock;
 
     /// <summary>いま動けない状態か。</summary>
     public bool IsStunned => remaining > 0f;
@@ -302,16 +324,43 @@ public class PlayerStun : MonoBehaviour
             stunStartTime = Time.time;
             CaptureColors();
 
+            // 痺れの知らせが少し前に来ていたら、このスタンは痺れ
+            shock = Time.time - shockMarkTime <= ShockMatchSeconds;
+            shockMarkTime = -100f;
+
             // 転ぶ音は、新しくスタンしたときだけ（重ねて食らったときは鳴らさない）
             GameAudio.PlaySe(GameSe.PlayerStun);
         }
 
         remaining = Mathf.Max(remaining, seconds);
-        ShowMarker(true);
+        ShowMarker(!shock);
 
         if (notify)
         {
             Stunned?.Invoke(seconds);
+        }
+    }
+
+    /// <summary>
+    /// **このスタンは電気のデブリの痺れ**だと知らせる（2026/12/8）。赤い点滅と頭の上の印をやめる。
+    /// スタン中なら、いまのスタンを痺れに変える。まだスタンしていなければ、<see cref="ShockMatchSeconds"/> 秒以内に始まるスタンを痺れにする
+    /// （ほかの人の体では、痺れの知らせがスタンより先に届くことがあるため）。
+    /// 本人のPCは <see cref="SweeperPulledHit"/> から、ほかの人の体は <see cref="SweeperNetSync"/> の痺れの知らせから
+    /// （どちらも <see cref="SweeperAnimation.PlayShock"/> 経由で）呼ばれる。
+    /// </summary>
+    public void MarkShock()
+    {
+        if (!IsStunned)
+        {
+            shockMarkTime = Time.time;
+            return;
+        }
+
+        if (!shock)
+        {
+            shock = true;
+            RestoreColors();
+            ShowMarker(false);
         }
     }
 
@@ -358,14 +407,18 @@ public class PlayerStun : MonoBehaviour
         if (remaining <= 0f)
         {
             remaining = 0f;
+            shock = false;
             RestoreColors();
             ShowMarker(false);
             invincibleUntil = Time.time + invincibleSeconds;
             return;
         }
 
-        // まだスタン中：体を点滅させ、頭の上の印を回す
-        Blink();
+        // まだスタン中：体を点滅させ、頭の上の印を回す（痺れなら点滅させない）
+        if (!shock)
+        {
+            Blink();
+        }
 
         if (stunMarker != null && !useStars)
         {
