@@ -221,6 +221,13 @@
 - PowerShell から画面なしの Unity を `& "…Unity.exe" -runTests …` で呼ぶと、終わるのを待たずに戻ってくる。`Start-Process -Wait -PassThru` で呼ぶと、終わるまで待って終了コードも取れる。
 - `PlayerNameNetworkTests`（名前の通信のテスト）は、**12/1 の時点の develop で、すでに1件落ちている**（119 行目。遅れて入った人の画面で、ホストの名前が「深淵の勇者」のはずが「最強のアリス」になる）。名前のタグの作り替えを外した状態でも同じように落ちることを確かめた。直すかどうかは、名前の通信を作った人（ソウホイチョンさん）か大槻さんに確かめてから。
 
+### 新しいアニメーションの FBX を入れるとき／小野田さんの PC の癖（2026/12/8）
+
+- 共有フォルダの FBX を `Assets/Art/Animation/` に写すとき、`.meta` は**既存の `AN_Fall.fbx.meta` を写して `guid:` だけ新しくした**（Generic・アバター無し・`clipAnimations: []` で、ほかの AN_ と同じ取り込みの設定になる）。画面なしの Unity で開いても `.meta` は書き換わらなかった。
+- 入れたら、まず画面なしの Unity で **長さ・大きさ（`GRP_ExportScale_DO_NOT_TOUCH` が 3.3 か）・骨が体に当たるか・前後のアニメーションと最初／最後の形が同じか**を調べると、つなぎ方がすぐ決まる（`AnimationUtility.GetCurveBindings` と `GetEditorCurve(...).Evaluate(t)` で、回転の差を足すだけ）。AN_Bilibili は Start の最後＝Loop の最初＝Over の最初、Over の最後＝Idle の最初だった。
+- **この PC（小野田さん）では `python` が Microsoft Store の入口だけで、動かない**（`Python` と1語出るだけ）。GUID は PowerShell の `[guid]::NewGuid().ToString('N')` で作った。Unity は `C:\Program Files\Unity\Hub\Editor\Editor\Unity.exe`（バージョンのフォルダが無い所にある）。
+- `SweeperAnimationTests.NearPress_PlaysThrow` は、12/8 の時点で元のコードでも落ちる（`git stash` して確かめた）。今回のアニメーションとは関係ない。
+
 ### ビルドの作り方（2026/11/27・β版を作ったときのやり方）
 
 - Unity エディタを閉じた状態で、一時的なエディタ用スクリプト（既存の `Assets/Scripts/Game/Match/Editor/` に置いた）から `BuildPipeline.BuildPlayer` を呼んだ。`Unity.exe -batchmode -nographics -projectPath … -executeMethod クラス.Run -logFile …`。終わったら .cs と .meta を消す。この PC では Unity は `C:/Program Files/Unity/Hub/Editor/6000.3.14f1/Editor/Unity.exe`。ビルドは約2分。
@@ -731,3 +738,4 @@
 | 2026/12/1 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に、ステージ全体を回すときに動く Rigidbody にしない理由と、画面なしの試合を音なしで動かす・今のロビーで試合を始める方法を書いた |
 | 2026/12/1 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に、写したゴールの通信の番号が同じまま保存される件と、ゴールの渦が場所を覚えていた件を書いた |
 | 2026/12/3 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」に、エディタを開いたまま Unity の中でファイルを消す、自分で消える一時スクリプトのやり方を足した |
+| 2026/12/8 | Claude Code（依頼：小野田 喬） | 「新しいアニメーションの FBX を入れるとき／小野田さんの PC の癖」を足した |

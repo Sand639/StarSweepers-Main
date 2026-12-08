@@ -39,6 +39,14 @@ public class SweeperAnimationTests
     }
 
     [UnityTest]
+    public IEnumerator Shock_PlaysBilibiliStartLoopOver()
+    {
+        yield return new EnterPlayMode();
+        yield return RunShock();
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
     public IEnumerator PressBack_PullPeaksAtLaunch()
     {
         yield return new EnterPlayMode();
@@ -301,6 +309,88 @@ public class SweeperAnimationTests
         }
     }
 
+    /// <summary>
+    /// 電気のデブリで痺れた（2026/12/8）：倒れる（Fall）の代わりに、BilibiliStart → (BilibiliLoop) → BilibiliOver が流れ、
+    /// 痺れが終わる瞬間には Over を流し終わっている。短い痺れはくり返しを挟まない。痺れの知らせがスタンより少し先に来ても同じ。
+    /// </summary>
+    private static IEnumerator RunShock()
+    {
+        GameObject ground = MakeGround();
+        GameObject player = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath), Vector3.zero, Quaternion.identity);
+        try
+        {
+            Animator animator = player.GetComponentInChildren<Animator>();
+            SweeperAnimation anim = player.GetComponent<SweeperAnimation>();
+            PlayerStun stun = player.GetComponent<PlayerStun>();
+            yield return Wait(0.3f);
+            Assert.That(State(animator), Is.EqualTo("Idle"));
+
+            foreach (float seconds in new[] { 0.8f, 3f })
+            {
+                if (seconds < 1f)
+                {
+                    // ほかの人の体のように、痺れの知らせが先、スタンがあと
+                    anim.PlayShock();
+                    yield return null;
+                    stun.Stun(seconds, false);
+                }
+                else
+                {
+                    // 本人のPCのように、スタンが先、痺れの知らせがあと（同じフレーム）
+                    stun.Stun(seconds, false);
+                    anim.PlayShock();
+                }
+                yield return WaitState(animator, "BilibiliStart", 0.3f);
+                // 痺れのあいだは赤く点滅させない（2026/12/8）
+                Assert.That(stun.IsShock, Is.True, "痺れなのに、ふつうのスタン（赤い点滅）のままになっている");
+
+                bool sawLoop = false;
+                bool sawFall = false;
+                float until = Time.realtimeSinceStartup + seconds + 1f;
+                while (State(animator) != "BilibiliOver" && Time.realtimeSinceStartup < until)
+                {
+                    sawLoop |= State(animator) == "BilibiliLoop";
+                    sawFall |= State(animator) == "Fall" || State(animator) == "Rise";
+                    yield return null;
+                }
+                Assert.That(State(animator), Is.EqualTo("BilibiliOver"), "びりびりが終わる動きにならない");
+                Assert.That(stun.IsStunned, Is.True, "痺れが終わってから終わる動きを始めている");
+                float overStartRemaining = stun.Remaining;
+
+                while (stun.IsStunned && Time.realtimeSinceStartup < until)
+                {
+                    sawFall |= State(animator) == "Fall" || State(animator) == "Rise";
+                    yield return null;
+                }
+                AnimatorStateInfo end = Info(animator);
+                string endState = State(animator);
+                Debug.Log($"[SweeperAnimationTests] 痺れ {seconds} 秒：くり返し={sawLoop}、終わる動きの始め＝残り {overStartRemaining:F2} 秒、痺れが終わった瞬間＝{endState} {end.normalizedTime:F2}");
+                Assert.That(sawFall, Is.False, "痺れなのに倒れる・起き上がるが出た");
+                Assert.That(sawLoop, Is.EqualTo(seconds > 1.5f), seconds > 1.5f ? "長い痺れでくり返しが出ない" : "短い痺れでくり返しが出た");
+                Assert.That(endState == "Idle" || (endState == "BilibiliOver" && end.normalizedTime > 0.85f), Is.True,
+                    $"痺れが終わった瞬間に終わる動きを流し終わっていない（{endState} {end.normalizedTime:F2}）");
+                yield return WaitState(animator, "Idle", 1f);
+
+                // 無敵の間が過ぎるまで待つ（次のスタンを受けられるように）
+                yield return Wait(stun.InvincibleSeconds + 0.1f);
+            }
+
+            // 痺れの知らせが無いふつうのスタンは、今までどおり倒れる
+            yield return Wait(ShockMatchWait);
+            stun.Stun(1f, false);
+            yield return WaitState(animator, "Fall", 0.3f);
+            Assert.That(stun.IsShock, Is.False, "ふつうのスタンなのに痺れ扱いになっている（赤く点滅しない）");
+        }
+        finally
+        {
+            Object.Destroy(player);
+            Object.Destroy(ground);
+        }
+    }
+
+    /// <summary>前の痺れの知らせが、次のスタンに結びつかなくなるまでの秒数（PlayerStun の ShockMatchSeconds より長く）。</summary>
+    private const float ShockMatchWait = 0.6f;
+
     /// <summary>離れた物資を巻き取っている途中で押す → 後ろへ飛ぶ瞬間に、Pull の「いちばん引く所」の近くまで来ているか。</summary>
     private static IEnumerator RunPullBack()
     {
@@ -397,7 +487,7 @@ public class SweeperAnimationTests
         return ground;
     }
 
-    private static readonly string[] Names = { "Idle", "Walk", "AimWalk", "Shoot", "Pull", "Throw", "Drop", "DropLoot", "Fall", "Rise" };
+    private static readonly string[] Names = { "Idle", "Walk", "AimWalk", "Shoot", "Pull", "Throw", "Drop", "DropLoot", "Fall", "Rise", "BilibiliStart", "BilibiliLoop", "BilibiliOver" };
 
     /// <summary>Animator がいまいる状態（移り変わり中なら行き先）。</summary>
     private static AnimatorStateInfo Info(Animator animator)
