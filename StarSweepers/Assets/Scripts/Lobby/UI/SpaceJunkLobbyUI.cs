@@ -294,7 +294,7 @@ public class SpaceJunkLobbyUI : MonoBehaviour
     }
 
     /// <summary>
-    /// **プレイヤー挙動**（1 狙う・2 発射・3 引っ張る・4 投げる）のパターン（2026/11/18・小野田さん）。
+    /// **プレイヤー挙動**（1 狙う・2 発射・3 引っ張る・4 投げる・5 引っ張り合い）のパターン（2026/11/18・小野田さん。5 は 2026/12/8）。
     /// ホストは段階ごとに「＜」「＞」でパターンを変えられる。参加者には、いまの値だけを見せる。
     /// 固定の組（狙う⇔発射、引っ張る⇔投げる）は、片方を変えるともう片方も変わる（<see cref="PlayerBehavior"/>）。
     /// </summary>
@@ -316,7 +316,7 @@ public class SpaceJunkLobbyUI : MonoBehaviour
             PlayerBehaviorPattern[] patterns = PlayerBehavior.PatternsOf(step);
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label(PlayerBehavior.NameOf(step), labelStyle, GUILayout.Width(88f));
+            GUILayout.Label(PlayerBehavior.NameOf(step), labelStyle, GUILayout.Width(104f));
 
             bool saved = GUI.enabled;
             GUI.enabled = saved && canEdit && patterns.Length > 1;

@@ -179,6 +179,7 @@ public partial class SpaceJunkSession : NetworkBehaviour
     private readonly NetworkVariable<int> behaviorFire = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> behaviorPull = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> behaviorThrow = new NetworkVariable<int>(0);
+    private readonly NetworkVariable<int> behaviorTug = new NetworkVariable<int>(0); // 5 引っ張り合い（2026/12/8）
 
     /// <summary>チームごとのラウンドの勝ち数。長さは常に <see cref="SpaceJunkTeams.MaxTeams"/>。</summary>
     private readonly NetworkList<int> roundWins = new NetworkList<int>();

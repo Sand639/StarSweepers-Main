@@ -17,6 +17,7 @@ using UnityEngine;
 /// | <see cref="SweeperShooter"/> | 溜める・光線を伸ばす・当たったら巻き取りへ |
 /// | <see cref="SweeperReel"/> | 巻き取りと、前後への投げ・クリティカル |
 /// | <see cref="SweeperAnimation"/> | アニメーションの切り替え |
+/// | <see cref="SweeperBodyOutline"/> | 体のまわりのチームの色の輪郭線（2026/12/8。光線の輪郭線は <see cref="LiquidBeam"/>） |
 /// | <see cref="CharacterColorController"/> | 服の色（Hans さん作。チームの色はここから渡す） |
 /// | <see cref="FaceExpressionController"/> | 顔の表情とまばたき（Hans さん作） |
 ///
@@ -64,6 +65,15 @@ public class SweeperPlayer : MonoBehaviour
     /// <summary>このプレイヤーの色（チームの色）。</summary>
     public Color TeamColor => useTeamColor ? SpaceJunkTeams.TeamColor(teamIndex) : customColor;
 
+    private void Awake()
+    {
+        // 体の輪郭線（2026/12/8）。プレハブに無ければここで付ける
+        if (GetComponent<SweeperBodyOutline>() == null)
+        {
+            gameObject.AddComponent<SweeperBodyOutline>();
+        }
+    }
+
     private void Start()
     {
         Apply();
@@ -104,6 +114,11 @@ public class SweeperPlayer : MonoBehaviour
         foreach (SweeperShooter shooter in GetComponentsInChildren<SweeperShooter>(true))
         {
             shooter.SetColor(color);
+        }
+
+        foreach (SweeperBodyOutline outline in GetComponentsInChildren<SweeperBodyOutline>(true))
+        {
+            outline.SetColor(color);
         }
 
         ApplySuitColor();

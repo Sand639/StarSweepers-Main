@@ -169,26 +169,39 @@ public class HookableObject : MonoBehaviour
     // ---- 引っ張り合いに負けた側のロック（通信なしの記録。オンラインは NetSupply が持つ。2026/11/27） ----
 
     private object tugLockHolder;
-    private object tugLockLoser;
-    private int tugLockLoserTeam = -1;
+    private readonly List<object> tugLockLosers = new List<object>();
+    private readonly List<int> tugLockLoserTeams = new List<int>();
 
     /// <summary>
     /// 引っ張り合いの決着を記録する（通信なし）。<paramref name="holder"/> が持っている間、負けた <paramref name="loser"/>
-    /// （チームが分かれば <paramref name="loserTeam"/> の全員）はこの物をつかめない。
+    /// （チームが分かれば <paramref name="loserTeam"/> の全員）はこの物をつかめない。前の記録は消す。
     /// </summary>
     public void SetTugLock(object holder, object loser, int loserTeam)
     {
+        ClearTugLock();
         tugLockHolder = holder;
-        tugLockLoser = loser;
-        tugLockLoserTeam = loserTeam;
+        AddTugLockLoser(loser, loserTeam);
+    }
+
+    /// <summary>引っ張り合いで負けた人をもう1人しめ出す（何人かで引っ張り合ったとき。<see cref="SetTugLock"/> のあとに呼ぶ。2026/12/8）。</summary>
+    public void AddTugLockLoser(object loser, int loserTeam)
+    {
+        if (loser != null && !tugLockLosers.Contains(loser))
+        {
+            tugLockLosers.Add(loser);
+        }
+        if (loserTeam >= 0 && !tugLockLoserTeams.Contains(loserTeam))
+        {
+            tugLockLoserTeams.Add(loserTeam);
+        }
     }
 
     /// <summary>引っ張り合いの負けのロックを外す。</summary>
     public void ClearTugLock()
     {
         tugLockHolder = null;
-        tugLockLoser = null;
-        tugLockLoserTeam = -1;
+        tugLockLosers.Clear();
+        tugLockLoserTeams.Clear();
     }
 
     /// <summary>いま <paramref name="holder"/> が持っているこの物を、<paramref name="me"/>（チーム <paramref name="myTeam"/>）がつかめないか（通信なしの記録）。</summary>
@@ -199,7 +212,7 @@ public class HookableObject : MonoBehaviour
             return false;
         }
 
-        return me == tugLockLoser || (myTeam >= 0 && myTeam == tugLockLoserTeam);
+        return tugLockLosers.Contains(me) || (myTeam >= 0 && tugLockLoserTeams.Contains(myTeam));
     }
 
     /// <summary>引っ張られ始めたことを記録する（<see cref="NetSupply"/> がオンラインで誰かが引っ掛けたと知ったときにも呼ぶ）。</summary>

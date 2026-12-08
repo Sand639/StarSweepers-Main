@@ -47,6 +47,7 @@ public static class SweeperAnimationSetup
         EnsureFloat(controller, "Speed");
         EnsureFloat(controller, "AimSpeed");
         EnsureFloat(controller, "StunSpeed", 1f);
+        EnsureFloat(controller, "WalkSpeed", 1f);
 
         AnimatorStateMachine machine = controller.layers[0].stateMachine;
         foreach (ChildAnimatorState child in machine.states.ToArray())
@@ -89,6 +90,10 @@ public static class SweeperAnimationSetup
         // 狙い歩き：歩く速さに合わせて再生の速さを変える（止まっていると 0＝止まったポーズ）
         made["AimWalk"].speedParameterActive = true;
         made["AimWalk"].speedParameter = "AimSpeed";
+
+        // 普通の歩き：再生の速さに倍率を掛ける（SweeperAnimation が WalkSpeed を渡す。足が滑って見えないように。2026/12/8）
+        made["Walk"].speedParameterActive = true;
+        made["Walk"].speedParameter = "WalkSpeed";
 
         // 倒れる・起き上がる：スタンが短いと速める（SweeperAnimation が StunSpeed を渡す）
         foreach (string name in new[] { "Fall", "Rise" })

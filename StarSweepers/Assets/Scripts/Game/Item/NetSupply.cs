@@ -166,7 +166,7 @@ public class NetSupply : NetworkBehaviour
         if (newHolder)
         {
             // 前の引っ張り合いの負けのロックは、新しくつかんだ人には関係ない
-            ServerSetTugLock(-1, -1, -1);
+            ServerSetTugLock(-1, 0, 0);
             // つかんだ直後は、ほかの人が引っ張り合いを挑めない（2026/11/27）
             ServerProtect(ReelOf(playerIndex)?.GrabLockSeconds ?? 0f);
         }
@@ -225,17 +225,20 @@ public class NetSupply : NetworkBehaviour
     }
 
     // ------------------------------------------------------------
-    // 引っ張り合いに負けた側のロック（2026/11/27）
+    // 引っ張り合いに負けた側のロック（2026/11/27。2026/12/8 に何人でも）
     // ------------------------------------------------------------
 
     /// <summary>引っ張り合いに勝って持っている人の参加番号。この人が持っている間だけロックが効く。-1 でロックなし。</summary>
     private readonly NetworkVariable<int> tugLockHolder = new NetworkVariable<int>(-1);
 
-    /// <summary>引っ張り合いに負けた人の参加番号。</summary>
-    private readonly NetworkVariable<int> tugLockLoser = new NetworkVariable<int>(-1);
+    /// <summary>引っ張り合いに負けた人たちの参加番号（ビットの並び。参加番号 n の人は 1 &lt;&lt; n）。</summary>
+    private readonly NetworkVariable<int> tugLockLosers = new NetworkVariable<int>(0);
 
-    /// <summary>引っ張り合いに負けた人のチーム（-1 でチームなし。そのときは負けた本人だけ）。</summary>
-    private readonly NetworkVariable<int> tugLockLoserTeam = new NetworkVariable<int>(-1);
+    /// <summary>引っ張り合いに負けた人たちのチーム（ビットの並び。チーム n は 1 &lt;&lt; n。チームが無い人は入らず、本人だけロック）。</summary>
+    private readonly NetworkVariable<int> tugLockTeams = new NetworkVariable<int>(0);
+
+    /// <summary>参加番号・チームの番号を、ビットの並びの1つに直す（範囲の外は 0）。</summary>
+    private static int Bit(int index) => index >= 0 && index < 31 ? 1 << index : 0;
 
     /// <summary>
     /// この人（参加番号 <paramref name="playerIndex"/>・チーム <paramref name="team"/>）が、引っ張り合いに負けたせいで、
@@ -248,10 +251,10 @@ public class NetSupply : NetworkBehaviour
             return false;
         }
 
-        return playerIndex == tugLockLoser.Value || (team >= 0 && team == tugLockLoserTeam.Value);
+        return (tugLockLosers.Value & Bit(playerIndex)) != 0 || (tugLockTeams.Value & Bit(team)) != 0;
     }
 
-    private void ServerSetTugLock(int holder, int loser, int loserTeam)
+    private void ServerSetTugLock(int holder, int losers, int teams)
     {
         if (!IsServer)
         {
@@ -259,29 +262,41 @@ public class NetSupply : NetworkBehaviour
         }
 
         if (tugLockHolder.Value != holder) tugLockHolder.Value = holder;
-        if (tugLockLoser.Value != loser) tugLockLoser.Value = loser;
-        if (tugLockLoserTeam.Value != loserTeam) tugLockLoserTeam.Value = loserTeam;
+        if (tugLockLosers.Value != losers) tugLockLosers.Value = losers;
+        if (tugLockTeams.Value != teams) tugLockTeams.Value = teams;
     }
 
     // ------------------------------------------------------------
-    // 引っ張り合い（2026/11/24）
+    // 引っ張り合い（2026/11/24。2026/12/8 に何人でも・バトル・パターン A／B／C）
     // ------------------------------------------------------------
 
-    /// <summary>引っ張り合いで後から来た人の参加番号。-1 で引っ張り合いではない。**ホストが決める。**</summary>
-    private readonly NetworkVariable<int> tugChallenger = new NetworkVariable<int>(-1);
+    /// <summary>
+    /// 引っ張り合いに参加している人の参加番号（ビットの並び。参加番号 n の人は 1 &lt;&lt; n）。0 で引っ張り合いではない。**ホストが決める。**
+    /// つかんでいる人（<see cref="HookedByPlayerIndex"/>）も入る。
+    /// </summary>
+    private readonly NetworkVariable<int> tugMembers = new NetworkVariable<int>(0);
 
-    /// <summary>引っ張り合いで後から来た人の参加番号（-1 で引っ張り合いではない）。つかんでいた人は <see cref="HookedByPlayerIndex"/>。</summary>
-    public int TugChallenger => tugChallenger.Value;
+    /// <summary>バトル中か（違うチームの人が混ざっている）。この間は、自分から手を離せない（キャンセルできない）。**ホストが決める。**</summary>
+    private readonly NetworkVariable<bool> tugBattle = new NetworkVariable<bool>(false);
 
     /// <summary>いま引っ張り合いの最中か。この間は**ホストが物資を動かす**（<see cref="SupplyTug"/>）。</summary>
-    public bool IsTugging => tugChallenger.Value >= 0;
+    public bool IsTugging => tugMembers.Value != 0;
+
+    /// <summary>いまバトル中か（違うチームの人が引っ張り合っている）。この間はキャンセルできない。</summary>
+    public bool IsTugBattle => IsTugging && tugBattle.Value;
+
+    /// <summary>その人が、いま引っ張り合いに参加しているか。</summary>
+    public bool IsTugMember(int playerIndex) => (tugMembers.Value & Bit(playerIndex)) != 0;
 
     /// <summary>ホストで動いている引っ張り合い。</summary>
     private SupplyTug serverTug;
 
+    /// <summary>ホストが受け取った、参加している人ごとの「押す速さ（回/秒）」（パターン B・C）。</summary>
+    private readonly System.Collections.Generic.Dictionary<int, float> serverEfforts = new System.Collections.Generic.Dictionary<int, float>();
+
     /// <summary>
-    /// **ほかの人がつかんでいる物を、自分もつかんで引っ張り合いにしたい**とホストへ頼む。<see cref="SweeperReel"/> から呼ばれる。
-    /// 認められると <see cref="TugChallenger"/> が自分になる（断られたら変わらないので、<see cref="SweeperReel"/> がそれを見てやめる）。
+    /// **ほかの人がつかんでいる物を、自分もつかんで引っ張り合いにしたい（加わりたい）**とホストへ頼む。<see cref="SweeperReel"/> から呼ばれる。
+    /// 認められると <see cref="IsTugMember"/> が自分で true になる（断られたら変わらないので、<see cref="SweeperReel"/> がそれを見てやめる）。
     /// </summary>
     public void RequestTug(int playerIndex)
     {
@@ -293,7 +308,8 @@ public class NetSupply : NetworkBehaviour
     private void RequestTugServerRpc(int playerIndex, uint claimRevision)
     {
         if (claimRevision != explosionRevision.Value || !IsClaimed || hookedByPlayerIndex.Value == playerIndex
-            || IsTugging || hookable.IsVanished || IsProtected
+            || IsTugMember(playerIndex) || Bit(playerIndex) == 0 || hookable.IsVanished || IsProtected
+            || SweeperNetSync.IsPlayerCarrying(hookedByPlayerIndex.Value)
             || IsTugLockedOut(playerIndex, SweeperNetPlayer.TeamOfPlayerIndex(playerIndex)))
         {
             return;
@@ -308,53 +324,142 @@ public class NetSupply : NetworkBehaviour
             return;
         }
 
-        tugChallenger.Value = playerIndex;
-        TakeBackOwnership();
-        serverTug = SupplyTug.Begin(hookable, holder.transform, challenger.transform, rules.TugSettings, ServerEndTug);
-        if (serverTug == null)
+        // まだ引っ張り合いでなければ、つかんでいた人と2人で始める。もう始まっていれば、加わる
+        if (serverTug == null || !serverTug.IsRunning)
         {
-            tugChallenger.Value = -1;
+            serverEfforts.Clear();
+            TakeBackOwnership();
+            serverTug = SupplyTug.Begin(hookable, rules.TugSettings, ServerTugLost, ServerTugWon);
+            if (serverTug == null)
+            {
+                return;
+            }
+            ServerJoinTug(holder);
+        }
+
+        ServerJoinTug(challenger);
+        ServerSyncTug();
+    }
+
+    /// <summary>**ホストだけ。** その人を引っ張り合いに入れる（押す速さは、届いた値を読む）。</summary>
+    private void ServerJoinTug(SweeperNetPlayer player)
+    {
+        int index = player.PlayerIndex;
+        serverTug.Join(index, player.transform, player.TeamIndex,
+            () => serverEfforts.TryGetValue(index, out float effort) ? effort : 0f);
+    }
+
+    /// <summary>**ホストだけ。** 参加している人とバトル中かを、全員へ配る値に写す。</summary>
+    private void ServerSyncTug()
+    {
+        int members = 0;
+        bool battle = false;
+        if (serverTug != null && serverTug.IsRunning)
+        {
+            foreach (object key in serverTug.Members)
+            {
+                members |= Bit((int)key);
+            }
+            battle = serverTug.IsBattle;
+        }
+
+        if (tugMembers.Value != members) tugMembers.Value = members;
+        if (tugBattle.Value != battle) tugBattle.Value = battle;
+    }
+
+    /// <summary>
+    /// 引っ張り合いの最中に、自分の「押す速さ（回/秒）」をホストへ送る（パターン B・C。<see cref="SweeperReel"/> が少しずつ送る）。
+    /// 届かない回があってもよいので、確実に届ける送り方にはしない。
+    /// </summary>
+    public void ReportTugEffort(int playerIndex, float effort)
+    {
+        ReportTugEffortServerRpc(playerIndex, effort);
+    }
+
+    [ServerRpc(RequireOwnership = false, Delivery = RpcDelivery.Unreliable)]
+    private void ReportTugEffortServerRpc(int playerIndex, float effort)
+    {
+        if (IsTugMember(playerIndex))
+        {
+            serverEfforts[playerIndex] = Mathf.Max(0f, effort);
         }
     }
 
     /// <summary>
-    /// **ホストだけ。** 引っ張り合いが決着した。勝った人を「つかんでいる人」にして、物資の持ち主もその人へ移す
-    /// （その人のPCの巻き取りが、いつもの引き寄せに戻って続きを引く）。両方切れたら誰も持たない。
+    /// **ホストだけ。** 引っ張り合いからだれかが抜けた（光線が切れた・手を離した）。その人を参加から外し、
+    /// つかんでいた人だったら、残っている人を「つかんでいる人」にする（だれもつかんでいない扱いにならないように）。
     /// </summary>
-    private void ServerEndTug(int result)
+    private void ServerTugLost(SupplyTug tug, object key)
     {
-        serverTug = null;
-        if (!IsServer || !IsTugging)
+        if (!IsServer || tug != serverTug)
         {
             return;
         }
 
-        int holder = hookedByPlayerIndex.Value;
-        int challenger = tugChallenger.Value;
-        tugChallenger.Value = -1;
+        int index = (int)key;
+        serverEfforts.Remove(index);
+        if (hookedByPlayerIndex.Value == index)
+        {
+            int next = -1;
+            foreach (object member in tug.Members)
+            {
+                next = (int)member;
+                break;
+            }
+            hookedByPlayerIndex.Value = next;
+        }
 
-        int winner = result == SupplyTug.HolderLost ? challenger : result == SupplyTug.ChallengerLost ? holder : -1;
-        SweeperNetPlayer winnerPlayer = winner >= 0 ? FindPlayerByIndex(winner) : null;
+        ServerSyncTug();
+    }
+
+    /// <summary>
+    /// **ホストだけ。** 引っ張り合いが決着した。勝った人を「つかんでいる人」にして、物資の持ち主もその人へ移す
+    /// （その人のPCの巻き取りが、いつもの引き寄せに戻って続きを引く）。全員切れたら誰も持たない。
+    /// </summary>
+    private void ServerTugWon(SupplyTug tug, object key)
+    {
+        if (!IsServer || tug != serverTug)
+        {
+            return;
+        }
+
+        serverTug = null;
+        serverEfforts.Clear();
+        ServerSyncTug();
+
+        SweeperNetPlayer winnerPlayer = key != null ? FindPlayerByIndex((int)key) : null;
         if (winnerPlayer == null)
         {
             hookedByPlayerIndex.Value = -1;
+            ServerSetTugLock(-1, 0, 0);
             return;
         }
 
+        int winner = winnerPlayer.PlayerIndex;
         hookedByPlayerIndex.Value = winner;
 
-        // 負けた人のチームは、勝った人が持っている間この物に手を出せない。取った直後は、ほかの人も挑めない（2026/11/27）
-        int loser = winner == holder ? challenger : holder;
+        // 負けた敵チームの人は、勝った人が持っている間この物に手を出せない（味方どうしで抜けた人はロックしない）。
+        // 取った直後は、ほかの人も挑めない（2026/11/27）
         SweeperReel winnerReel = winnerPlayer.GetComponent<SweeperReel>();
+        int losers = 0;
+        int teams = 0;
         if (winnerReel != null && winnerReel.TugLoserTeamLockout)
         {
-            SweeperNetPlayer loserPlayer = FindPlayerByIndex(loser);
-            ServerSetTugLock(winner, loser, loserPlayer != null ? loserPlayer.TeamIndex : -1);
+            int winnerTeam = winnerPlayer.TeamIndex;
+            foreach (object loserKey in tug.Losers)
+            {
+                int loser = (int)loserKey;
+                int loserTeam = SweeperNetPlayer.TeamOfPlayerIndex(loser);
+                if (loser == winner || (winnerTeam >= 0 && loserTeam == winnerTeam))
+                {
+                    continue;
+                }
+
+                losers |= Bit(loser);
+                teams |= Bit(loserTeam);
+            }
         }
-        else
-        {
-            ServerSetTugLock(-1, -1, -1);
-        }
+        ServerSetTugLock(losers != 0 ? winner : -1, losers, teams);
         ServerProtect(winnerReel != null ? winnerReel.GrabLockSeconds : 0f);
 
         if (winnerPlayer.OwnerClientId != NetworkManager.ServerClientId)
@@ -371,10 +476,12 @@ public class NetSupply : NetworkBehaviour
             serverTug.Stop();
             serverTug = null;
         }
+        serverEfforts.Clear();
 
-        if (IsServer && IsSpawned && tugChallenger.Value >= 0)
+        if (IsServer && IsSpawned)
         {
-            tugChallenger.Value = -1;
+            if (tugMembers.Value != 0) tugMembers.Value = 0;
+            if (tugBattle.Value) tugBattle.Value = false;
         }
     }
 
@@ -444,16 +551,18 @@ public class NetSupply : NetworkBehaviour
     private void RequestReleaseServerRpc(Vector3 direction, float pullForce,
         int playerIndex, uint claimRevision, ServerRpcParams rpcParams = default)
     {
-        // 引っ張り合いの最中に片方が手を離した（スタンなど）：相手の勝ち（2026/11/24）
-        if (IsTugging && claimRevision == explosionRevision.Value
-            && (playerIndex == tugChallenger.Value || playerIndex == hookedByPlayerIndex.Value))
+        // 引っ張り合いの最中に手を離した（キャンセル・スタンなど）：その人だけ抜ける。残りが1人ならその人の勝ち（2026/11/24・12/8）。
+        // キャンセルしてよいか（バトル中でないか）は本人のPCが決める（スタンで落としたときは、バトル中でも抜ける）
+        if (IsTugging && claimRevision == explosionRevision.Value && IsTugMember(playerIndex))
         {
-            int result = playerIndex == tugChallenger.Value ? SupplyTug.ChallengerLost : SupplyTug.HolderLost;
-            if (serverTug != null)
+            if (serverTug != null && serverTug.IsRunning)
             {
-                serverTug.Stop();
+                serverTug.Leave(playerIndex);
             }
-            ServerEndTug(result);
+            else
+            {
+                ServerStopTug();
+            }
             return;
         }
 

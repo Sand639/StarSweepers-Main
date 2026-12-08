@@ -12,8 +12,10 @@ using UnityEngine;
 /// | 途中でボタンを押す | **後ろへ投げる。** 押した瞬間の位置から、プレイヤーの頭を越える放物線を描いて後ろへ飛ぶ |
 /// | 決まった瞬間（クリティカルの受付）に押す | **クリティカルプル。** 光が出て、もっと高く遠くへ飛ぶ。飛んでいる間はだれもつかめない（2026/11/24） |
 /// | 手前（Near Throw Distance）で押す | **両手で持って、向いている方向（前）へ投げる**（2026/11/24） |
+/// | つかんだ瞬間にもう手前（Near Throw Distance）にいる | **押さなくても**両手で持って投げる（撃つ1クリックだけで投げに入る。Auto Carry On Grab。2026/12/8） |
 /// | 最後まで押さない | 手前に着いたところで、**ふつうの引っ張りの強さで後ろへ引っ張り切る**（2026/11/24。前は前へ投げていた） |
-/// | ほかの人も同じ物をつかむ | **引っ張り合い**（<see cref="SupplyTug"/>。2026/11/24）。力で負けた側の光線が切れる |
+/// | ほかの人も同じ物をつかむ | **引っ張り合い**（<see cref="SupplyTug"/>。2026/11/24）。力で負けた側の光線が切れる。**何人でも加われる**（2026/12/8） |
+/// | 引っ張り合いの最中 | パターン（ロビーコンソール「5 引っ張り合い」）で引く力が決まる：A 下がる・振り回す／B 引っ張るボタンの連打（<see cref="Press"/>）／C スティックのレバガチャ。**敵がいる間（バトル）は抜けられない**。味方だけなら右クリック／LT で抜けられる（<see cref="CancelTug"/>） |
 ///
 /// 引く時間を固定しているのは、ボタンを押すタイミングを毎回同じにするため。
 ///
@@ -178,6 +180,9 @@ public class SweeperReel : MonoBehaviour
     [Tooltip("押した瞬間、物資がプレイヤーの中心からこの距離（m）より近ければ、両手で持って向いている方向へ投げる（クリティカルの受付中はクリティカルを優先）。0 でしない")]
     [SerializeField] private float nearThrowDistance = 2.4f;
 
+    [Tooltip("ON：光線でつかんだ瞬間に、物資がもう投げる範囲（Near Throw Distance）の中にあれば、押さなくても両手で持って投げる（撃つ1クリックだけで投げに入る。2026/12/8・小野田さん）。距離で変わる操作（パターンB）では、前へ投げる範囲の中ならその場で投げる")]
+    [SerializeField] private bool autoCarryOnGrab = true;
+
     [Tooltip("両手で持つ位置：体の前へ何 m")]
     [SerializeField] private float carryForward = 0.75f;
 
@@ -257,7 +262,7 @@ public class SweeperReel : MonoBehaviour
     [Min(0.1f)]
     [SerializeField] private float distanceReelSpeed = 6f;
 
-    [Header("引っ張り合い（2人が同じ物をつかんだとき。2026/11/24）")]
+    [Header("引っ張り合い（何人かが同じ物をつかんだとき。2026/11/24。2026/12/8 に何人でも・パターン A／B／C）")]
     [Tooltip("ON：ほかの人がつかんでいる物も光線でつかめて、引っ張り合いになる。力の強いほうが残り、負けた側の光線が切れる")]
     [SerializeField] private bool tugEnabled = true;
 
@@ -310,6 +315,26 @@ public class SweeperReel : MonoBehaviour
     [Tooltip("光線の長さの上限（Shooter の Max Reach）の何倍まで離れたら、その側の光線が切れるか")]
     [Min(0.5f)]
     [SerializeField] private float tugMaxLengthScale = 1.15f;
+
+    [Tooltip("パターン B（連打）：引っ張るボタンを押す速さ（回/秒）1 あたり、引く力をどれだけ足すか（2026/12/8）")]
+    [Min(0f)]
+    [SerializeField] private float tugMashGain = 1.5f;
+
+    [Tooltip("パターン C（レバガチャ）：スティック・WASD を倒し返す速さ（回/秒）1 あたり、引く力をどれだけ足すか（2026/12/8）")]
+    [Min(0f)]
+    [SerializeField] private float tugWiggleGain = 1.5f;
+
+    [Tooltip("パターン B・C：押す速さを数える上限（回/秒）。これより速く押しても強くならない（連射の道具などで強くなりすぎないように）")]
+    [Min(0f)]
+    [SerializeField] private float tugMaxEffort = 15f;
+
+    [Tooltip("パターン B・C：押した回数を数え直す速さ（1 秒あたり、ためた回数がこの割合で減る）。大きいほど、押すのをやめたときにすぐ弱くなる")]
+    [Min(0.1f)]
+    [SerializeField] private float tugEffortDecay = 2f;
+
+    [Tooltip("パターン C：スティックをどれだけ倒したら「倒した」と数えるか（0〜1）")]
+    [Range(0.1f, 1f)]
+    [SerializeField] private float tugWiggleThreshold = 0.6f;
 
     [Tooltip("ON：引っ張り合いに負けた人のチームは、勝った人が持っている間その物をつかめない（引っ張り合いも挑めない）。勝った人が投げる・離すと解ける（2026/11/27）")]
     [SerializeField] private bool tugLoserTeamLockout = true;
@@ -426,6 +451,9 @@ public class SweeperReel : MonoBehaviour
     /// <summary>両手で持っている最中か（押してから投げるまで。2026/11/24）。</summary>
     private bool carrying;
 
+    /// <summary>つかんだ直後の1回だけ、投げる範囲の中かを確かめる（<see cref="autoCarryOnGrab"/>。2026/12/8）。</summary>
+    private bool autoCarryCheck;
+
     /// <summary>両手で持ち始めた時刻と、そのときの物資の位置。</summary>
     private float carryStartTime;
     private Vector3 carryFrom;
@@ -438,9 +466,8 @@ public class SweeperReel : MonoBehaviour
     /// <summary>引っ張り合いの最中か。この間は物資を自分で動かさない（<see cref="SupplyTug"/> が動かす）。</summary>
     private bool tugging;
 
-    /// <summary>通信なしの引っ張り合い（オンラインはホストが持っているので null）と、自分がどちら側か（0 つかんでいた・1 後から来た）。</summary>
+    /// <summary>通信なしの引っ張り合い（オンラインはホストが持っているので null）。</summary>
     private SupplyTug localTug;
-    private int tugSide;
 
     /// <summary>オンライン：引っ張り合いにしたいとホストへ頼んで、返事を待っている間。</summary>
     private bool tugJoinPending;
@@ -451,6 +478,28 @@ public class SweeperReel : MonoBehaviour
 
     /// <summary>引っ張り合いで光線が切れたときの <see cref="LastResult"/>。</summary>
     private const string TugLostResult = "引っ張り合いで切れた";
+
+    /// <summary>引っ張り合いから自分で抜けたときの <see cref="LastResult"/>（2026/12/8）。</summary>
+    private const string TugCancelResult = "引っ張り合いから抜けた";
+
+    /// <summary>パターン B：引っ張るボタンを押した回数のため（少しずつ減る）。押す速さ＝これ × Tug Effort Decay。</summary>
+    private float tugMash;
+
+    /// <summary>パターン C：スティックを倒し返した回数のため（少しずつ減る）。</summary>
+    private float tugWiggle;
+
+    /// <summary>パターン C：最後に数えたときのスティックの向き。</summary>
+    private Vector2 wiggleDirection;
+    private bool hasWiggleDirection;
+
+    /// <summary>オンライン：押す速さを、次にホストへ送るまでの秒数。</summary>
+    private float effortReportTimer;
+
+    /// <summary>オンライン：押す速さをホストへ送る間隔（秒）。</summary>
+    private const float EffortReportInterval = 0.1f;
+
+    /// <summary>歩く部品（パターン C でスティックの入力を読む）。</summary>
+    private SweeperMover mover;
 
     /// <summary>巻き取りで物資を動かしている横の速さ（FixedUpdate で決めた値。ぶつかった跳ね返りは入らない）。投げる向きに使う。</summary>
     private Vector3 reelVelocity;
@@ -661,17 +710,24 @@ public class SweeperReel : MonoBehaviour
     }
 
     // ------------------------------------------------------------
-    // 引っ張り合い（2026/11/24）
+    // 引っ張り合い（2026/11/24。2026/12/8 に何人でも・バトル・キャンセル・パターン A／B／C）
     // ------------------------------------------------------------
 
-    /// <summary>引っ張り合いの値（<see cref="SupplyTug"/> に渡す）。</summary>
+    /// <summary>いまの引っ張り合いのパターン（ロビーコンソールの「5 引っ張り合い」。A 物理量・B 連打・C レバガチャ）。</summary>
+    public static PlayerBehaviorPattern TugPattern => PlayerBehavior.Get(PlayerBehaviorStep.Tug);
+
+    /// <summary>引っ張り合いの値（<see cref="SupplyTug"/> に渡す）。パターンは始めたときのロビーコンソールの値。</summary>
     public SupplyTug.Settings TugSettings => new SupplyTug.Settings
     {
+        pattern = TugPattern,
         basePull = tugBasePull,
         yankGain = tugYankGain,
         swingGain = tugSwingGain,
         maxSwingTip = tugMaxSwingTip,
         swingSide = tugSwingSide,
+        mashGain = tugMashGain,
+        wiggleGain = tugWiggleGain,
+        maxEffort = tugMaxEffort,
         drag = tugDrag,
         maxSpeed = tugMaxSpeed,
         snapStrain = tugSnapStrain,
@@ -698,7 +754,7 @@ public class SweeperReel : MonoBehaviour
         return tugWithTeammates || holderTeam < 0 || challengerTeam < 0 || holderTeam != challengerTeam;
     }
 
-    /// <summary>通信なし：この物資をつかんでいるほかの体の巻き取り（無ければ null）。</summary>
+    /// <summary>通信なし：この物資をつかんでいるほかの体の巻き取り（無ければ null）。引っ張り合いの最中なら、参加しているだれか。</summary>
     private SweeperReel FindLocalHolder(HookableObject target)
     {
         foreach (SweeperReel other in AllReels)
@@ -712,20 +768,31 @@ public class SweeperReel : MonoBehaviour
         return null;
     }
 
-    /// <summary>通信なし：ほかの体がつかんでいるこの物資に、引っ張り合いで加われるか。</summary>
+    /// <summary>通信なし：ほかの体がつかんでいるこの物資に、引っ張り合いで加われるか（何人目でもよい）。</summary>
     private bool CanJoinLocalTug(HookableObject target, out SweeperReel holder)
     {
         holder = FindLocalHolder(target);
-        return holder != null && !holder.tugging && !holder.waitingForClaim && !holder.IsCarrying && !holder.InCriticalWindow
-            && SupplyTug.Of(target) == null && holder.AllowsTug(target, -1, -1)
+        if (holder == null || !holder.AllowsTug(target, -1, -1)
             // 引っ張り合いに負けた人（のチーム）は、勝った人が持っている間は挑めない（2026/11/27）
-            && !target.IsTugLockedOut(holder, this, MyTeam);
+            || target.IsTugLockedOut(holder, this, MyTeam))
+        {
+            return false;
+        }
+
+        // もう引っ張り合いになっていれば、そこへ加わる（2026/12/8）
+        SupplyTug running = SupplyTug.Of(target);
+        if (running != null)
+        {
+            return !running.Contains(this);
+        }
+
+        return !holder.tugging && !holder.waitingForClaim && !holder.IsCarrying && !holder.InCriticalWindow;
     }
 
-    /// <summary>オンライン：ほかの人がつかんでいるこの物資に、引っ張り合いで加われそうか（最後はホストが決める）。</summary>
+    /// <summary>オンライン：ほかの人がつかんでいるこの物資に、引っ張り合いで加われそうか（何人目でもよい。最後はホストが決める）。</summary>
     private bool CanJoinOnlineTug(HookableObject target, NetSupply netSupply)
     {
-        if (netSupply.IsTugging || SweeperNetSync.IsPlayerCarrying(netSupply.HookedByPlayerIndex))
+        if (netSupply.IsTugMember(MyIndex) || SweeperNetSync.IsPlayerCarrying(netSupply.HookedByPlayerIndex))
         {
             return false;
         }
@@ -748,61 +815,96 @@ public class SweeperReel : MonoBehaviour
         }
     }
 
-    /// <summary>通信なし：2つの体で引っ張り合いを始める（後から来た体の <see cref="Begin"/> から）。</summary>
+    /// <summary>
+    /// 通信なし：引っ張り合いに入る（後から来た体の <see cref="Begin"/> から）。まだ引っ張り合いでなければ、つかんでいた体と2人で始める。
+    /// もう始まっていれば、そこへ加わる（何人でも。2026/12/8）。
+    /// </summary>
     private void StartLocalTug(SweeperReel holder)
     {
-        SweeperReel challenger = this;
-        SupplyTug tug = SupplyTug.Begin(item, holder.transform, transform, holder.TugSettings,
-            result => OnLocalTugEnded(holder, challenger, result));
+        SupplyTug tug = SupplyTug.Of(item);
         if (tug == null)
         {
-            return;
+            tug = SupplyTug.Begin(item, holder.TugSettings, OnLocalTugLost, OnLocalTugWon);
+            if (tug == null)
+            {
+                return;
+            }
+
+            tug.Join(holder, holder.transform, holder.MyTeam, () => holder.TugEffort);
+            holder.EnterTug(tug);
         }
 
         // 重力は、つかんでいた人がつかむ前の設定を引き継ぐ（自分がつかんだときには、もう切れていたため）
         itemGravityWas = holder.itemGravityWas;
 
-        holder.EnterTug(tug, 0);
-        EnterTug(tug, 1);
+        tug.Join(this, transform, MyTeam, () => TugEffort);
+        EnterTug(tug);
     }
 
     /// <summary>引っ張り合いに入る。</summary>
-    private void EnterTug(SupplyTug tug, int side)
+    private void EnterTug(SupplyTug tug)
     {
         tugging = true;
         localTug = tug;
-        tugSide = side;
         waitingForClaim = false;
         tugJoinPending = false;
+        tugMash = 0f;
+        tugWiggle = 0f;
+        hasWiggleDirection = false;
+        effortReportTimer = 0f;
     }
 
-    /// <summary>通信なしの引っ張り合いが決着した。</summary>
-    private static void OnLocalTugEnded(SweeperReel holder, SweeperReel challenger, int result)
+    /// <summary>
+    /// 通信なし：引っ張り合いからだれかが抜けた（光線が切れた）。まだほかの人がつかんでいれば、物資の重力は戻さない（最後に離す人が戻す）。
+    /// 自分から手を離した人（キャンセル・スタン）は、もう巻き取りを終えているので何もしない。
+    /// </summary>
+    private static void OnLocalTugLost(SupplyTug tug, object key)
     {
-        HookableObject target = holder.item != null ? holder.item : challenger.item;
-        bool lockout = holder.tugLoserTeamLockout;
-        switch (result)
+        if (key is SweeperReel loser && loser.tugging && loser.localTug == tug)
         {
-            case SupplyTug.HolderLost:
-                holder.LoseTug(true);
-                challenger.WinTug();
-                if (lockout && challenger.IsActive && challenger.item == target)
-                {
-                    target.SetTugLock(challenger, holder, holder.MyTeam);
-                }
-                break;
-            case SupplyTug.ChallengerLost:
-                challenger.LoseTug(true);
-                holder.WinTug();
-                if (lockout && holder.IsActive && holder.item == target)
-                {
-                    target.SetTugLock(holder, challenger, challenger.MyTeam);
-                }
-                break;
-            default:
-                challenger.LoseTug(true);
-                holder.LoseTug(false);
-                break;
+            loser.LoseTug(tug.Count > 0);
+        }
+    }
+
+    /// <summary>通信なし：引っ張り合いが決着した。勝った人はいつもの引き寄せに戻り、負けた敵の人（チーム）は、勝った人が持っている間しめ出す。</summary>
+    private static void OnLocalTugWon(SupplyTug tug, object key)
+    {
+        if (!(key is SweeperReel winner))
+        {
+            return;
+        }
+
+        HookableObject target = winner.item;
+        winner.WinTug();
+        if (!winner.tugLoserTeamLockout || target == null || !winner.IsActive || winner.item != target)
+        {
+            return;
+        }
+
+        bool first = true;
+        foreach (object loserKey in tug.Losers)
+        {
+            if (!(loserKey is SweeperReel loser) || loser == winner)
+            {
+                continue;
+            }
+
+            // 同じチーム（味方どうしで抜けた人）はしめ出さない。チームが分からない人（通信なし）は相手とみなす
+            int loserTeam = loser.MyTeam;
+            if (loserTeam >= 0 && loserTeam == winner.MyTeam)
+            {
+                continue;
+            }
+
+            if (first)
+            {
+                target.SetTugLock(winner, loser, loserTeam);
+                first = false;
+            }
+            else
+            {
+                target.AddTugLockLoser(loser, loserTeam);
+            }
         }
     }
 
@@ -817,6 +919,121 @@ public class SweeperReel : MonoBehaviour
 
     /// <summary>引っ張り合いに負けた人のチームを、勝った人が持っている間しめ出すか（ホストも読む）。</summary>
     public bool TugLoserTeamLockout => tugLoserTeamLockout;
+
+    /// <summary>
+    /// **いまバトル中か**（違うチームの人と引っ張り合っている。2026/12/8）。この間はキャンセルできない。
+    /// 通信なしはチームが分からないので、引っ張り合いになればいつもバトル。
+    /// </summary>
+    public bool IsTugBattle
+    {
+        get
+        {
+            if (!IsTugging)
+            {
+                return false;
+            }
+
+            if (supply != null)
+            {
+                return supply.IsTugBattle;
+            }
+
+            return localTug != null && localTug.IsBattle;
+        }
+    }
+
+    /// <summary>いまキャンセルして引っ張り合いから抜けられるか（引っ張り合いの最中で、バトル中でない）。</summary>
+    public bool CanCancelTug => IsTugging && !IsTugBattle;
+
+    /// <summary>
+    /// **引っ張り合いから自分で抜ける**（右クリック／LT。2026/12/8）。バトル中（敵がいる間）は何もしない。
+    /// 抜けると光線を離す。残りが1人ならその人の勝ち（いつもの引き寄せに戻る）。抜けたら true。
+    /// </summary>
+    public bool CancelTug()
+    {
+        if (!CanCancelTug)
+        {
+            return false;
+        }
+
+        Finish(TugCancelResult, false, true);
+        return true;
+    }
+
+    /// <summary>
+    /// **いまの「押す速さ」（回/秒）**（パターン B は引っ張るボタン、C はスティックを倒し返した回数。A では 0）。
+    /// 引っ張り合いの最中だけ数える（<see cref="SupplyTug"/> が読む。オンラインはホストへ送る）。
+    /// </summary>
+    public float TugEffort
+    {
+        get
+        {
+            if (!IsTugging)
+            {
+                return 0f;
+            }
+
+            switch (TugPattern)
+            {
+                case PlayerBehaviorPattern.B: return tugMash * tugEffortDecay;
+                case PlayerBehaviorPattern.C: return tugWiggle * tugEffortDecay;
+                default: return 0f;
+            }
+        }
+    }
+
+    /// <summary>いまの引っ張り合いで、体を止めるか（パターン C はスティックを引く力に使うので、歩かない）。<see cref="SweeperShooter"/> が読む。</summary>
+    public bool TugLocksMovement => IsTugging && TugPattern == PlayerBehaviorPattern.C;
+
+    /// <summary>
+    /// 引っ張り合いの最中の入力を数える（2026/12/8）。押す速さは、押した回数を少しずつ減らしながらためて出す
+    /// （1 秒あたり Tug Effort Decay の割合で減る。ずっと f 回/秒で押していると、ちょうど f になる）。
+    /// キャンセル（右クリック／LT）もここで見る。
+    /// </summary>
+    private void UpdateTugInput()
+    {
+        float dt = Time.deltaTime;
+        float keep = Mathf.Exp(-tugEffortDecay * dt);
+        tugMash *= keep;
+        tugWiggle *= keep;
+
+        bool blocked = GamePause.BlocksInput;
+        if (!blocked && mover != null && TugPattern == PlayerBehaviorPattern.C)
+        {
+            // スティック（WASD）を、さっきと反対の向きへ倒したら 1 回（ぐるぐる回すより、左右・上下に振るほうが多く数える）
+            Vector2 move = mover.RawMove;
+            if (move.magnitude >= tugWiggleThreshold)
+            {
+                Vector2 direction = move.normalized;
+                if (!hasWiggleDirection)
+                {
+                    wiggleDirection = direction;
+                    hasWiggleDirection = true;
+                }
+                else if (Vector2.Dot(direction, wiggleDirection) < -0.2f)
+                {
+                    tugWiggle += 1f;
+                    wiggleDirection = direction;
+                }
+            }
+        }
+
+        // オンライン：押す速さをホストへ少しずつ送る（B・C のときだけ）
+        if (supply != null && supply.IsSpawned && TugPattern != PlayerBehaviorPattern.A)
+        {
+            effortReportTimer -= dt;
+            if (effortReportTimer <= 0f)
+            {
+                effortReportTimer = EffortReportInterval;
+                supply.ReportTugEffort(MyIndex, TugEffort);
+            }
+        }
+
+        if (!blocked && input != null && input.TugCancelPressed)
+        {
+            CancelTug();
+        }
+    }
 
     /// <summary>引っ張り合いに勝った：いつもの引き寄せに戻り、いまの位置から引き直す（時間とクリティカルも数え直す）。</summary>
     private void WinTug()
@@ -858,7 +1075,7 @@ public class SweeperReel : MonoBehaviour
 
     /// <summary>
     /// 引っ張り合いに負けた：光線が切れる。<paramref name="handOver"/> が true なら、物資の重力は戻さない
-    /// （相手がまだつかんでいるので、相手が離すときに戻す）。
+    /// （ほかの人がまだつかんでいるので、その人が離すときに戻す）。
     /// </summary>
     private void LoseTug(bool handOver)
     {
@@ -898,6 +1115,7 @@ public class SweeperReel : MonoBehaviour
         playerCollider = GetComponent<Collider>();
         shooter = GetComponent<SweeperShooter>();
         animationPlayer = GetComponent<SweeperAnimation>();
+        mover = GetComponent<SweeperMover>();
         netPlayer = GetComponent<SweeperNetPlayer>();
         input = PlayerInputSource.Get(this);
         windowStart = CriticalStartSeconds;
@@ -915,7 +1133,7 @@ public class SweeperReel : MonoBehaviour
     {
         AllReels.Remove(this);
 
-        // 引っ張り合いの最中に体が止められたら、相手の勝ちにする（相手がつかんだままなので、重力は戻さない）
+        // 引っ張り合いの最中に体が止められたら、自分だけ抜ける（ほかの人がつかんだままなので、重力は戻さない）
         if (IsActive && tugging && localTug != null)
         {
             Finish("止められた", false, false);
@@ -1013,6 +1231,9 @@ public class SweeperReel : MonoBehaviour
             item.Protect(grabLockSeconds);
         }
 
+        // 投げる範囲の中でつかんだら、次の Update で両手投げに入る（オンラインはホストに認められてから。2026/12/8）
+        autoCarryCheck = localHolder == null && supply == null;
+
         LightFuseIfBomb(target);
     }
 
@@ -1047,6 +1268,13 @@ public class SweeperReel : MonoBehaviour
     /// </summary>
     public void Press()
     {
+        // 引っ張り合いの最中：パターン B（連打）では、押した回数を引く力にする（投げはしない。2026/12/8）
+        if (IsActive && tugging)
+        {
+            tugMash += 1f;
+            return;
+        }
+
         if (!IsActive || waitingForClaim || carrying || tugging || tugWonPending)
         {
             return;
@@ -1076,6 +1304,36 @@ public class SweeperReel : MonoBehaviour
 
         ThrowBack(critical);
         Finish(critical ? "クリティカル" : "後ろ", critical, false);
+    }
+
+    /// <summary>
+    /// **つかんだ瞬間に、物資がもう投げる範囲の中なら、押さなくても投げに入る**（2026/12/8・小野田さん「1回の左クリックで投げのモーションへ」）。
+    /// いつもの操作は両手で持って前へ投げる（<see cref="BeginCarry"/>）、距離で変わる操作は前へ投げる範囲ならその場で投げる。入ったら true。
+    /// </summary>
+    private bool TryAutoCarry()
+    {
+        if (!autoCarryOnGrab || !IsActive || heavy || carrying || tugging || waitingForClaim || body == null)
+        {
+            return false;
+        }
+
+        if (distanceMode)
+        {
+            if (FlatDistanceToPlayer() / BeamReach < throwZoneEnd && !InCriticalWindow)
+            {
+                PressByDistance();
+                return true;
+            }
+            return false;
+        }
+
+        if (nearThrowDistance > 0f && FlatDistanceToPlayer() <= nearThrowDistance)
+        {
+            BeginCarry();
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>両手で持ち始める。物資は両手の位置へ寄り、溜めのあと <see cref="ThrowCarry"/> で投げる。</summary>
@@ -1233,10 +1491,20 @@ public class SweeperReel : MonoBehaviour
             return;
         }
 
-        // 通信なしの引っ張り合い：決着は SupplyTug が知らせてくる
+        // 引っ張り合い：決着は SupplyTug（オンラインはホスト）が知らせてくる。押す速さとキャンセルだけ見る
         if (tugging)
         {
+            UpdateTugInput();
             return;
+        }
+
+        if (autoCarryCheck)
+        {
+            autoCarryCheck = false;
+            if (TryAutoCarry())
+            {
+                return;
+            }
         }
 
         // 重い物は、引きずり終わるまで待つ（終わりは FixedUpdate が決める）。クリティカルの合図も、前へ投げるのも無い
@@ -1298,22 +1566,24 @@ public class SweeperReel : MonoBehaviour
     {
         int me = MyIndex;
 
-        // ---- 引っ張り合い（2026/11/24）：その間はホストが物資を動かす ----
-        bool inTug = supply.IsTugging && (supply.HookedByPlayerIndex == me || supply.TugChallenger == me);
+        // ---- 引っ張り合い（2026/11/24。2026/12/8 に何人でも）：その間はホストが物資を動かす ----
+        bool inTug = supply.IsTugging && supply.IsTugMember(me);
         if (inTug)
         {
             if (!tugging)
             {
-                EnterTug(null, supply.TugChallenger == me ? 1 : 0);
+                EnterTug(null);
             }
+            UpdateTugInput();
             return false;
         }
 
         if (tugging)
         {
-            // 決着した。自分が「つかんでいる人」のままなら勝ち（持ち主が移ってくるのを待つ）、違えば負け（光線が切れる）
+            // 自分が抜けた・決着した。引っ張り合いが終わって自分が「つかんでいる人」なら勝ち（持ち主が移ってくるのを待つ）、
+            // まだほかの人が引っ張り合っている・ほかの人が勝ったなら負け（光線が切れる）
             tugging = false;
-            if (supply.HookedByPlayerIndex == me)
+            if (!supply.IsTugging && supply.HookedByPlayerIndex == me)
             {
                 tugWonPending = true;
                 tugWonWait = 0f;
@@ -1380,6 +1650,7 @@ public class SweeperReel : MonoBehaviour
                     EstimateCriticalWindow();
                 }
                 body.WakeUp();
+                autoCarryCheck = true;
                 return true;
             }
 
@@ -2123,10 +2394,9 @@ public class SweeperReel : MonoBehaviour
         LastResult = result;
         LastWasCritical = critical;
 
-        // 通信なしの引っ張り合いの最中に、ほかの理由（スタン・止められた）で手を離した：相手の勝ち。
-        // 相手がまだつかんでいるので、重力は戻さない（相手が離すときに戻す）
+        // 通信なしの引っ張り合いの最中に、自分から手を離した（キャンセル・スタン・止められた）：自分だけ抜ける（残りが1人ならその人の勝ち）。
+        // ほかの人がまだつかんでいるので、重力は戻さない（最後に離す人が戻す）
         SupplyTug abandonedTug = tugging ? localTug : null;
-        int abandonedSide = tugSide;
         if (abandonedTug != null)
         {
             gravityCut = false;
@@ -2164,14 +2434,15 @@ public class SweeperReel : MonoBehaviour
         heavyRemaining = 0f;
         distanceMode = false;
         carrying = false;
+        autoCarryCheck = false;
         windowStart = CriticalStartSeconds;
         windowLength = criticalLength;
         hasLastStep = false;
         strain = 0f;
         pierceTime = 0f;
 
-        // 片づけ終わってから、相手の勝ちを知らせる（相手はいつもの引き寄せに戻る）
-        abandonedTug?.Abandon(abandonedSide);
+        // 片づけ終わってから、抜けたことを知らせる（残りが1人なら、その人がいつもの引き寄せに戻る）
+        abandonedTug?.Leave(this);
     }
 
     /// <summary>巻き取っている物資にエフェクトを出し、出したことを知らせる（オンラインではほかの人の画面にも出る）。</summary>
