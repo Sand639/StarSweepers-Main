@@ -761,7 +761,8 @@ public class SweeperShooter : MonoBehaviour
             return;
         }
 
-        float scale = reel.IsHeavyDrag ? heavyReelMoveScale : reelMoveScale;
+        // 引っ張り合いのパターン C（レバガチャ）は、スティックを引く力に使うので歩かない（2026/12/8）
+        float scale = reel.TugLocksMovement ? 0f : reel.IsHeavyDrag ? heavyReelMoveScale : reelMoveScale;
         mover.MoveLocked = scale <= 0f;
         mover.MoveSpeedScale = scale;
         mover.TurnSpeedLimit = reel.IsHeavyDrag ? heavyTurnSpeed / reel.HeavyWeight : float.PositiveInfinity;

@@ -112,6 +112,7 @@ public partial class SpaceJunkSession
             case PlayerBehaviorStep.Aim: return behaviorAim;
             case PlayerBehaviorStep.Fire: return behaviorFire;
             case PlayerBehaviorStep.Pull: return behaviorPull;
+            case PlayerBehaviorStep.Tug: return behaviorTug;
             default: return behaviorThrow;
         }
     }
@@ -122,7 +123,7 @@ public partial class SpaceJunkSession
         return (PlayerBehaviorPattern)BehaviorVariable(step).Value;
     }
 
-    /// <summary>いまの4つのパターンを、まとめて写す。</summary>
+    /// <summary>いまのパターン（全部の段階）を、まとめて写す。</summary>
     public PlayerBehaviorPattern[] CopyBehaviors()
     {
         PlayerBehaviorPattern[] values = new PlayerBehaviorPattern[PlayerBehavior.StepCount];
@@ -156,7 +157,7 @@ public partial class SpaceJunkSession
         ServerApplyBehaviors(values, true);
     }
 
-    /// <summary>4つのパターンを決まりに合わせて配る。<paramref name="remember"/> が true なら、このPCに保存する。</summary>
+    /// <summary>全部の段階のパターンを決まりに合わせて配る。<paramref name="remember"/> が true なら、このPCに保存する。</summary>
     private void ServerApplyBehaviors(PlayerBehaviorPattern[] values, bool remember)
     {
         PlayerBehavior.Normalize(values);

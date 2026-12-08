@@ -246,6 +246,16 @@ public class PlayerInputSource : MonoBehaviour
         : (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame)
           || (Gamepad.current != null && Gamepad.current.rightTrigger.wasPressedThisFrame);
 
+    /// <summary>
+    /// 引っ張り合いから抜ける（キャンセル）ボタンが押された瞬間か（2026/12/8・小野田さん「右クリック／LT」）。
+    /// 光線を撃つボタン（左クリック／RT）とは別のボタン。単体操作は右クリック／LT、席では Aim ボタン（右クリック／もう片方のトリガー）、ボットは「投げる」ボタン。
+    /// </summary>
+    public bool TugCancelPressed => UsesVirtual ? Virtual.ThrowPressed
+        : UsesSeat
+        ? SeatPressed(InputSeatButton.Aim)
+        : (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame)
+          || (Gamepad.current != null && Gamepad.current.leftTrigger.wasPressedThisFrame);
+
     /// <summary>「投げる」ボタンが離された瞬間か。</summary>
     public bool ThrowReleased => UsesVirtual ? Virtual.ThrowReleased
         : UsesSeat

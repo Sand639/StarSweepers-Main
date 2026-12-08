@@ -1,45 +1,45 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// **引っ張り合い（2人が同じ物資を光線でつかんだとき）の物理。**（2026/11/24・小野田さんの依頼）
+/// **引っ張り合い（何人かが同じ物資を光線でつかんだとき）の物理。**（2026/11/24・小野田さんの依頼。2026/12/8 に何人でも・パターン A／B／C）
 ///
-/// 2本の光線を「プレイヤーの手から物資へ張ったばね」と考え、物資に2つの力を加えて動かす。
+/// 光線を「プレイヤーの手から物資へ張ったばね」と考え、**参加している全員**の引く力を足して物資を動かす。
+/// 引く力の決め方は、ロビーコンソールの「5 引っ張り合い」のパターンで変わる（<see cref="Settings.pattern"/>）。
 ///
-/// | 力 | 中身 |
+/// | パターン | 引く力 |
 /// | --- | --- |
-/// | いつもの引く力 | 自分のほうへ Base Pull（m/秒²） |
-/// | 引っぱり下がる | 物資から離れる向きに歩いた速さ × Yank Gain |
-/// | 振り回す | 体を回す速さ（光線の先の速さ。Max Swing Tip まで）× Swing Gain。物資を横へ振る力（Swing Side）も足す |
+/// | **A 物理量**（前からの作り） | いつもの Base Pull ＋ 物資から離れる向きに歩いた速さ × Yank Gain ＋ 体を回す速さ（光線の先の速さ）× Swing Gain。振り回すと物資を横へも振る（Swing Side） |
+/// | **B 連打** | いつもの Base Pull ＋ 引っ張るボタンを押す速さ（回/秒）× Mash Gain |
+/// | **C レバガチャ** | いつもの Base Pull ＋ スティック（WASD）を左右・上下に倒し返す速さ（回/秒）× Wiggle Gain |
 ///
-/// **どちらが切れるか**：光線ごとに「引きたいのに物資が離れていった距離」をためる。**先に Snap Strain を超えた側の光線が切れる**
-/// ＝相手のほうが力が強かったということ（いつもの「光線がちぎれる」と同じ考え）。
-/// どちらかの手前（Win Distance）まで来たら、引き寄せた側の勝ち。光線の長さ（Max Length）を超えて離れた側も切れる。
-/// Max Seconds たっても決まらなければ、両方切れる。
+/// B・C の「押す速さ」は、それぞれのプレイヤーの <see cref="SweeperReel"/> が数えて渡す（オンラインはホストへ送る）。
+///
+/// **どの光線が切れるか**：光線ごとに「引きたいのに物資が離れていった距離」をためる。**Snap Strain を超えた人の光線が切れて、抜ける**。
+/// ほかに、光線の長さ（Max Length）を超えて離れた人も抜ける。だれかの手前（Win Distance）まで来たら、その人の勝ち（ほかの全員が抜ける）。
+/// **最後の1人になったら、その人の勝ち**（いつもの引き寄せに戻る）。Max Seconds たっても決まらなければ、全員切れる（だれかが加わると数え直す）。
+///
+/// **バトル**：違うチームの人が混ざっている間は <see cref="IsBattle"/> が true。この間は自分から手を離せない（キャンセルできない）。
+/// 味方どうしだけなら、引っ張るのをやめて抜けられる（<see cref="Leave"/>）。チームが分からない人（-1。通信なし）は、いつも相手チームとみなす。
 ///
 /// 誰が動かすか：通信なしならこのPC、オンラインなら**ホスト**（<see cref="NetSupply"/> が持ち主を取り戻してから始める）。
-/// 両方のプレイヤーの位置と向きは、ホストにも届いているので、追加の通信は要らない。
 /// 詳しくは `Documents/機能ドキュメント/引っ張り合い.md`。
 /// </summary>
 public class SupplyTug : MonoBehaviour
 {
-    /// <summary>終わり方：つかんでいた人の光線が切れた（後から来た人の勝ち）。</summary>
-    public const int HolderLost = 0;
-
-    /// <summary>終わり方：後から来た人の光線が切れた（つかんでいた人の勝ち）。</summary>
-    public const int ChallengerLost = 1;
-
-    /// <summary>終わり方：決着がつかず、両方切れた。</summary>
-    public const int BothLost = 2;
-
     /// <summary>引っ張り合いの値（つかんでいた人の <see cref="SweeperReel"/> のインスペクターから渡す）。</summary>
     [System.Serializable]
     public struct Settings
     {
+        public PlayerBehaviorPattern pattern;
         public float basePull;
         public float yankGain;
         public float swingGain;
         public float maxSwingTip;
         public float swingSide;
+        public float mashGain;
+        public float wiggleGain;
+        public float maxEffort;
         public float drag;
         public float maxSpeed;
         public float snapStrain;
@@ -50,42 +50,105 @@ public class SupplyTug : MonoBehaviour
         public float handHeight;
     }
 
-    private struct Side
+    /// <summary>参加している1人ぶん。</summary>
+    private class Side
     {
+        public object key;
         public Transform body;
+        public int team;
+        public System.Func<float> effort;
         public Vector3 lastPosition;
         public float lastYaw;
         public float strain;
+        public Vector3 toward;
+        public float distance;
     }
 
     private HookableObject item;
     private Rigidbody body;
     private Settings settings;
-    private Side[] sides;
-    private System.Action<int> onEnd;
+    private readonly List<Side> sides = new List<Side>();
+    private readonly List<object> losers = new List<object>();
+    private readonly List<Side> dropping = new List<Side>();
+    private System.Action<SupplyTug, object> onLost;
+    private System.Action<SupplyTug, object> onWon;
     private float startTime;
     private float holdY;
     private Vector3 velocity;
     private bool running;
 
-    // 毎ステップ作らないよう使い回す入れ物（光線ごとの、物資からプレイヤーへの向きと距離）
-    private readonly Vector3[] towards = new Vector3[2];
-    private readonly float[] distances = new float[2];
-
     /// <summary>いま引っ張り合いの最中か。</summary>
     public bool IsRunning => running;
 
-    /// <summary>光線ごとのたまった力（0 がつかんでいた人、1 が後から来た人）。0〜Snap Strain。表示・テスト用。</summary>
-    public float StrainOf(int side) => sides != null && side >= 0 && side < sides.Length ? sides[side].strain : 0f;
+    /// <summary>いま参加している人数。</summary>
+    public int Count => sides.Count;
+
+    /// <summary>この引っ張り合いのパターン（A 物理量／B 連打／C レバガチャ）。</summary>
+    public PlayerBehaviorPattern Pattern => settings.pattern;
 
     /// <summary>
-    /// 引っ張り合いを始める。物資に付いていた前の引っ張り合いは止める。
-    /// <paramref name="ended"/> は終わったときに、終わり方（<see cref="HolderLost"/> など）を渡して呼ばれる。
+    /// **バトル中か**（違うチームの人が混ざっている）。この間はキャンセルできない。チームが分からない人（-1）は相手チームとみなす。
     /// </summary>
-    public static SupplyTug Begin(HookableObject target, Transform holder, Transform challenger, Settings values,
-        System.Action<int> ended)
+    public bool IsBattle
     {
-        if (target == null || target.Body == null || holder == null || challenger == null)
+        get
+        {
+            for (int i = 0; i < sides.Count; i++)
+            {
+                for (int j = i + 1; j < sides.Count; j++)
+                {
+                    if (sides[i].team < 0 || sides[j].team < 0 || sides[i].team != sides[j].team)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>この引っ張り合いで抜けた人（光線が切れた・手を離した）。勝った人が決まったとき、負けのロックに使う。</summary>
+    public IReadOnlyList<object> Losers => losers;
+
+    /// <summary>いま参加している人の鍵（<see cref="Join"/> で渡したもの）。</summary>
+    public IEnumerable<object> Members
+    {
+        get
+        {
+            foreach (Side side in sides)
+            {
+                yield return side.key;
+            }
+        }
+    }
+
+    /// <summary>その人のたまった力（0〜Snap Strain）。参加していなければ 0。表示・テスト用。</summary>
+    public float StrainOf(object key)
+    {
+        Side side = Find(key);
+        return side != null ? side.strain : 0f;
+    }
+
+    /// <summary>その人のチーム（参加していなければ -1）。</summary>
+    public int TeamOf(object key)
+    {
+        Side side = Find(key);
+        return side != null ? side.team : -1;
+    }
+
+    /// <summary>その人が参加しているか。</summary>
+    public bool Contains(object key) => Find(key) != null;
+
+    /// <summary>
+    /// 引っ張り合いを始める（まだ誰もいない。<see cref="Join"/> で2人以上入れる）。物資に付いていた前の引っ張り合いは止める。
+    /// <paramref name="lost"/> はだれかが抜けたとき（光線が切れた・手を離した・体が消えた）、
+    /// <paramref name="won"/> は終わったとき（勝った人の鍵。全員切れたら null）に呼ばれる。負けた人には先に <paramref name="lost"/> が届く。
+    /// </summary>
+    public static SupplyTug Begin(HookableObject target, Settings values,
+        System.Action<SupplyTug, object> lost, System.Action<SupplyTug, object> won)
+    {
+        if (target == null || target.Body == null)
         {
             return null;
         }
@@ -99,11 +162,13 @@ public class SupplyTug : MonoBehaviour
         tug.item = target;
         tug.body = target.Body;
         tug.settings = values;
-        tug.onEnd = ended;
+        tug.onLost = lost;
+        tug.onWon = won;
         tug.startTime = Time.time;
         tug.holdY = target.Body.position.y;
         tug.velocity = Vector3.zero;
-        tug.sides = new[] { MakeSide(holder), MakeSide(challenger) };
+        tug.sides.Clear();
+        tug.losers.Clear();
         tug.running = true;
         tug.enabled = true;
         return tug;
@@ -116,37 +181,102 @@ public class SupplyTug : MonoBehaviour
         return tug != null && tug.running ? tug : null;
     }
 
-    private static Side MakeSide(Transform body)
+    /// <summary>
+    /// **引っ張り合いに加わる**（何人でも）。<paramref name="key"/> は人を見分ける物（通信なしは <see cref="SweeperReel"/>、オンラインは参加番号）。
+    /// <paramref name="effort"/> は B・C の「押す速さ（回/秒）」を返す（A では使わない。null なら 0）。だれかが加わると、時間切れを数え直す。
+    /// </summary>
+    public bool Join(object key, Transform puller, int team, System.Func<float> effort)
     {
-        return new Side { body = body, lastPosition = body.position, lastYaw = body.eulerAngles.y, strain = 0f };
+        if (!running || key == null || puller == null || Contains(key))
+        {
+            return false;
+        }
+
+        sides.Add(new Side
+        {
+            key = key,
+            body = puller,
+            team = team,
+            effort = effort,
+            lastPosition = puller.position,
+            lastYaw = puller.eulerAngles.y,
+        });
+        losers.Remove(key);
+        startTime = Time.time;
+        return true;
+    }
+
+    /// <summary>
+    /// **自分から手を離して抜ける**（キャンセル・スタン・止められたなど）。抜けた人には <c>lost</c> が届き、残りが1人ならその人の勝ちで終わる。
+    /// キャンセルしてよいか（<see cref="IsBattle"/> でないか）は呼ぶ側が決める（スタンで落としたときは、バトル中でも抜ける）。
+    /// </summary>
+    public void Leave(object key)
+    {
+        Side side = Find(key);
+        if (!running || side == null)
+        {
+            return;
+        }
+
+        Drop(side);
+        CheckEnd();
     }
 
     /// <summary>終わりの知らせを出さずに止める（物資が消えた・爆風で外されたなど）。</summary>
     public void Stop()
     {
         running = false;
-        onEnd = null;
+        onLost = null;
+        onWon = null;
+        sides.Clear();
         enabled = false;
     }
 
-    /// <summary>片方が自分から手を離した（スタンなど）。相手の勝ちで終わる。</summary>
-    public void Abandon(int side)
+    private Side Find(object key)
     {
-        if (!running)
+        foreach (Side side in sides)
+        {
+            if (Equals(side.key, key))
+            {
+                return side;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>その人を抜けさせて、知らせる。</summary>
+    private void Drop(Side side)
+    {
+        sides.Remove(side);
+        if (!losers.Contains(side.key))
+        {
+            losers.Add(side.key);
+        }
+        onLost?.Invoke(this, side.key);
+    }
+
+    /// <summary>残りが1人ならその人の勝ち、0人なら全員切れたとして終わる。</summary>
+    private void CheckEnd()
+    {
+        if (!running || sides.Count >= 2)
         {
             return;
         }
 
-        End(side == 0 ? HolderLost : ChallengerLost);
+        object winner = sides.Count == 1 ? sides[0].key : null;
+        Finish(winner);
     }
 
-    private void End(int result)
+    private void Finish(object winner)
     {
         running = false;
         enabled = false;
-        System.Action<int> ended = onEnd;
-        onEnd = null;
-        ended?.Invoke(result);
+        System.Action<SupplyTug, object> won = onWon;
+        onWon = null;
+        onLost = null;
+        sides.Clear();
+        won?.Invoke(this, winner);
     }
 
     private void FixedUpdate()
@@ -163,58 +293,79 @@ public class SupplyTug : MonoBehaviour
             return;
         }
 
-        float dt = Time.fixedDeltaTime;
-        int result = Step(dt);
-        if (result >= 0)
+        // 加わるのを待っている間（1人だけ）は動かさない
+        if (sides.Count < 2)
         {
-            End(result);
+            return;
         }
+
+        Step(Time.fixedDeltaTime);
     }
 
-    /// <summary>1ステップ進める。決着したら終わり方、まだなら -1。</summary>
-    private int Step(float dt)
+    /// <summary>1ステップ進める。決着したら終わりの知らせを出す。</summary>
+    private void Step(float dt)
     {
-        // どちらかの体がいなくなった（抜けた・消えた）ら、その人の負け
-        if (sides[0].body == null || !sides[0].body.gameObject.activeInHierarchy)
+        // 体がいなくなった（抜けた・消えた）人は抜ける
+        for (int i = sides.Count - 1; i >= 0 && running; i--)
         {
-            return HolderLost;
+            if (sides[i].body == null || !sides[i].body.gameObject.activeInHierarchy)
+            {
+                Drop(sides[i]);
+            }
         }
-        if (sides[1].body == null || !sides[1].body.gameObject.activeInHierarchy)
+        CheckEnd();
+        if (!running)
         {
-            return ChallengerLost;
+            return;
         }
 
         Vector3 itemPosition = body.position;
         Vector3 accel = Vector3.zero;
 
-        for (int i = 0; i < 2; i++)
+        foreach (Side side in sides)
         {
-            Transform puller = sides[i].body;
+            Transform puller = side.body;
             Vector3 anchor = puller.position + Vector3.up * settings.handHeight;
             Vector3 toward = anchor - itemPosition;
             toward.y = 0f;
             float distance = toward.magnitude;
             toward = distance > 0.001f ? toward / distance : Vector3.forward;
-            towards[i] = toward;
-            distances[i] = distance;
+            side.toward = toward;
+            side.distance = distance;
 
             // 体が動いた速さと、回った速さ（このステップぶん）
-            Vector3 moved = puller.position - sides[i].lastPosition;
+            Vector3 moved = puller.position - side.lastPosition;
             moved.y = 0f;
             Vector3 pullerVelocity = moved / dt;
             float yaw = puller.eulerAngles.y;
-            float yawRate = Mathf.DeltaAngle(sides[i].lastYaw, yaw) / dt;
-            sides[i].lastPosition = puller.position;
-            sides[i].lastYaw = yaw;
+            float yawRate = Mathf.DeltaAngle(side.lastYaw, yaw) / dt;
+            side.lastPosition = puller.position;
+            side.lastYaw = yaw;
 
-            // toward は物資からプレイヤーへの向きなので、同じ向きに動いている＝物資から離れている
-            float yank = Mathf.Max(0f, Vector3.Dot(pullerVelocity, toward));
-            float tipSpeed = Mathf.Min(Mathf.Abs(yawRate) * Mathf.Deg2Rad * distance, settings.maxSwingTip);
-            float pull = settings.basePull + settings.yankGain * yank + settings.swingGain * tipSpeed;
+            float pull = settings.basePull;
+            switch (settings.pattern)
+            {
+                case PlayerBehaviorPattern.B:
+                    pull += settings.mashGain * Effort(side);
+                    break;
+                case PlayerBehaviorPattern.C:
+                    pull += settings.wiggleGain * Effort(side);
+                    break;
+                default:
+                {
+                    // toward は物資からプレイヤーへの向きなので、同じ向きに動いている＝物資から離れている
+                    float yank = Mathf.Max(0f, Vector3.Dot(pullerVelocity, toward));
+                    float tipSpeed = Mathf.Min(Mathf.Abs(yawRate) * Mathf.Deg2Rad * distance, settings.maxSwingTip);
+                    pull += settings.yankGain * yank + settings.swingGain * tipSpeed;
 
-            // 振り回すと、物資は回した向きへ横にも振られる（真上から見て、回した向きの接線）
-            Vector3 tangent = Vector3.Cross(Vector3.up, toward) * -Mathf.Sign(yawRate);
-            accel += toward * pull + tangent * (settings.swingSide * settings.swingGain * tipSpeed);
+                    // 振り回すと、物資は回した向きへ横にも振られる（真上から見て、回した向きの接線）
+                    Vector3 tangent = Vector3.Cross(Vector3.up, toward) * -Mathf.Sign(yawRate);
+                    accel += tangent * (settings.swingSide * settings.swingGain * tipSpeed);
+                    break;
+                }
+            }
+
+            accel += toward * pull;
         }
 
         velocity += accel * dt;
@@ -227,54 +378,106 @@ public class SupplyTug : MonoBehaviour
         ApplyVelocity(dt);
 
         // 光線ごとに「引きたいのに離れていった距離」をためる
-        for (int i = 0; i < 2; i++)
+        foreach (Side side in sides)
         {
-            float coming = Vector3.Dot(velocity, towards[i]);
+            float coming = Vector3.Dot(velocity, side.toward);
             if (coming < 0f)
             {
-                sides[i].strain += -coming * dt;
+                side.strain += -coming * dt;
             }
             else
             {
-                sides[i].strain = Mathf.Max(0f, sides[i].strain - settings.strainRecovery * dt);
+                side.strain = Mathf.Max(0f, side.strain - settings.strainRecovery * dt);
             }
         }
 
-        // 決着：手前まで引き寄せた側の勝ち → 光線が伸びきった側の負け → たまった力が先に超えた側の負け → 時間切れ
-        if (distances[0] <= settings.winDistance)
-        {
-            return ChallengerLost;
-        }
-        if (distances[1] <= settings.winDistance)
-        {
-            return HolderLost;
-        }
-        if (settings.maxLength > 0f && distances[0] > settings.maxLength)
-        {
-            return HolderLost;
-        }
-        if (settings.maxLength > 0f && distances[1] > settings.maxLength)
-        {
-            return ChallengerLost;
-        }
+        Decide();
+    }
 
-        bool holderSnaps = sides[0].strain >= settings.snapStrain;
-        bool challengerSnaps = sides[1].strain >= settings.snapStrain;
-        if (holderSnaps || challengerSnaps)
+    /// <summary>B・C の「押す速さ（回/秒）」（上限 Max Effort）。</summary>
+    private float Effort(Side side)
+    {
+        float value = side.effort != null ? side.effort() : 0f;
+        return Mathf.Clamp(value, 0f, settings.maxEffort > 0f ? settings.maxEffort : float.PositiveInfinity);
+    }
+
+    /// <summary>決着を決める：手前まで引き寄せた人の勝ち → 光線が伸びきった人が抜ける → たまった力が超えた人が抜ける → 時間切れ。</summary>
+    private void Decide()
+    {
+        // 手前まで引き寄せた人がいれば、その人の勝ち（いちばん近い人）
+        Side nearest = null;
+        foreach (Side side in sides)
         {
-            if (holderSnaps && challengerSnaps)
+            if (side.distance <= settings.winDistance && (nearest == null || side.distance < nearest.distance))
             {
-                return sides[0].strain >= sides[1].strain ? HolderLost : ChallengerLost;
+                nearest = side;
             }
-            return holderSnaps ? HolderLost : ChallengerLost;
+        }
+        if (nearest != null)
+        {
+            dropping.Clear();
+            foreach (Side side in sides)
+            {
+                if (side != nearest)
+                {
+                    dropping.Add(side);
+                }
+            }
+            DropAll();
+            CheckEnd();
+            return;
         }
 
+        // 光線が伸びきった人・たまった力が超えた人は抜ける。全員が同時に超えたら、いちばんたまっていない人だけ残す
+        dropping.Clear();
+        Side least = null;
+        foreach (Side side in sides)
+        {
+            bool tooFar = settings.maxLength > 0f && side.distance > settings.maxLength;
+            bool snapped = side.strain >= settings.snapStrain;
+            if (tooFar || snapped)
+            {
+                dropping.Add(side);
+            }
+            if (!tooFar && (least == null || side.strain < least.strain))
+            {
+                least = side;
+            }
+        }
+        if (dropping.Count >= sides.Count && least != null)
+        {
+            dropping.Remove(least);
+        }
+        if (dropping.Count > 0)
+        {
+            DropAll();
+            CheckEnd();
+            if (!running)
+            {
+                return;
+            }
+        }
+
+        // 時間切れ：全員切れる
         if (settings.maxSeconds > 0f && Time.time - startTime >= settings.maxSeconds)
         {
-            return BothLost;
+            dropping.Clear();
+            dropping.AddRange(sides);
+            DropAll();
+            CheckEnd();
         }
+    }
 
-        return -1;
+    private void DropAll()
+    {
+        foreach (Side side in dropping)
+        {
+            if (running && sides.Contains(side))
+            {
+                Drop(side);
+            }
+        }
+        dropping.Clear();
     }
 
     /// <summary>決めた速さで物資を動かす。上下は、始めたときの高さより上なら落とし、下へは沈ませない（重力の設定に関係なく）。</summary>
