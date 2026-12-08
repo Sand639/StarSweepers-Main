@@ -1,5 +1,4 @@
 using UnityEngine;
-/// | <see cref="SweeperBodyOutline"/> | 体のまわりのチームの色の輪郭線（2026/12/8。光線の輪郭線は <see cref="LiquidBeam"/>） |
 
 /// <summary>
 /// **プレイヤー（本実装）のまとめ役。**（2026/10/27・小野田さんの仕様）
@@ -18,6 +17,7 @@ using UnityEngine;
 /// | <see cref="SweeperShooter"/> | 溜める・光線を伸ばす・当たったら巻き取りへ |
 /// | <see cref="SweeperReel"/> | 巻き取りと、前後への投げ・クリティカル |
 /// | <see cref="SweeperAnimation"/> | アニメーションの切り替え |
+/// | <see cref="SweeperBodyOutline"/> | 体のまわりのチームの色の輪郭線（2026/12/8。光線の輪郭線は <see cref="LiquidBeam"/>） |
 /// | <see cref="CharacterColorController"/> | 服の色（Hans さん作。チームの色はここから渡す） |
 /// | <see cref="FaceExpressionController"/> | 顔の表情とまばたき（Hans さん作） |
 ///

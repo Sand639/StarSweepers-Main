@@ -12,6 +12,7 @@ using UnityEngine;
 /// | 途中でボタンを押す | **後ろへ投げる。** 押した瞬間の位置から、プレイヤーの頭を越える放物線を描いて後ろへ飛ぶ |
 /// | 決まった瞬間（クリティカルの受付）に押す | **クリティカルプル。** 光が出て、もっと高く遠くへ飛ぶ。飛んでいる間はだれもつかめない（2026/11/24） |
 /// | 手前（Near Throw Distance）で押す | **両手で持って、向いている方向（前）へ投げる**（2026/11/24） |
+/// | つかんだ瞬間にもう手前（Near Throw Distance）にいる | **押さなくても**両手で持って投げる（撃つ1クリックだけで投げに入る。Auto Carry On Grab。2026/12/8） |
 /// | 最後まで押さない | 手前に着いたところで、**ふつうの引っ張りの強さで後ろへ引っ張り切る**（2026/11/24。前は前へ投げていた） |
 /// | ほかの人も同じ物をつかむ | **引っ張り合い**（<see cref="SupplyTug"/>。2026/11/24）。力で負けた側の光線が切れる |
 ///
@@ -177,6 +178,9 @@ public class SweeperReel : MonoBehaviour
     [Header("手前で押すと両手で持って投げる（2026/11/24）")]
     [Tooltip("押した瞬間、物資がプレイヤーの中心からこの距離（m）より近ければ、両手で持って向いている方向へ投げる（クリティカルの受付中はクリティカルを優先）。0 でしない")]
     [SerializeField] private float nearThrowDistance = 2.4f;
+
+    [Tooltip("ON：光線でつかんだ瞬間に、物資がもう投げる範囲（Near Throw Distance）の中にあれば、押さなくても両手で持って投げる（撃つ1クリックだけで投げに入る。2026/12/8・小野田さん）。距離で変わる操作（パターンB）では、前へ投げる範囲の中ならその場で投げる")]
+    [SerializeField] private bool autoCarryOnGrab = true;
 
     [Tooltip("両手で持つ位置：体の前へ何 m")]
     [SerializeField] private float carryForward = 0.75f;
@@ -425,6 +429,9 @@ public class SweeperReel : MonoBehaviour
 
     /// <summary>両手で持っている最中か（押してから投げるまで。2026/11/24）。</summary>
     private bool carrying;
+
+    /// <summary>つかんだ直後の1回だけ、投げる範囲の中かを確かめる（<see cref="autoCarryOnGrab"/>。2026/12/8）。</summary>
+    private bool autoCarryCheck;
 
     /// <summary>両手で持ち始めた時刻と、そのときの物資の位置。</summary>
     private float carryStartTime;
@@ -1013,6 +1020,9 @@ public class SweeperReel : MonoBehaviour
             item.Protect(grabLockSeconds);
         }
 
+        // 投げる範囲の中でつかんだら、次の Update で両手投げに入る（オンラインはホストに認められてから。2026/12/8）
+        autoCarryCheck = localHolder == null && supply == null;
+
         LightFuseIfBomb(target);
     }
 
@@ -1076,6 +1086,36 @@ public class SweeperReel : MonoBehaviour
 
         ThrowBack(critical);
         Finish(critical ? "クリティカル" : "後ろ", critical, false);
+    }
+
+    /// <summary>
+    /// **つかんだ瞬間に、物資がもう投げる範囲の中なら、押さなくても投げに入る**（2026/12/8・小野田さん「1回の左クリックで投げのモーションへ」）。
+    /// いつもの操作は両手で持って前へ投げる（<see cref="BeginCarry"/>）、距離で変わる操作は前へ投げる範囲ならその場で投げる。入ったら true。
+    /// </summary>
+    private bool TryAutoCarry()
+    {
+        if (!autoCarryOnGrab || !IsActive || heavy || carrying || tugging || waitingForClaim || body == null)
+        {
+            return false;
+        }
+
+        if (distanceMode)
+        {
+            if (FlatDistanceToPlayer() / BeamReach < throwZoneEnd && !InCriticalWindow)
+            {
+                PressByDistance();
+                return true;
+            }
+            return false;
+        }
+
+        if (nearThrowDistance > 0f && FlatDistanceToPlayer() <= nearThrowDistance)
+        {
+            BeginCarry();
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>両手で持ち始める。物資は両手の位置へ寄り、溜めのあと <see cref="ThrowCarry"/> で投げる。</summary>
@@ -1239,6 +1279,15 @@ public class SweeperReel : MonoBehaviour
             return;
         }
 
+        if (autoCarryCheck)
+        {
+            autoCarryCheck = false;
+            if (TryAutoCarry())
+            {
+                return;
+            }
+        }
+
         // 重い物は、引きずり終わるまで待つ（終わりは FixedUpdate が決める）。クリティカルの合図も、前へ投げるのも無い
         if (heavy)
         {
@@ -1380,6 +1429,7 @@ public class SweeperReel : MonoBehaviour
                     EstimateCriticalWindow();
                 }
                 body.WakeUp();
+                autoCarryCheck = true;
                 return true;
             }
 
@@ -2164,6 +2214,7 @@ public class SweeperReel : MonoBehaviour
         heavyRemaining = 0f;
         distanceMode = false;
         carrying = false;
+        autoCarryCheck = false;
         windowStart = CriticalStartSeconds;
         windowLength = criticalLength;
         hasLastStep = false;
