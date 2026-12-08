@@ -69,3 +69,10 @@ MonoBehaviour:
     sceneName: STAGE_RotatingBridge
     scenePath: Assets/Scenes/Stage/STAGE_RotatingBridge.unity
     goalMask: 10
+  - scene: {fileID: 102900000, guid: 26607ef0dc4156445830cee163756f47, type: 3}
+    showInLobby: 1
+    displayName: "\u9695\u77F3\u30AC\u30E9\u30B9\u30DE\u30C3\u30D7\uFF08\u4EEE\uFF09"
+    thumbnail: {fileID: 0}
+    sceneName: STAGE_MeteorGlass
+    scenePath: Assets/Scenes/Stage/STAGE_MeteorGlass.unity
+    goalMask: 10

@@ -333,6 +333,10 @@ public static class TempSpinProbe
         SpaceJunkRotatingFloor bar = Object.FindFirstObjectByType<SpaceJunkRotatingFloor>();
         int strikes = Object.FindObjectsByType<MeteorStrikeEvent>(FindObjectsSortMode.None).Length;
         int onBelt = HookableObject.All.Count(h => h != null && Physics.Raycast(h.transform.position + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 2f, ~0, QueryTriggerInteraction.Ignore) && (hit.collider.GetComponentInParent<SpaceJunkConveyor>() != null || hit.collider.GetComponentInParent<SpaceJunkConveyorCorner>() != null));
+        // ステージ5案（2026/12/8）：割れているガラスの数
+        int glassBroken = Object.FindObjectsByType<GravityGlassFloor>(FindObjectsSortMode.None).Count(g => g.State == GravityGlassFloor.FloorState.Broken);
+        int glassAll = Object.FindObjectsByType<GravityGlassFloor>(FindObjectsSortMode.None).Length;
+        if (glassAll > 0) Debug.Log($"[SPIN]   ガラス 割れている {glassBroken}/{glassAll} 枚・隕石={strikes}");
         if (center != null || bar != null || strikes > 0)
         {
             Debug.Log($"[SPIN]   真ん中のゴール={(center != null ? $"持ち主{center.OwnerTeam}（{center.GetComponent<SpaceJunkGoalSwitcher>().Turn}回目）" : "-")} 回転床={(bar != null ? bar.transform.eulerAngles.y.ToString("0") + "度" : "-")} 隕石={strikes} ベルトの上の物資={onBelt}");

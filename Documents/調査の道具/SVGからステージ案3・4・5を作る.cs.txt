@@ -1,4 +1,5 @@
 // 【道具の控え】大槻さんの設計図（ステージ案3_改1.svg・ステージ案4_改1.svg。最初は ステージ案3_1.svg・ステージ案4.svg）から、ベルトコンベアマップ（STAGE_Conveyor3）と回転マップ（STAGE_RotatingBridge）を作る。2026/12/8・Claude Code
+// 同じ日に、ステージ5案.svg から隕石ガラスマップ（STAGE_MeteorGlass）も作れるようにした（水色（aqua）＝合計3秒乗ると割れるガラス、ステージ全体を覆う赤＝どこにでも隕石）。
 //
 // 部品の決まりは オブジェクトデータ_04.svg：青＝床、濃い緑＝ゴール（輸送機）、水色（#21fffc）＝持ち主が入れ替わる真ん中のゴール、灰色＋黄緑の矢印＝ベルトコンベア（矢印の向きに流れる）、
 // 赤（#e50006・半透明）＝隕石落下地点、紫（#bd2aff）＝回転床（半透明の紫は回ったあとの場所なので読まない。黒丸のマスが回る中心）、赤（#ff172f）＝電車出現ポイント。
@@ -39,6 +40,7 @@ public static class TempStage34Builder
     {
         { "ステージ案3_改1.svg", "STAGE_Conveyor3", "ベルトコンベアマップ（仮）" },
         { "ステージ案4_改1.svg", "STAGE_RotatingBridge", "回転マップ（仮）" },
+        { "ステージ5案.svg", "STAGE_MeteorGlass", "隕石ガラスマップ（仮）" },
     };
 
     const float Cell = 3f; // 設計図の1マス（100px）＝ Hans さんの床1枚
@@ -60,6 +62,13 @@ public static class TempStage34Builder
     const float MeteorInterval = 6f;
     const float MeteorRadius = 3f; // 隕石落下地点は 2×2 マス（6m 四方）。その中だけに爆風が収まる大きさ
 
+    // ステージ5案：ステージ全体に隕石（「1秒間隔で2〜4個の隕石が抽選されてランダムな2×2のサイズで落ちてくる」）と、ガラス（「3秒間（累計）乗ると割れる」）
+    const float WideMeteorInterval = 1f;
+    const int WideMeteorMin = 2, WideMeteorMax = 4;
+    const float WideMeteorWarning = 2f; // 予告の秒数（ほかのマップは5秒。1秒ごとに落ちるので、5秒だと床の大半が予告で埋まる）
+    const float GlassStaySeconds = 3f;
+    const float GlassRespawnSeconds = 3f; // ほかのガラスマップと同じく、割れて3秒で戻る
+
     // ステージ案4：回転床（「真ん中の床が15秒周期で回転」）と列車
     const float RotateInterval = 15f;
     const float RotateSeconds = 1.5f;
@@ -72,7 +81,7 @@ public static class TempStage34Builder
     const string WarningMaterialPath = "Assets/Art/Materials/TrainWarning.mat";
     const string TrainMaterialPath = "Assets/Art/Materials/SpaceJunkTrain.mat";
 
-    enum Kind { Floor, Goal, CenterGoal, Belt, Rotating, Meteor, TrainSpawn, SpawnArea, Heavy, Bomb }
+    enum Kind { Floor, Goal, CenterGoal, Belt, Rotating, Meteor, TrainSpawn, SpawnArea, Heavy, Bomb, Glass }
 
     /// <summary>設計図の四角1つ（マス目の単位。col・row は左上、w・h は大きさ）。</summary>
     struct Tile
@@ -238,8 +247,7 @@ public static class TempStage34Builder
         Transform stage = FindRoot(scene, "Stage").transform;
         Transform ground = stage.Find("Ground");
         for (int i = ground.childCount - 1; i >= 0; i--) UnityEngine.Object.DestroyImmediate(ground.GetChild(i).gameObject);
-        Transform oldGlass = stage.Find("Glass");
-        if (oldGlass != null) UnityEngine.Object.DestroyImmediate(oldGlass.gameObject);
+        Transform glassParent = RecreateChild(stage, "Glass");
         // 前に作った真ん中のゴール（作り直すたびに増えないように）
         for (Transform old = stage.Find("Goal_Center"); old != null; old = stage.Find("Goal_Center")) UnityEngine.Object.DestroyImmediate(old.gameObject);
         Transform edgeParent = RecreateChild(stage, "Edges");
@@ -259,7 +267,27 @@ public static class TempStage34Builder
         }
 
         // 縁と角（動かない床・ゴール・ベルトの、何も無い側）。回転床は動くので、回転床の上に別に付ける
-        List<Tile> solid = tiles.FindAll(t => t.kind == Kind.Floor || t.kind == Kind.Goal || t.kind == Kind.CenterGoal || t.kind == Kind.Belt);
+        // ガラス（ステージ5案）：合計 Glass Stay Seconds 乗ると割れ、Glass Respawn Seconds で戻る
+        int glasses = 0;
+        GameObject glassPrefab = Load("Assets/Prefabs/Gimmick/GravityGlassFloor.prefab");
+        foreach (Tile t in tiles)
+        {
+            if (t.kind != Kind.Glass) continue;
+            GameObject glass = (GameObject)PrefabUtility.InstantiatePrefab(glassPrefab, glassParent);
+            Vector3 gc = Center(t);
+            glass.name = $"Glass_{t.col}_{t.row}";
+            glass.transform.position = new Vector3(gc.x, -0.15f, gc.z);
+            glass.transform.localScale = new Vector3(t.w * Cell, 0.3f, t.h * Cell);
+            SerializedObject gso = new SerializedObject(glass.GetComponent<GravityGlassFloor>());
+            gso.FindProperty("glasstype").enumValueIndex = (int)GravityGlassFloor.GlassType.StayTime;
+            gso.FindProperty("stayTime").floatValue = GlassStaySeconds;
+            gso.FindProperty("respawnSeconds").floatValue = GlassRespawnSeconds;
+            gso.FindProperty("breakGravity").floatValue = 0f;
+            gso.ApplyModifiedPropertiesWithoutUndo();
+            glasses++;
+        }
+
+        List<Tile> solid = tiles.FindAll(t => t.kind == Kind.Floor || t.kind == Kind.Goal || t.kind == Kind.CenterGoal || t.kind == Kind.Belt || t.kind == Kind.Glass);
         PlaceEdges(solid, edgeParent, edge, corner, out int edges, out int corners);
 
         // ゴール（西・東）
@@ -285,7 +313,9 @@ public static class TempStage34Builder
 
         // 隕石
         List<Tile> meteors = tiles.FindAll(t => t.kind == Kind.Meteor);
-        if (meteors.Count > 0) extra += "・" + PlaceMeteors(scene, meteors);
+        if (meteors.Exists(t => t.w > 2 || t.h > 2)) extra += "・" + PlaceWideMeteors(scene, meteors, tiles);
+        else if (meteors.Count > 0) extra += "・" + PlaceMeteors(scene, meteors);
+        if (glasses > 0) extra += $"・ガラス {glasses} 枚（合計 {GlassStaySeconds} 秒乗ると割れ、{GlassRespawnSeconds} 秒で戻る）";
 
         // 回転床
         List<Tile> rotating = tiles.FindAll(t => t.kind == Kind.Rotating);
@@ -348,7 +378,7 @@ public static class TempStage34Builder
         Snapshot(sceneName, (maxC - minC) * Cell, (maxR - minR) * Cell);
     }
 
-    static bool IsGround(Kind k) => k == Kind.Floor || k == Kind.Goal || k == Kind.CenterGoal || k == Kind.Belt || k == Kind.Rotating;
+    static bool IsGround(Kind k) => k == Kind.Floor || k == Kind.Goal || k == Kind.CenterGoal || k == Kind.Belt || k == Kind.Rotating || k == Kind.Glass;
 
     /// <summary>マス（の四角）の真ん中の、世界の位置（高さ 0）。</summary>
     static Vector3 Center(Tile t)
@@ -654,6 +684,43 @@ public static class TempStage34Builder
         return $"隕石落下地点 {areas.Count} か所（{MeteorInterval}秒ごとに1つ・半径 {MeteorRadius}m）";
     }
 
+    /// <summary>
+    /// ステージ5案：大きな赤い範囲の中の、**床（青・ガラス）が 2×2 そろっている所すべて**を落下地点の候補（MeteorArea 6m 四方）にし、
+    /// Wide Meteor Interval 秒ごとに Wide Meteor Min〜Max 個を、候補の中からかぶらないように選んで、その真ん中に落とす（＝ランダムな 2×2 マスに落ちる）。ゴールのマスは含めない。
+    /// </summary>
+    static string PlaceWideMeteors(UnityEngine.SceneManagement.Scene scene, List<Tile> regions, List<Tile> tiles)
+    {
+        HashSet<(int, int)> ground = new HashSet<(int, int)>();
+        foreach (Tile t in tiles)
+        {
+            if (t.kind != Kind.Floor && t.kind != Kind.Glass) continue;
+            for (int c = t.col; c < t.col + t.w; c++)
+                for (int r = t.row; r < t.row + t.h; r++)
+                    ground.Add((c, r));
+        }
+        List<Tile> marks = new List<Tile>();
+        HashSet<(int, int)> seen = new HashSet<(int, int)>();
+        foreach (Tile region in regions)
+        {
+            for (int c = region.col; c < region.col + region.w - 1; c++)
+                for (int r = region.row; r < region.row + region.h - 1; r++)
+                {
+                    if (!ground.Contains((c, r)) || !ground.Contains((c + 1, r)) || !ground.Contains((c, r + 1)) || !ground.Contains((c + 1, r + 1))) continue;
+                    if (seen.Add((c, r))) marks.Add(new Tile { kind = Kind.Meteor, col = c, row = r, w = 2, h = 2 });
+                }
+        }
+        PlaceMeteors(scene, marks);
+
+        MeteorManager manager = UnityEngine.Object.FindFirstObjectByType<MeteorManager>();
+        SerializedObject so = new SerializedObject(manager);
+        so.FindProperty("intervalSeconds").floatValue = WideMeteorInterval;
+        so.FindProperty("meteorsPerRound").intValue = WideMeteorMin;
+        so.FindProperty("meteorsPerRoundMax").intValue = WideMeteorMax;
+        so.FindProperty("warningSeconds").floatValue = WideMeteorWarning;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return $"隕石 ステージ全体（2×2 マスの落下地点の候補 {marks.Count} か所・{WideMeteorInterval}秒ごとに {WideMeteorMin}〜{WideMeteorMax} 個・予告 {WideMeteorWarning} 秒・半径 {MeteorRadius}m）";
+    }
+
     // ------------------------------------------------------------
     // 回転床（ステージ案4）
     // ------------------------------------------------------------
@@ -929,6 +996,7 @@ public static class TempStage34Builder
                 "#666" => r.box.width >= 90f && r.box.height >= 90f ? Kind.Belt : (Kind?)null, // 小さい灰色は手すり
                 "#bd2aff" => r.faded ? (Kind?)null : Kind.Rotating, // 半透明の紫は回ったあとの場所
                 "#e50006" => Kind.Meteor,
+                "aqua" => Kind.Glass,
                 "#ff172f" => Kind.TrainSpawn,
                 "#ff84b7" => Kind.SpawnArea,
                 "#0ddc00" => Kind.Heavy,
