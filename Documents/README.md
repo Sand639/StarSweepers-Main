@@ -4,7 +4,7 @@
 | --- | --- |
 | 製作者 | 大槻 海斗 |
 | 作成日 | 2026年8月28日（金） |
-| 最終更新日 | 2026年11月26日（木）　変更者：Claude Code |
+| 最終更新日 | 2026年12月8日（火）　変更者：Claude Code |
 | リポジトリ | https://github.com/Sand639/StarSweepers-Main （本制作用）　旧：https://github.com/Sand639/StarSweepers （保管用） |
 
 > ⚠️ **2026/11/4 に、本制作（宇宙ごみ集め）に必要な物だけを集めた、このリポジトリに移りました。**
@@ -258,7 +258,7 @@ StarSweepers-Main/                     ← リポジトリのルート
     │       ├── MainLoop/             タイトルとロビー（StarSweepersTitle・Lobby）
     │       ├── Stage/            ステージ（`STAGE_Simple`・`STAGE_Train` など。名前の付け方と一覧は `宇宙ごみのマップの作り方.md`）
     │       ├── HansStages/       Hansさんのステージ
-    │       └── Test/             機能ごとの検証用シーン（ビルドには含めない）。いまは `SceneTransitionTest`・`TeamScoreBarUITest`・`DebrisSetUITest`・`StageBarrierTest`・`GoalScoreEffectTest`・`HighValueRouletteUITest`・`ProceduralStarrySkyTest`・`GoalEffectTest`・`SweeperWhipTest`・`ElectricDebrisTest`・`MatchVictoryShowcaseTest`（ほかはメニューで作る）
+    │       └── Test/             機能ごとの検証用シーン（ビルドには含めない）。いまは `SceneTransitionTest`・`TeamScoreBarUITest`・`DebrisSetUITest`・`StageBarrierTest`・`GoalScoreEffectTest`・`HighValueRouletteUITest`・`ProceduralStarrySkyTest`・`GoalEffectTest`・`SweeperWhipTest`・`ElectricDebrisTest`・`MatchVictoryShowcaseTest`・`CameraShakeTest`（ほかはメニューで作る）
     ├── Packages/
     ├── steam_appid.txt           Steam のテスト用の App ID（480）。Steam の外で起動するときに使う
     └── ProjectSettings/
@@ -767,3 +767,4 @@ Unityは `.meta` ファイルで各アセットの参照を管理しているた
 | 11/26（木） | Claude Code | リポジトリ構成の図の `Resources/` に音の置き場所（`Audio/BGM`・`Audio/SE`）を、`Common/Settings` に音の係を足した（BGM とボタンの効果音を入れたため。小野田さんの依頼で `Resources/Audio` に置くと決めた）。ルールは変えていない |
 | 11/27（金） | Codex（依頼：ソウホイチョン） | 現在の起動・検証先を新しい StarSweepersTitle に更新 |
 | 12/3（木） | Codex（依頼：ソウホイチョン） | メンバー確認を繰り返さないよう、本人確認済みのGit表示名を追記 |
+| 12/8（火） | Claude Code（依頼：小野田 喬） | リポジトリ構成の図の `Test/` に、画面揺れの検証シーン `CameraShakeTest` を足した。ルールは変えていない |
