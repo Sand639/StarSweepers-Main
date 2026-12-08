@@ -622,6 +622,11 @@ public class SweeperShooter : MonoBehaviour
     public void SetColor(Color color)
     {
         teamColor = color;
+        // 光線のまわりに、プレイヤーの色の輪郭線を付ける（2026/12/8）
+        if (beam != null)
+        {
+            beam.SetOutlineColor(color);
+        }
         if (beam != null && phase != ShotPhase.Reeling)
         {
             beam.SetColor(IdleColor);

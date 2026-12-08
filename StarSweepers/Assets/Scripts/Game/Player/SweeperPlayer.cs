@@ -1,4 +1,5 @@
 using UnityEngine;
+/// | <see cref="SweeperBodyOutline"/> | 体のまわりのチームの色の輪郭線（2026/12/8。光線の輪郭線は <see cref="LiquidBeam"/>） |
 
 /// <summary>
 /// **プレイヤー（本実装）のまとめ役。**（2026/10/27・小野田さんの仕様）
@@ -64,6 +65,15 @@ public class SweeperPlayer : MonoBehaviour
     /// <summary>このプレイヤーの色（チームの色）。</summary>
     public Color TeamColor => useTeamColor ? SpaceJunkTeams.TeamColor(teamIndex) : customColor;
 
+    private void Awake()
+    {
+        // 体の輪郭線（2026/12/8）。プレハブに無ければここで付ける
+        if (GetComponent<SweeperBodyOutline>() == null)
+        {
+            gameObject.AddComponent<SweeperBodyOutline>();
+        }
+    }
+
     private void Start()
     {
         Apply();
@@ -104,6 +114,11 @@ public class SweeperPlayer : MonoBehaviour
         foreach (SweeperShooter shooter in GetComponentsInChildren<SweeperShooter>(true))
         {
             shooter.SetColor(color);
+        }
+
+        foreach (SweeperBodyOutline outline in GetComponentsInChildren<SweeperBodyOutline>(true))
+        {
+            outline.SetColor(color);
         }
 
         ApplySuitColor();
