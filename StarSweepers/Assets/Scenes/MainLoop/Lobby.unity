@@ -1227,9 +1227,8 @@ MonoBehaviour:
   - {fileID: 4064504829068434948, guid: 8372eff511e7c9c43934994eda8c3f87, type: 3}
   - {fileID: 4064504829068434948, guid: 2b601c61ea733f8489c2bb1422e5727f, type: 3}
   - {fileID: 4064504829068434948, guid: 53e2c94161c3cbc478b793b811ae3f6c, type: 3}
-  - {fileID: 4064504829068434948, guid: 43c9d434ae152154b952c7f0d8b1b910, type: 3}
   spawnIntervalSeconds: 3
-  maxCount: 6
+  maxCount: 10
 --- !u!1001 &330965191
 PrefabInstance:
   m_ObjectHideFlags: 0
