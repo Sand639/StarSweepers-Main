@@ -217,7 +217,9 @@ public class SweeperAnimationTests
             Animator animator = player.GetComponentInChildren<Animator>();
             // テストの場面にはカメラが無く、体が「見えていない」扱いで骨が動かないので、常に動かす
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-            box.transform.position = new Vector3(0f, 0.5f, 2f);
+            // 投げる範囲（プレハブの Near Throw Distance。12/3 に 2.4m → 1.5m）の内側に置く。決め打ちの 2m だと範囲の外になって落ちていた（2026/12/8）
+            float nearThrow = new SerializedObject(player.GetComponent<SweeperReel>()).FindProperty("nearThrowDistance").floatValue;
+            box.transform.position = new Vector3(0f, 0.5f, nearThrow * 0.8f);
             box.transform.localScale = Vector3.one * 0.5f;
             box.AddComponent<Rigidbody>();
             HookableObject hookable = box.AddComponent<HookableObject>();
