@@ -1,0 +1,919 @@
+// 【道具の控え】大槻さんの設計図（ステージ案3_1.svg・ステージ案4.svg）から、ベルトコンベアマップ（STAGE_Conveyor3）と回転マップ（STAGE_RotatingBridge）を作る。2026/12/8・Claude Code
+//
+// 部品の決まりは オブジェクトデータ_04.svg：青＝床、濃い緑＝ゴール（輸送機）、水色（#21fffc）＝持ち主が入れ替わる真ん中のゴール、灰色＋黄緑の矢印＝ベルトコンベア（矢印の向きに流れる）、
+// 赤（#e50006・半透明）＝隕石落下地点、紫（#bd2aff）＝回転床（半透明の紫は回ったあとの場所なので読まない。黒丸のマスが回る中心）、赤（#ff172f）＝電車出現ポイント。
+// 設計図には説明の文字や、床から離れた場所の電車出現ポイントもあるので、**床（青・緑・水色・灰色・紫）の外まわりの四角の真ん中をステージの真ん中（原点）にする**。
+//
+// 使い方：
+//   1. このファイルを Assets/Scripts/Game/Match/Editor/TempStage34Builder.cs として一時的に置く（Unity は閉じておく）
+//   2. 下の SvgDir（SVG の置き場所）と OutDir（画像と結果の書き出し先）を、自分のPCの場所に直す
+//   3. Unity.exe -batchmode -quit -projectPath … -executeMethod TempStage34Builder.Run      … シーンを作り直し、上からの画像を書き出す（-nographics は付けない）
+//   4. Unity.exe -batchmode -quit -projectPath … -executeMethod TempStage34Builder.Register … マップの一覧・ビルドの一覧に入れて点検する（初回だけでよい）
+//   5. Unity.exe -batchmode -quit -projectPath … -executeMethod TempStage34Builder.Report   … 開き直して保存し直し、通信の番号を確かめる（Run のあと毎回、別に起動して行う）
+//   6. 終わったら Assets に置いた .cs と .meta を消す（Assets の中にはコミットしない）
+//   起動に -onlyMap STAGE_Conveyor3 のように付けると、そのマップだけ作る。
+//
+// Run は、シーンがまだ無ければ STAGE_GlassChecker（ガラスマップ3）を複製して作り、すでにあれば中身だけ作り直す。
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml;
+using Unity.Netcode;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+public static class TempStage34Builder
+{
+    const string SvgDir = @"C:\Users\yziku\Desktop\StarSweepers\ステージ設計\SVG\";
+    const string OutDir = @"C:\Users\yziku\AppData\Local\Temp\claude\6918af49c9fc72ff\6a5af132-3e26-418f-a06f-c531b68f657b\scratchpad\";
+    const string SourceScene = "Assets/Scenes/Stage/STAGE_GlassChecker.unity";
+    const string StageFolder = "Assets/Scenes/Stage/";
+
+    // { SVG のファイル名, シーンの名前, ロビーの名前 }
+    static readonly string[,] Maps =
+    {
+        { "ステージ案3_1.svg", "STAGE_Conveyor3", "ベルトコンベアマップ（仮）" },
+        { "ステージ案4.svg", "STAGE_RotatingBridge", "回転マップ（仮）" },
+    };
+
+    const float Cell = 3f; // 設計図の1マス（100px）＝ Hans さんの床1枚
+    const float FloorY = -0.25f;
+    const float EdgeY = FloorY;
+    const float CornerY = FloorY - 0.35f;
+    const float CornerOffset = 0.125f;
+
+    // 物資（ひし形ステージと同じくらい。設計図に物資スポーンエリアが無いので、床の上ならどこにでも出す）
+    const int MaxObjects = 30;
+    const int InitialSpawnCount = 9;
+    const float SpawnIntervalSeconds = 1f;
+    const int SpawnCountPerInterval = 2;
+
+    // ステージ案3：ベルトコンベア（「内側のベルトコンベアは外側より少し遅い」）と、真ん中のゴール（「10秒ごとに切り替わる」）と隕石
+    const float OuterBeltSpeed = 4f;
+    const float InnerBeltSpeed = 3f;
+    const float CenterGoalSwitchSeconds = 10f;
+    const float MeteorInterval = 6f;
+    const float MeteorRadius = 3f; // 隕石落下地点は 2×2 マス（6m 四方）。その中だけに爆風が収まる大きさ
+
+    // ステージ案4：回転床（「真ん中の床が15秒周期で回転」）と列車
+    const float RotateInterval = 15f;
+    const float RotateSeconds = 1.5f;
+    const float TrainInterval = 4f;
+    static readonly Vector2Int TrainCount = new Vector2Int(1, 2);
+    // 列車の吹っ飛ばし（電車の交差点で大槻さんが調整した値と同じ）
+    const float TrainSide = 42f, TrainForward = 80f, TrainLift = 6f;
+
+    const string WarningMaterialPath = "Assets/Art/Materials/TrainWarning.mat";
+    const string TrainMaterialPath = "Assets/Art/Materials/SpaceJunkTrain.mat";
+
+    enum Kind { Floor, Goal, CenterGoal, Belt, Rotating, Meteor, TrainSpawn, SpawnArea, Heavy, Bomb }
+
+    /// <summary>設計図の四角1つ（マス目の単位。col・row は左上、w・h は大きさ）。</summary>
+    struct Tile
+    {
+        public Kind kind;
+        public int col, row, w, h;
+        public char arrow; // ベルトの向き（> < ^ v）
+        public bool origin; // 回転床の中心のマス
+    }
+
+    static readonly StringBuilder report = new StringBuilder();
+
+    static bool Wanted(int i)
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        for (int a = 0; a < args.Length - 1; a++)
+        {
+            if (args[a] == "-onlyMap") return Maps[i, 1] == args[a + 1];
+        }
+        return true;
+    }
+
+    public static void Run()
+    {
+        try
+        {
+            for (int i = 0; i < Maps.GetLength(0); i++)
+            {
+                if (Wanted(i)) Build(SvgDir + Maps[i, 0], Maps[i, 1]);
+            }
+        }
+        catch (Exception e)
+        {
+            report.AppendLine("ERROR " + e);
+            Debug.LogError(e);
+        }
+        File.WriteAllText(OutDir + "stage34_build_report.txt", report.ToString(), new UTF8Encoding(false));
+    }
+
+    public static void Register()
+    {
+        try
+        {
+            SpaceJunkMapList list = SpaceJunkMapListSetup.EnsureList();
+            for (int i = 0; i < Maps.GetLength(0); i++)
+            {
+                if (!Wanted(i)) continue;
+                string path = StageFolder + Maps[i, 1] + ".unity";
+                SpaceJunkMapListSetup.AddMap(path, true);
+                SerializedObject so = new SerializedObject(list);
+                SerializedProperty maps = so.FindProperty("maps");
+                for (int m = 0; m < maps.arraySize; m++)
+                {
+                    SerializedProperty entry = maps.GetArrayElementAtIndex(m);
+                    if (entry.FindPropertyRelative("scenePath").stringValue == path)
+                    {
+                        entry.FindPropertyRelative("displayName").stringValue = Maps[i, 2];
+                    }
+                }
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            EditorUtility.SetDirty(list);
+            AssetDatabase.SaveAssets();
+            list.RegisterInBuildSettings();
+
+            for (int i = 0; i < Maps.GetLength(0); i++)
+            {
+                if (!Wanted(i)) continue;
+                string path = StageFolder + Maps[i, 1] + ".unity";
+                EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                SpaceJunkSetup.VerifyMap(path);
+            }
+            SpaceJunkMapListSetup.RefreshGoalInfo();
+            AssetDatabase.SaveAssets();
+            report.AppendLine("REGISTER OK");
+        }
+        catch (Exception e)
+        {
+            report.AppendLine("ERROR " + e);
+            Debug.LogError(e);
+        }
+        File.WriteAllText(OutDir + "stage34_register_report.txt", report.ToString(), new UTF8Encoding(false));
+    }
+
+    /// <summary>開き直して保存し直し（写したゴールなどの通信の番号をファイルに入れる）、番号を書き出す。</summary>
+    public static void Report()
+    {
+        List<string> paths = new List<string> { SourceScene };
+        for (int i = 0; i < Maps.GetLength(0); i++)
+        {
+            if (Wanted(i)) paths.Add(StageFolder + Maps[i, 1] + ".unity");
+        }
+
+        foreach (string path in paths)
+        {
+            var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+            if (path != SourceScene)
+            {
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+            report.AppendLine(path);
+            foreach (NetworkObject no in UnityEngine.Object.FindObjectsByType<NetworkObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                SerializedObject so = new SerializedObject(no);
+                report.AppendLine($"  {no.name} hash={(uint)so.FindProperty("GlobalObjectIdHash").longValue}");
+            }
+        }
+        File.WriteAllText(OutDir + "stage34_hash_report.txt", report.ToString(), new UTF8Encoding(false));
+    }
+
+    // ------------------------------------------------------------
+    // 作る
+    // ------------------------------------------------------------
+
+    static float centerCol, centerRow; // 床の外まわりの四角の真ん中（マス目の単位）
+
+    static void Build(string svgPath, string sceneName)
+    {
+        List<Tile> tiles = ReadSvg(svgPath);
+
+        // 設計図では、ベルト・ゴール・回転床の下にも青い床が描いてあることがある。重なった青い床は置かない
+        // （ベルトの下に止まった床があると、物資が床にこすれてベルトで運ばれにくくなるため）
+        HashSet<(int, int)> covered = new HashSet<(int, int)>();
+        foreach (Tile t in tiles)
+        {
+            if (t.kind == Kind.Belt || t.kind == Kind.Goal || t.kind == Kind.CenterGoal || t.kind == Kind.Rotating)
+                for (int c = t.col; c < t.col + t.w; c++)
+                    for (int r = t.row; r < t.row + t.h; r++)
+                        covered.Add((c, r));
+        }
+        int removed = tiles.RemoveAll(t => t.kind == Kind.Floor && covered.Contains((t.col, t.row)));
+        if (removed > 0) report.AppendLine($"  重なっていた青い床 {removed} 枚は置かない");
+
+        // 床の外まわりの四角の真ん中を、ステージの真ん中にする
+        int minC = int.MaxValue, maxC = int.MinValue, minR = int.MaxValue, maxR = int.MinValue;
+        foreach (Tile t in tiles)
+        {
+            if (!IsGround(t.kind)) continue;
+            minC = Math.Min(minC, t.col); maxC = Math.Max(maxC, t.col + t.w);
+            minR = Math.Min(minR, t.row); maxR = Math.Max(maxR, t.row + t.h);
+        }
+        centerCol = (minC + maxC) * 0.5f;
+        centerRow = (minR + maxR) * 0.5f;
+
+        string dst = StageFolder + sceneName + ".unity";
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(dst) == null && !AssetDatabase.CopyAsset(SourceScene, dst))
+        {
+            throw new Exception("複製に失敗: " + dst);
+        }
+        var scene = EditorSceneManager.OpenScene(dst, OpenSceneMode.Single);
+
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.name == "BombPoints" || root.name == "HeavyDebrisPoint" || root.name == "TrainWaves" || root.name == "Conveyors" ||
+                root.name == "MeteorManager" || root.name == "MeteorAreas" || root.name == "RotatingBridge" ||
+                (root.name.StartsWith("SpawnZone_") && root.name != "SpawnZone_Center"))
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        Transform stage = FindRoot(scene, "Stage").transform;
+        Transform ground = stage.Find("Ground");
+        for (int i = ground.childCount - 1; i >= 0; i--) UnityEngine.Object.DestroyImmediate(ground.GetChild(i).gameObject);
+        Transform oldGlass = stage.Find("Glass");
+        if (oldGlass != null) UnityEngine.Object.DestroyImmediate(oldGlass.gameObject);
+        Transform edgeParent = RecreateChild(stage, "Edges");
+
+        GameObject platform = Load("Assets/Art/Models/SM_Platform.fbx");
+        GameObject transporter = Load("Assets/Art/Models/SM_Transporter.fbx");
+        GameObject edge = Load("Assets/Art/Models/SM_Edge.fbx");
+        GameObject corner = Load("Assets/Art/Models/SM_Corner.fbx");
+
+        // 床
+        int floors = 0;
+        foreach (Tile t in tiles)
+        {
+            if (t.kind != Kind.Floor) continue;
+            AddPlatform(platform, ground, Center(t), true);
+            floors++;
+        }
+
+        // 縁と角（動かない床・ゴール・ベルトの、何も無い側）。回転床は動くので、回転床の上に別に付ける
+        List<Tile> solid = tiles.FindAll(t => t.kind == Kind.Floor || t.kind == Kind.Goal || t.kind == Kind.CenterGoal || t.kind == Kind.Belt);
+        PlaceEdges(solid, edgeParent, edge, corner, out int edges, out int corners);
+
+        // ゴール（西・東）
+        List<Tile> goals = tiles.FindAll(t => t.kind == Kind.Goal);
+        List<Tile> west = goals.FindAll(g => g.col + g.w * 0.5f < centerCol);
+        List<Tile> east = goals.FindAll(g => g.col + g.w * 0.5f >= centerCol);
+        if (west.Count != 1 || east.Count != 1) throw new Exception($"ゴールが西 {west.Count}・東 {east.Count} 個です（1つずつのはず）");
+        Transform westArea = SetupGoal(stage, "West", west[0], transporter, 90f);
+        Transform eastArea = SetupGoal(stage, "East", east[0], transporter, 270f);
+
+        // 持ち主が入れ替わる真ん中のゴール
+        List<Tile> centers = tiles.FindAll(t => t.kind == Kind.CenterGoal);
+        string extra = "";
+        foreach (Tile c in centers)
+        {
+            SetupCenterGoal(stage, c, transporter, eastArea, westArea);
+            extra += "・真ん中のゴール（10秒ごとに持ち主が入れ替わる）";
+        }
+
+        // ベルトコンベア
+        List<Tile> belts = tiles.FindAll(t => t.kind == Kind.Belt);
+        if (belts.Count > 0) extra += "・" + PlaceBelts(scene, belts);
+
+        // 隕石
+        List<Tile> meteors = tiles.FindAll(t => t.kind == Kind.Meteor);
+        if (meteors.Count > 0) extra += "・" + PlaceMeteors(scene, meteors);
+
+        // 回転床
+        List<Tile> rotating = tiles.FindAll(t => t.kind == Kind.Rotating);
+        if (rotating.Count > 0) extra += "・" + PlaceRotatingBridge(scene, rotating, platform, edge, corner);
+
+        // 列車
+        List<Tile> trains = tiles.FindAll(t => t.kind == Kind.TrainSpawn);
+        if (trains.Count > 0) extra += "・" + PlaceTrains(scene, trains, minR, maxR);
+
+        // 物資：設計図に物資スポーンエリアがあればそこ、無ければ床（ベルト・回転床を含む）の外まわりの四角。どれも「真下に床がある所だけ」
+        List<Tile> areas = tiles.FindAll(t => t.kind == Kind.SpawnArea);
+        if (areas.Count == 0)
+        {
+            int aMinC = int.MaxValue, aMaxC = int.MinValue, aMinR = int.MaxValue, aMaxR = int.MinValue;
+            List<Tile> source = belts.Count > 0 ? belts : tiles.FindAll(t => IsGround(t.kind) && t.kind != Kind.Goal && t.kind != Kind.CenterGoal);
+            foreach (Tile t in source)
+            {
+                aMinC = Math.Min(aMinC, t.col); aMaxC = Math.Max(aMaxC, t.col + t.w);
+                aMinR = Math.Min(aMinR, t.row); aMaxR = Math.Max(aMaxR, t.row + t.h);
+            }
+            areas.Add(new Tile { kind = Kind.SpawnArea, col = aMinC, row = aMinR, w = aMaxC - aMinC, h = aMaxR - aMinR });
+        }
+        Transform zone = FindRoot(scene, "SpawnZone_Center").transform;
+        Vector3 zc = Center(areas[0]);
+        zone.SetPositionAndRotation(new Vector3(zc.x, 0f, zc.z), Quaternion.identity);
+        zone.localScale = new Vector3(areas[0].w * Cell, 1f, areas[0].h * Cell);
+
+        SpaceJunkSpawner spawner = UnityEngine.Object.FindFirstObjectByType<SpaceJunkSpawner>();
+        SerializedObject spawnerSo = new SerializedObject(spawner);
+        SerializedProperty zoneList = spawnerSo.FindProperty("spawnZones");
+        zoneList.arraySize = 1;
+        zoneList.GetArrayElementAtIndex(0).objectReferenceValue = zone;
+        spawnerSo.FindProperty("areaHalfSize").vector2Value = new Vector2(zone.localScale.x * 0.5f, zone.localScale.z * 0.5f);
+        spawnerSo.FindProperty("maxObjects").intValue = MaxObjects;
+        spawnerSo.FindProperty("initialSpawnCount").intValue = InitialSpawnCount;
+        spawnerSo.FindProperty("spawnIntervalSeconds").floatValue = SpawnIntervalSeconds;
+        spawnerSo.FindProperty("spawnCountPerInterval").intValue = SpawnCountPerInterval;
+        spawnerSo.FindProperty("requireGroundBelow").boolValue = true;
+        spawnerSo.ApplyModifiedPropertiesWithoutUndo();
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+
+        report.AppendLine($"{sceneName}: 床 {floors} 枚・縁 {edges} 本・角 {corners} 本・大きさ {(maxC - minC) * Cell}m×{(maxR - minR) * Cell}m・" +
+                          $"物資の範囲 {zone.localScale.x}m×{zone.localScale.z}m{extra}");
+        Snapshot(sceneName, (maxC - minC) * Cell, (maxR - minR) * Cell);
+    }
+
+    static bool IsGround(Kind k) => k == Kind.Floor || k == Kind.Goal || k == Kind.CenterGoal || k == Kind.Belt || k == Kind.Rotating;
+
+    /// <summary>マス（の四角）の真ん中の、世界の位置（高さ 0）。</summary>
+    static Vector3 Center(Tile t)
+    {
+        return CellToWorld(t.col + t.w * 0.5f, t.row + t.h * 0.5f, 0f);
+    }
+
+    /// <summary>マス目の座標（右へ col、下へ row）を世界の位置にする（上が北）。</summary>
+    static Vector3 CellToWorld(float col, float row, float y)
+    {
+        return new Vector3((col - centerCol) * Cell, y, (centerRow - row) * Cell);
+    }
+
+    static GameObject AddPlatform(GameObject platform, Transform parent, Vector3 center, bool collider)
+    {
+        GameObject floor = (GameObject)PrefabUtility.InstantiatePrefab(platform, parent);
+        floor.name = $"Floor_{center.x:0.#}_{center.z:0.#}";
+        Bounds mesh = floor.GetComponent<MeshFilter>().sharedMesh.bounds;
+        floor.transform.SetPositionAndRotation(new Vector3(center.x, -mesh.max.y, center.z), Quaternion.identity);
+        if (collider)
+        {
+            BoxCollider box = floor.AddComponent<BoxCollider>();
+            box.center = mesh.center;
+            box.size = mesh.size;
+        }
+        return floor;
+    }
+
+    // ------------------------------------------------------------
+    // ゴール
+    // ------------------------------------------------------------
+
+    static Transform SetupGoal(Transform stage, string side, Tile t, GameObject transporter, float rotY)
+    {
+        Transform group = stage.Find("Wall_" + side) ?? stage.Find("Goal_" + side);
+        if (group == null) throw new Exception("ゴールのまとまり（Wall_/Goal_" + side + "）がありません");
+        Transform area = group.Find("GoalArea_" + side);
+        for (int i = group.childCount - 1; i >= 0; i--)
+        {
+            if (group.GetChild(i) != area) UnityEngine.Object.DestroyImmediate(group.GetChild(i).gameObject);
+        }
+        Vector3 c = Center(t);
+        group.name = "Goal_" + side;
+        area.SetParent(null, true);
+        group.SetPositionAndRotation(new Vector3(c.x, 0f, c.z), Quaternion.identity);
+        area.SetParent(group, true);
+        SetupGoalArea(group, area, t, transporter, rotY, false);
+        return area;
+    }
+
+    /// <summary>真ん中のゴール：東のゴールを写したサブのゴールにして、持ち主を入れ替える部品を付ける（手すりは、開いている南だけしまう）。</summary>
+    static void SetupCenterGoal(Transform stage, Tile t, GameObject transporter, Transform eastArea, Transform westArea)
+    {
+        Transform group = new GameObject("Goal_Center").transform;
+        group.SetParent(stage, false);
+        Vector3 c = Center(t);
+        group.SetPositionAndRotation(new Vector3(c.x, 0f, c.z), Quaternion.identity);
+
+        Transform area = UnityEngine.Object.Instantiate(eastArea.gameObject, group).transform;
+        area.name = "GoalArea_Center";
+        SetupGoalArea(group, area, t, transporter, 180f, true);
+
+        SpaceJunkGoalSwitcher switcher = area.gameObject.AddComponent<SpaceJunkGoalSwitcher>();
+        SerializedObject so = new SerializedObject(switcher);
+        so.FindProperty("intervalSeconds").floatValue = CenterGoalSwitchSeconds;
+        so.FindProperty("goalIndexA").intValue = eastArea.GetComponent<SpaceJunkGoal>().GoalIndex;
+        so.FindProperty("goalIndexB").intValue = westArea.GetComponent<SpaceJunkGoal>().GoalIndex;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static void SetupGoalArea(Transform group, Transform goalArea, Tile t, GameObject transporter, float rotY, bool sub)
+    {
+        Vector3 center = Center(t);
+        goalArea.SetPositionAndRotation(new Vector3(center.x, 2.5f, center.z), Quaternion.identity);
+        BoxCollider trigger = goalArea.GetComponent<BoxCollider>();
+        trigger.center = Vector3.zero;
+        trigger.size = new Vector3(t.w * Cell, 5f, t.h * Cell);
+
+        GameObject visual = (GameObject)PrefabUtility.InstantiatePrefab(transporter, group);
+        visual.name = sub ? "SM_Transporter_" + goalArea.name.Replace("GoalArea_", "") : "SM_Transporter";
+        visual.transform.SetPositionAndRotation(new Vector3(center.x, FloorY, center.z), Quaternion.Euler(0f, rotY, 0f));
+        MeshCollider collider = visual.AddComponent<MeshCollider>();
+        collider.sharedMesh = visual.GetComponent<MeshFilter>().sharedMesh;
+        BoxCollider deck = visual.AddComponent<BoxCollider>();
+        deck.center = new Vector3(0f, 0.145f, 0f);
+        deck.size = new Vector3(3f, 0.29f, 3f);
+
+        // 手すり：設計図どおり、開いている1辺（前）だけしまい、残りの3辺は立てておく
+        SpaceJunkGoalFence fence = visual.AddComponent<SpaceJunkGoalFence>();
+        SerializedObject fenceSo = new SerializedObject(fence);
+        fenceSo.FindProperty("front").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Lower;
+        fenceSo.FindProperty("back").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Keep;
+        fenceSo.FindProperty("left").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Keep;
+        fenceSo.FindProperty("right").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Keep;
+        fenceSo.ApplyModifiedPropertiesWithoutUndo();
+
+        SerializedObject so = new SerializedObject(goalArea.GetComponent<SpaceJunkGoal>());
+        so.FindProperty("padRenderer").objectReferenceValue = visual.GetComponent<MeshRenderer>();
+        so.FindProperty("introVisual").objectReferenceValue = visual.transform;
+        so.FindProperty("subGoal").boolValue = sub;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    // ------------------------------------------------------------
+    // ベルトコンベア（ステージ案3）
+    // ------------------------------------------------------------
+
+    /// <summary>
+    /// ベルトのマス1つにベルト1本（3m 四方）を、矢印の向きに置く。逆向きにはならない。
+    /// 真ん中からいちばん遠い輪（外側）は Outer Belt Speed、その内側の輪は Inner Belt Speed（「内側は外側より少し遅い」）。
+    /// </summary>
+    static string PlaceBelts(UnityEngine.SceneManagement.Scene scene, List<Tile> belts)
+    {
+        GameObject prefab = Load("Assets/Prefabs/Gimmick/ConveyorBelt.prefab");
+        GameObject root = new GameObject("Conveyors");
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, scene);
+
+        int ring(Tile t) => (int)Mathf.Max(Mathf.Abs(t.col + 0.5f - centerCol), Mathf.Abs(t.row + 0.5f - centerRow));
+        int outer = 0;
+        foreach (Tile t in belts) outer = Math.Max(outer, ring(t));
+
+        int outerCount = 0, innerCount = 0;
+        foreach (Tile t in belts)
+        {
+            float rotY = t.arrow switch { '>' => 90f, '<' => 270f, '^' => 0f, 'v' => 180f, _ => throw new Exception($"ベルト ({t.col},{t.row}) に矢印がありません") };
+            bool isOuter = ring(t) == outer;
+            GameObject belt = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root.transform);
+            belt.name = $"Belt_{(isOuter ? "Outer" : "Inner")}_{t.col}_{t.row}";
+            Vector3 c = Center(t);
+            belt.transform.SetPositionAndRotation(new Vector3(c.x, 0f, c.z), Quaternion.Euler(0f, rotY, 0f));
+            SerializedObject so = new SerializedObject(belt.GetComponent<SpaceJunkConveyor>());
+            so.FindProperty("speed").floatValue = isOuter ? OuterBeltSpeed : InnerBeltSpeed;
+            so.FindProperty("reverseIntervalSeconds").floatValue = 0f;
+            so.FindProperty("beltSize").vector3Value = new Vector3(Cell, 0.5f, Cell);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            if (isOuter) outerCount++; else innerCount++;
+        }
+        return $"ベルト 外側 {outerCount} 本（{OuterBeltSpeed}m/秒）・内側 {innerCount} 本（{InnerBeltSpeed}m/秒）";
+    }
+
+    // ------------------------------------------------------------
+    // 隕石（ステージ案3）
+    // ------------------------------------------------------------
+
+    static string PlaceMeteors(UnityEngine.SceneManagement.Scene scene, List<Tile> marks)
+    {
+        GameObject areaPrefab = Load("Assets/Prefabs/Gimmick/Meteor/MeteorArea.prefab");
+        GameObject managerPrefab = Load("Assets/Prefabs/Gimmick/Meteor/MeteorManager.prefab");
+
+        GameObject parent = new GameObject("MeteorAreas");
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(parent, scene);
+        List<MeteorArea> areas = new List<MeteorArea>();
+        foreach (Tile t in marks)
+        {
+            GameObject area = (GameObject)PrefabUtility.InstantiatePrefab(areaPrefab, parent.transform);
+            area.name = $"MeteorArea_{t.col}_{t.row}";
+            Vector3 c = Center(t);
+            area.transform.SetPositionAndRotation(new Vector3(c.x, 0.1f, c.z), Quaternion.identity);
+            area.transform.localScale = Vector3.one;
+            BoxCollider box = area.GetComponent<BoxCollider>();
+            box.center = Vector3.zero;
+            box.size = new Vector3(t.w * Cell, 0.2f, t.h * Cell);
+            areas.Add(area.GetComponent<MeteorArea>());
+        }
+
+        GameObject manager = (GameObject)PrefabUtility.InstantiatePrefab(managerPrefab, scene);
+        manager.name = "MeteorManager";
+        SerializedObject so = new SerializedObject(manager.GetComponent<MeteorManager>());
+        so.FindProperty("intervalSeconds").floatValue = MeteorInterval;
+        so.FindProperty("meteorsPerRound").intValue = 1;
+        so.FindProperty("spawnAtAreaCenter").boolValue = true;
+        so.FindProperty("impactRadius").floatValue = MeteorRadius;
+        SerializedProperty list = so.FindProperty("activeAreas");
+        list.arraySize = areas.Count;
+        for (int i = 0; i < areas.Count; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = areas[i];
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return $"隕石落下地点 {areas.Count} か所（{MeteorInterval}秒ごとに1つ・半径 {MeteorRadius}m）";
+    }
+
+    // ------------------------------------------------------------
+    // 回転床（ステージ案4）
+    // ------------------------------------------------------------
+
+    /// <summary>
+    /// 紫のマスを1枚の回転床（RotatingFloor.prefab。箱の当たり判定）にし、見た目は Hans さんの床と縁を子に並べる。
+    /// 回転床は大きさ（Scale）で乗っている人を運ぶ範囲が決まるので、子は親の大きさを打ち消す大きさにする。
+    /// </summary>
+    static string PlaceRotatingBridge(UnityEngine.SceneManagement.Scene scene, List<Tile> cells, GameObject platform, GameObject edge, GameObject corner)
+    {
+        int minC = int.MaxValue, maxC = int.MinValue, minR = int.MaxValue, maxR = int.MinValue;
+        foreach (Tile t in cells)
+        {
+            minC = Math.Min(minC, t.col); maxC = Math.Max(maxC, t.col + t.w);
+            minR = Math.Min(minR, t.row); maxR = Math.Max(maxR, t.row + t.h);
+        }
+        if ((maxC - minC) * (maxR - minR) != cells.Count) throw new Exception("回転床が四角になっていません");
+
+        GameObject bar = (GameObject)PrefabUtility.InstantiatePrefab(Load("Assets/Prefabs/Gimmick/RotatingFloor.prefab"), scene);
+        bar.name = "RotatingBridge";
+        Vector3 c = CellToWorld((minC + maxC) * 0.5f, (minR + maxR) * 0.5f, -0.5f);
+        Vector3 scale = new Vector3((maxC - minC) * Cell, 1f, (maxR - minR) * Cell);
+        bar.transform.SetPositionAndRotation(c, Quaternion.identity);
+        bar.transform.localScale = scale;
+        MeshRenderer box = bar.GetComponent<MeshRenderer>();
+        if (box != null) box.enabled = false; // 見た目は子の床で出す（当たり判定の箱は残す）
+
+        SerializedObject so = new SerializedObject(bar.GetComponent<SpaceJunkRotatingFloor>());
+        so.FindProperty("intervalSeconds").floatValue = RotateInterval;
+        so.FindProperty("rotateSeconds").floatValue = RotateSeconds;
+        so.FindProperty("stepAngle").floatValue = 90f;
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        // 見た目：床と縁（いったん世界の位置に作ってから、回転床の子にする）
+        Transform temp = new GameObject("TempBridgeVisual").transform;
+        foreach (Tile t in cells) AddPlatform(platform, temp, Center(t), false);
+        PlaceEdges(cells, temp, edge, corner, out _, out _);
+        for (int i = temp.childCount - 1; i >= 0; i--)
+        {
+            Transform child = temp.GetChild(i);
+            child.SetParent(bar.transform, true);
+            Compensate(child, scale);
+        }
+        UnityEngine.Object.DestroyImmediate(temp.gameObject);
+        return $"回転床 {maxC - minC}×{maxR - minR} マス（{RotateInterval}秒ごとに90度・{RotateSeconds}秒かけて回る）";
+    }
+
+    /// <summary>大きさのある親の子を、元の大きさに見えるようにする（子は親に対して Y 軸まわりに 90 度単位でしか回っていない前提）。</summary>
+    static void Compensate(Transform child, Vector3 parentScale)
+    {
+        Vector3 axisX = child.localRotation * Vector3.right, axisY = child.localRotation * Vector3.up, axisZ = child.localRotation * Vector3.forward;
+        float Along(Vector3 axis) => Mathf.Abs(axis.x) * parentScale.x + Mathf.Abs(axis.y) * parentScale.y + Mathf.Abs(axis.z) * parentScale.z;
+        Vector3 world = child.position;
+        child.localScale = new Vector3(1f / Along(axisX), 1f / Along(axisY), 1f / Along(axisZ));
+        child.position = world;
+    }
+
+    // ------------------------------------------------------------
+    // 列車（ステージ案4）
+    // ------------------------------------------------------------
+
+    /// <summary>
+    /// 電車出現ポイントから線路を作る（縦の線路だけ。床の上か下にある物）。同じ列の範囲で上と下の両方にあれば両方向、片方だけなら、そこから反対へ向かう一方通行。
+    /// 幅が1マスより太い出現ポイントは、太い列車（線路の Scale の X が幅）。線路の長さは、出現ポイントから、ステージの真ん中をはさんだ反対の同じ距離まで。
+    /// </summary>
+    static string PlaceTrains(UnityEngine.SceneManagement.Scene scene, List<Tile> spawns, int floorMinR, int floorMaxR)
+    {
+        Dictionary<(int, int), List<Tile>> byColumns = new Dictionary<(int, int), List<Tile>>();
+        foreach (Tile t in spawns)
+        {
+            if (t.row >= floorMinR && t.row < floorMaxR) throw new Exception($"電車出現ポイント ({t.col},{t.row}) が床の上下にありません（横の線路はこの道具では作れない）");
+            var key = (t.col, t.w);
+            if (!byColumns.ContainsKey(key)) byColumns[key] = new List<Tile>();
+            byColumns[key].Add(t);
+        }
+
+        GameObject root = new GameObject("TrainWaves");
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, scene);
+        SpaceJunkTrainWaves waves = root.AddComponent<SpaceJunkTrainWaves>();
+        List<Transform> lanes = new List<Transform>(), oneWay = new List<Transform>();
+        string text = "";
+
+        List<(int, int)> keys = new List<(int, int)>(byColumns.Keys);
+        keys.Sort();
+        foreach (var key in keys)
+        {
+            List<Tile> ends = byColumns[key];
+            bool fromTop = ends.Exists(t => t.row < floorMinR);
+            bool fromBottom = ends.Exists(t => t.row >= floorMaxR);
+            float farthest = 0f;
+            foreach (Tile t in ends) farthest = Mathf.Max(farthest, Mathf.Abs(t.row + t.h * 0.5f - centerRow));
+
+            Transform lane = new GameObject($"Lane_V_{key.Item1}" + (key.Item2 > 1 ? $"_x{key.Item2}" : "")).transform;
+            lane.SetParent(root.transform, false);
+            Vector3 c = CellToWorld(key.Item1 + key.Item2 * 0.5f, centerRow, 0f);
+            lane.position = c;
+            bool bothWays = fromTop && fromBottom;
+            // 一方通行：上から出る列車は南へ（Z をマイナスへ）、下から出る列車は北へ
+            lane.rotation = bothWays || fromBottom ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f);
+            lane.localScale = new Vector3(key.Item2 > 1 ? key.Item2 * Cell : 1f, 1f, (farthest * 2f + 1f) * Cell);
+            lanes.Add(lane);
+            if (!bothWays) oneWay.Add(lane);
+            text += $" {lane.name}（{(bothWays ? "両方向" : fromTop ? "上から" : "下から")}・幅 {(key.Item2 > 1 ? key.Item2 * Cell : 3f)}m）";
+        }
+
+        SerializedObject so = new SerializedObject(waves);
+        SetArray(so.FindProperty("verticalLanes"), lanes);
+        SetArray(so.FindProperty("horizontalLanes"), new List<Transform>());
+        SetArray(so.FindProperty("oneWayLanes"), oneWay);
+        so.FindProperty("trainMaterial").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(TrainMaterialPath);
+        so.FindProperty("warningMaterial").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(WarningMaterialPath);
+        so.FindProperty("intervalSeconds").floatValue = TrainInterval;
+        so.FindProperty("verticalCount").vector2IntValue = TrainCount;
+        so.FindProperty("horizontalCount").vector2IntValue = new Vector2Int(0, 0);
+        so.FindProperty("playerSideSpeed").floatValue = TrainSide;
+        so.FindProperty("playerForwardSpeed").floatValue = TrainForward;
+        so.FindProperty("playerLift").floatValue = TrainLift;
+        so.FindProperty("objectSideSpeed").floatValue = TrainSide;
+        so.FindProperty("objectForwardSpeed").floatValue = TrainForward;
+        so.FindProperty("objectLift").floatValue = TrainLift;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return $"列車の線路 {lanes.Count} 本（{TrainInterval}秒ごとに {TrainCount.x}〜{TrainCount.y} 本）:" + text;
+    }
+
+    static void SetArray(SerializedProperty array, List<Transform> items)
+    {
+        array.arraySize = items.Count;
+        for (int i = 0; i < items.Count; i++) array.GetArrayElementAtIndex(i).objectReferenceValue = items[i];
+    }
+
+    // ------------------------------------------------------------
+    // 縁と角
+    // ------------------------------------------------------------
+
+    /// <summary>マスの何も無い側に縁（SM_Edge・3m）を、両どなりとも何も無い角に柱（SM_Corner）を置く（ガラスマップ・ひし形ステージと同じ置き方。ゴールのまわりには置かない）。</summary>
+    static void PlaceEdges(List<Tile> tiles, Transform parent, GameObject edge, GameObject corner, out int edgeCount, out int cornerCount)
+    {
+        HashSet<(int, int)> filled = new HashSet<(int, int)>();
+        foreach (Tile t in tiles)
+            for (int c = t.col; c < t.col + t.w; c++)
+                for (int r = t.row; r < t.row + t.h; r++)
+                    filled.Add((c, r));
+        bool Empty(int c, int r) => !filled.Contains((c, r));
+
+        int edges = 0, corners = 0;
+        HashSet<(int, int)> placed = new HashSet<(int, int)>();
+        foreach ((int c, int r) in filled)
+        {
+            Tile owner = tiles.Find(t => c >= t.col && c < t.col + t.w && r >= t.row && r < t.row + t.h);
+            if (owner.kind == Kind.Goal || owner.kind == Kind.CenterGoal) continue;
+
+            void Edge(float col, float row, float rotY)
+            {
+                GameObject piece = (GameObject)PrefabUtility.InstantiatePrefab(edge, parent);
+                piece.name = $"Edge_{col}_{row}";
+                piece.transform.SetPositionAndRotation(CellToWorld(col, row, EdgeY), Quaternion.Euler(0f, rotY, 0f));
+                edges++;
+            }
+            if (Empty(c - 1, r)) Edge(c, r + 0.5f, 0f);
+            if (Empty(c + 1, r)) Edge(c + 1, r + 0.5f, 180f);
+            if (Empty(c, r - 1)) Edge(c + 0.5f, r, 90f);
+            if (Empty(c, r + 1)) Edge(c + 0.5f, r + 1, 270f);
+
+            void Corner(int cx, int cy, int outX, int outY)
+            {
+                if (!placed.Add((cx, cy))) return;
+                Vector3 p = CellToWorld(cx, cy, CornerY) + new Vector3(outX * CornerOffset, 0f, -outY * CornerOffset);
+                GameObject post = (GameObject)PrefabUtility.InstantiatePrefab(corner, parent);
+                post.name = $"Corner_{cx}_{cy}";
+                post.transform.position = p;
+                corners++;
+            }
+            if (Empty(c - 1, r) && Empty(c, r - 1)) Corner(c, r, -1, -1);
+            if (Empty(c + 1, r) && Empty(c, r - 1)) Corner(c + 1, r, +1, -1);
+            if (Empty(c - 1, r) && Empty(c, r + 1)) Corner(c, r + 1, -1, +1);
+            if (Empty(c + 1, r) && Empty(c, r + 1)) Corner(c + 1, r + 1, +1, +1);
+        }
+        edgeCount = edges;
+        cornerCount = corners;
+    }
+
+    // ------------------------------------------------------------
+    // 設計図を読む
+    // ------------------------------------------------------------
+
+    /// <summary>
+    /// 設計図の四角をマス目にして読む。SVG を XML として読み、グループの半透明（opacity）を引き継ぐ（半透明の紫＝回転床の回ったあとの場所は読まない）。
+    /// rect の transform（回転・移動）は、四角の4つの角に当てて外まわりの四角にする。マス目のずれ（線の太さ・原点のずれ）は、床の四角の x・y の端数で合わせる。
+    /// ベルトの矢印（黄緑の三角形）は、三角形の2つの点がそろっている側が根元、残りの1点が先として向きを決める。
+    /// </summary>
+    static List<Tile> ReadSvg(string path)
+    {
+        string text = File.ReadAllText(path, Encoding.UTF8);
+        Dictionary<string, string> fills = new Dictionary<string, string>();
+        HashSet<string> translucent = new HashSet<string>();
+        foreach (Match m in Regex.Matches(text, @"\.(cls-\d+)\s*\{([^}]*)\}"))
+        {
+            Match f = Regex.Match(m.Groups[2].Value, @"fill:\s*([^;]+);");
+            if (f.Success) fills[m.Groups[1].Value] = f.Groups[1].Value.Trim().ToLowerInvariant();
+            Match o = Regex.Match(m.Groups[2].Value, @"opacity:\s*([\d.]+)");
+            if (o.Success && float.Parse(o.Groups[1].Value, CultureInfo.InvariantCulture) < 1f) translucent.Add(m.Groups[1].Value);
+        }
+
+        XmlDocument doc = new XmlDocument();
+        doc.LoadXml(text);
+
+        List<(string fill, Rect box, bool faded)> rects = new List<(string, Rect, bool)>();
+        List<(Vector2[] pts, string fill)> polys = new List<(Vector2[], string)>();
+        List<Vector2> circles = new List<Vector2>();
+
+        void Walk(XmlNode node, bool faded)
+        {
+            foreach (XmlNode child in node.ChildNodes)
+            {
+                if (!(child is XmlElement e)) continue;
+                string cls = e.GetAttribute("class");
+                string fill = cls.Length > 0 && fills.TryGetValue(cls, out string fv) ? fv : "black";
+                bool f = faded || (cls.Length > 0 && translucent.Contains(cls));
+                switch (e.LocalName)
+                {
+                    case "g": Walk(e, f); break;
+                    case "rect":
+                        float x = F(e, "x"), y = F(e, "y"), w = F(e, "width"), h = F(e, "height");
+                        rects.Add((fill, Transform(e.GetAttribute("transform"), new Rect(x, y, w, h)), f));
+                        break;
+                    case "polygon":
+                        string[] nums = e.GetAttribute("points").Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries);
+                        Vector2[] pts = new Vector2[nums.Length / 2];
+                        for (int i = 0; i < pts.Length; i++) pts[i] = new Vector2(P(nums[i * 2]), P(nums[i * 2 + 1]));
+                        polys.Add((pts, fill));
+                        break;
+                    case "circle":
+                        circles.Add(new Vector2(F(e, "cx"), F(e, "cy")));
+                        break;
+                }
+            }
+        }
+        Walk(doc.DocumentElement, false);
+
+        // マス目の端数（床の四角の x・y を100で割った余り）
+        float ox = 0f, oy = 0f;
+        foreach (var r in rects)
+        {
+            if (r.fill == "blue") { ox = Mathf.Repeat(r.box.x, 100f); oy = Mathf.Repeat(r.box.y, 100f); break; }
+        }
+        int Snap(float v, float o) => Mathf.RoundToInt((v - o) / 100f);
+
+        List<Tile> tiles = new List<Tile>();
+        foreach (var r in rects)
+        {
+            Kind? kind = r.fill switch
+            {
+                "blue" => Kind.Floor,
+                "#009245" => Kind.Goal,
+                "#21fffc" => Kind.CenterGoal,
+                "#666" => r.box.width >= 90f && r.box.height >= 90f ? Kind.Belt : (Kind?)null, // 小さい灰色は手すり
+                "#bd2aff" => r.faded ? (Kind?)null : Kind.Rotating, // 半透明の紫は回ったあとの場所
+                "#e50006" => Kind.Meteor,
+                "#ff172f" => Kind.TrainSpawn,
+                "#ff84b7" => Kind.SpawnArea,
+                "#0ddc00" => Kind.Heavy,
+                "black" => r.box.width >= 90f ? Kind.Bomb : (Kind?)null,
+                _ => null,
+            };
+            if (kind == null) continue;
+            int col = Snap(r.box.x, ox), row = Snap(r.box.y, oy);
+            int w = Math.Max(1, Snap(r.box.xMax, ox) - col), h = Math.Max(1, Snap(r.box.yMax, oy) - row);
+            tiles.Add(new Tile { kind = kind.Value, col = col, row = row, w = w, h = h });
+        }
+
+        // ベルトの矢印と、回転床の中心（黒丸）
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            Tile t = tiles[i];
+            if (t.kind == Kind.Belt)
+            {
+                foreach (var p in polys)
+                {
+                    if (p.fill != "lime" || p.pts.Length < 3) continue;
+                    Vector2 mid = (p.pts[0] + p.pts[1] + p.pts[2]) / 3f;
+                    if (Snap(mid.x - 50f, ox) != t.col || Snap(mid.y - 50f, oy) != t.row) continue;
+                    t.arrow = Arrow(p.pts);
+                }
+            }
+            if (t.kind == Kind.Rotating)
+            {
+                foreach (Vector2 c in circles)
+                {
+                    if (Snap(c.x - 50f, ox) == t.col && Snap(c.y - 50f, oy) == t.row) t.origin = true;
+                }
+            }
+            tiles[i] = t;
+        }
+        return tiles;
+    }
+
+    /// <summary>三角形の向き：x がそろっている2点が根元なら左右、y がそろっていれば上下。残りの1点が先（SVG の下は南）。</summary>
+    static char Arrow(Vector2[] p)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            Vector2 a = p[(i + 1) % 3], b = p[(i + 2) % 3], tip = p[i];
+            if (Mathf.Abs(a.x - b.x) < 0.5f) return tip.x > a.x ? '>' : '<';
+            if (Mathf.Abs(a.y - b.y) < 0.5f) return tip.y > a.y ? 'v' : '^';
+        }
+        throw new Exception("矢印の向きが分かりません");
+    }
+
+    /// <summary>"translate(a b) rotate(c)" を四角の4つの角に当てて、外まわりの四角を返す。</summary>
+    static Rect Transform(string transform, Rect r)
+    {
+        if (string.IsNullOrEmpty(transform)) return r;
+        Vector2 move = Vector2.zero;
+        float angle = 0f;
+        Match t = Regex.Match(transform, @"translate\(\s*([-\d.]+)[\s,]+([-\d.]+)\s*\)");
+        if (t.Success) move = new Vector2(P(t.Groups[1].Value), P(t.Groups[2].Value));
+        Match ro = Regex.Match(transform, @"rotate\(\s*([-\d.]+)\s*\)");
+        if (ro.Success) angle = P(ro.Groups[1].Value) * Mathf.Deg2Rad;
+        float cos = Mathf.Cos(angle), sin = Mathf.Sin(angle);
+        Vector2 min = new Vector2(float.MaxValue, float.MaxValue), max = new Vector2(float.MinValue, float.MinValue);
+        foreach (Vector2 c in new[] { new Vector2(r.xMin, r.yMin), new Vector2(r.xMax, r.yMin), new Vector2(r.xMin, r.yMax), new Vector2(r.xMax, r.yMax) })
+        {
+            Vector2 q = new Vector2(c.x * cos - c.y * sin, c.x * sin + c.y * cos) + move;
+            min = Vector2.Min(min, q);
+            max = Vector2.Max(max, q);
+        }
+        return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+    }
+
+    static float F(XmlElement e, string name) => e.HasAttribute(name) ? P(e.GetAttribute(name)) : 0f;
+    static float P(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+
+    static Transform RecreateChild(Transform parent, string name)
+    {
+        Transform old = parent.Find(name);
+        if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+        Transform made = new GameObject(name).transform;
+        made.SetParent(parent, false);
+        return made;
+    }
+
+    static GameObject FindRoot(UnityEngine.SceneManagement.Scene scene, string name)
+    {
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.name == name) return root;
+        }
+        throw new Exception("シーンに " + name + " がありません");
+    }
+
+    static GameObject Load(string path)
+    {
+        GameObject asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (asset == null) throw new Exception("読み込めません: " + path);
+        return asset;
+    }
+
+    /// <summary>真上・南の斜め上・ゴールの近くを撮る。回転床があれば、90度回したところも撮る（保存はしない）。</summary>
+    static void Snapshot(string sceneName, float width, float depth)
+    {
+        GameObject camObject = new GameObject("TempSnapshotCamera") { hideFlags = HideFlags.HideAndDontSave };
+        Camera cam = camObject.AddComponent<Camera>();
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.08f, 0.08f, 0.12f);
+        cam.farClipPlane = 300f;
+        const int W = 1280, H = 720;
+        RenderTexture rt = new RenderTexture(W, H, 24);
+        cam.targetTexture = rt;
+
+        cam.orthographic = true;
+        cam.orthographicSize = Mathf.Max(depth * 0.5f, width * 0.5f * H / W) + 1.5f;
+        cam.transform.SetPositionAndRotation(new Vector3(0f, 60f, 0f), Quaternion.Euler(90f, 0f, 0f));
+        Shoot(cam, rt, OutDir + sceneName + "_top.png");
+
+        SpaceJunkRotatingFloor bar = UnityEngine.Object.FindFirstObjectByType<SpaceJunkRotatingFloor>();
+        if (bar != null)
+        {
+            Quaternion keep = bar.transform.rotation;
+            bar.transform.rotation = Quaternion.Euler(0f, 90f, 0f) * keep;
+            Shoot(cam, rt, OutDir + sceneName + "_top90.png");
+            bar.transform.rotation = keep;
+        }
+
+        cam.orthographic = false;
+        cam.fieldOfView = 50f;
+        float back = Mathf.Max(width, depth) * 0.6f;
+        cam.transform.position = new Vector3(0f, back * 0.9f, -back);
+        cam.transform.LookAt(Vector3.zero);
+        Shoot(cam, rt, OutDir + sceneName + "_angle.png");
+
+        cam.targetTexture = null;
+        UnityEngine.Object.DestroyImmediate(rt);
+        UnityEngine.Object.DestroyImmediate(camObject);
+    }
+
+    static void Shoot(Camera cam, RenderTexture rt, string path)
+    {
+        cam.Render();
+        RenderTexture.active = rt;
+        Texture2D tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+        tex.Apply();
+        RenderTexture.active = null;
+        File.WriteAllBytes(path, tex.EncodeToPNG());
+        UnityEngine.Object.DestroyImmediate(tex);
+    }
+}

@@ -34,6 +34,10 @@ public class SpaceJunkTrainWaves : MonoBehaviour
     [Tooltip("左右から来る線路")]
     [SerializeField] private Transform[] horizontalLanes = new Transform[0];
 
+    [Tooltip("一方通行の線路（上の2つに入れた線路のうち、ここにも入れた物は、線路の Z の向きにだけ走る）。" +
+             "線路の Scale の X を 1 より大きくすると、その線路の列車の幅になる（太い列車）。2026/12/8・ステージ案4")]
+    [SerializeField] private Transform[] oneWayLanes = new Transform[0];
+
     [Header("来かた")]
     [Tooltip("何秒ごとに列車の波が来るか（0.2 秒まで短くできる。前の波の列車が走っている線路は、次の波では選ばない）")]
     [SerializeField] private float intervalSeconds = 5f;
@@ -93,6 +97,12 @@ public class SpaceJunkTrainWaves : MonoBehaviour
 
         /// <summary>いま走っている（予告中の）列車が、何回目の波のものか（変わったら hitThisRun を空にする）。</summary>
         public long runWave = long.MinValue;
+
+        /// <summary>線路の Z の向きにだけ走るか。</summary>
+        public bool oneWay;
+
+        /// <summary>この線路の列車の幅（m）。</summary>
+        public float width;
     }
 
     private readonly List<Lane> lanes = new List<Lane>();
@@ -125,19 +135,25 @@ public class SpaceJunkTrainWaves : MonoBehaviour
             return;
         }
 
-        Lane lane = new Lane { point = point, length = Mathf.Max(cellLength, Mathf.Abs(point.localScale.z)) };
+        Lane lane = new Lane
+        {
+            point = point,
+            length = Mathf.Max(cellLength, Mathf.Abs(point.localScale.z)),
+            oneWay = System.Array.IndexOf(oneWayLanes, point) >= 0,
+            width = Mathf.Abs(point.localScale.x) > 1.01f ? Mathf.Abs(point.localScale.x) : Mathf.Abs(trainSize.x),
+        };
 
         lane.body = GameObject.CreatePrimitive(PrimitiveType.Cube);
         lane.body.name = $"Train_{point.name}";
         Destroy(lane.body.GetComponent<Collider>()); // 当たりは OverlapBox で調べる。床や地図に入らないよう、当たり判定は持たせない
         lane.body.transform.SetParent(transform, false);
-        lane.body.transform.localScale = trainSize;
+        lane.body.transform.localScale = new Vector3(lane.width, trainSize.y, trainSize.z);
         if (trainMaterial != null) lane.body.GetComponent<MeshRenderer>().sharedMaterial = trainMaterial;
         lane.body.SetActive(false);
 
         lane.warning = new GameObject($"Warning_{point.name}", typeof(MeshFilter), typeof(MeshRenderer));
         lane.warning.transform.SetParent(transform, false);
-        lane.warning.GetComponent<MeshFilter>().sharedMesh = StripMesh(Mathf.Abs(trainSize.x), lane.length);
+        lane.warning.GetComponent<MeshFilter>().sharedMesh = StripMesh(lane.width, lane.length);
         lane.warningRenderer = lane.warning.GetComponent<MeshRenderer>();
         lane.warningRenderer.sharedMaterial = warningMaterial;
         lane.warningRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -363,6 +379,10 @@ public class SpaceJunkTrainWaves : MonoBehaviour
             int j = i + (int)(Next(ref state) % (ulong)(pool.Count - i));
             (pool[i], pool[j]) = (pool[j], pool[i]);
             float sign = (Next(ref state) & 1UL) == 0UL ? 1f : -1f;
+            if (lanes[pool[i]].oneWay)
+            {
+                sign = 1f; // 一方通行の線路は、線路の Z の向きにだけ走る（乱数は同じだけ使うので、ほかの線路の選ばれ方は変わらない）
+            }
             into.Add((pool[i], sign));
         }
     }
@@ -410,7 +430,7 @@ public class SpaceJunkTrainWaves : MonoBehaviour
     private void HitAround(Lane lane, Vector3 runDirection)
     {
         Transform body = lane.body.transform;
-        Collider[] hits = Physics.OverlapBox(body.position, trainSize * 0.5f, body.rotation, ~0, QueryTriggerInteraction.Ignore);
+        Collider[] hits = Physics.OverlapBox(body.position, new Vector3(lane.width, trainSize.y, trainSize.z) * 0.5f, body.rotation, ~0, QueryTriggerInteraction.Ignore);
 
         foreach (Collider hit in hits)
         {
