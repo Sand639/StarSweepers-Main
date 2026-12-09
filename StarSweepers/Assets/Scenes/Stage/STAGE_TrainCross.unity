@@ -6625,9 +6625,11 @@ MonoBehaviour:
   - {fileID: 80113968}
   - {fileID: 1436710060}
   - {fileID: 395857535}
+  oneWayLanes: []
   intervalSeconds: 1
   verticalCount: {x: 0, y: 2}
   horizontalCount: {x: 0, y: 1}
+  laneGroups: []
   warningSeconds: 1.5
   firstWaveDelaySeconds: 3
   moveSpeed: 45
@@ -6640,6 +6642,7 @@ MonoBehaviour:
   objectForwardSpeed: 80
   objectLift: 6
   trainMaterial: {fileID: 2100000, guid: 131eed6507f994d47b21b99ac2d5bbe0, type: 2}
+  trainModel: {fileID: 1938448712624671615, guid: 4c43fd287e468df43b6063b481f97503, type: 3}
   warningMaterial: {fileID: 2100000, guid: c3f9483c8adbff0488afe0fa0a7327d0, type: 2}
   cellLength: 3
   trailCells: 4
