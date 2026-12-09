@@ -1,0 +1,335 @@
+// ベルトの矢印を線に沿って流す（ConveyorArrowFlow）ための準備をまとめてする道具（2026/12/9）。
+// 使い方は `Documents/機能ドキュメント/ベルトの矢印を線に沿って流す.md`。
+// Unity を閉じた状態で（または別の worktree で）、このファイルを一時的に Assets/Scripts/Game/Gimmick/Editor/TempConveyorArrowSetup.cs として置き、
+//   Unity.exe -batchmode -quit -projectPath <StarSweepers> -executeMethod TempConveyorArrowSetup.Run -arrowOut <画像と結果の出力先> [-arrowSkipAssets] [-arrowSkipTestScene]
+// で動かす。終わったら .cs と .meta を消す。
+//
+// すること：
+//  1. 矢印の画像 T_ConveyorArrow の読み込み設定（透明を使う・端で止める）
+//  2. マテリアルを2つ作る：M_ConveyorArrow（矢印。M_Rail01 の写しに矢印の画像・透明の部分を切り抜く）、
+//     M_Rail01_NoArrow（矢印の無いベルトの面。M_Rail01 の写しで、画像を外して同じ灰色 55/255 にする）
+//  3. プレハブ ConveyorModel_〜 5つ：ベルトの面を M_Rail01_NoArrow にし、模様を流す ConveyorBeltScroll を外す
+//  4. シーン（ステージ案3・3B・ロビー）：使われなくなった上書きを消し、ConveyorArrows（ConveyorArrowFlow）を置く
+//  5. 検証用シーン Test/ConveyorArrowFlowTest をロビーのベルトから作る
+//  6. 各シーンで線を作って、矢印の数と線の形を書き、上から撮る（0秒と0.5秒後）
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public static class TempConveyorArrowSetup
+{
+    private const string ArrowTexturePath = "Assets/Art/Textures/Coveryor/T_ConveyorArrow.png";
+    private const string RailPath = "Assets/Art/Materials/M_Rail01.mat";
+    private const string ArrowMaterialPath = "Assets/Art/Materials/M_ConveyorArrow.mat";
+    private const string PlainRailPath = "Assets/Art/Materials/M_Rail01_NoArrow.mat";
+    private const string TestScenePath = "Assets/Scenes/Test/ConveyorArrowFlowTest.unity";
+
+    private static readonly string[] ModelPrefabs =
+    {
+        "Assets/Prefabs/Gimmick/ConveyorModel_RailStart.prefab",
+        "Assets/Prefabs/Gimmick/ConveyorModel_RailMid.prefab",
+        "Assets/Prefabs/Gimmick/ConveyorModel_RailEnd.prefab",
+        "Assets/Prefabs/Gimmick/ConveyorModel_TurnL.prefab",
+        "Assets/Prefabs/Gimmick/ConveyorModel_TurnR.prefab",
+    };
+
+    private static readonly string[] Scenes =
+    {
+        "Assets/Scenes/Stage/STAGE_Conveyor3.unity",
+        "Assets/Scenes/Stage/STAGE_Conveyor3B.unity",
+        "Assets/Scenes/MainLoop/Lobby.unity",
+    };
+
+    private static readonly StringBuilder Log = new StringBuilder();
+    private static string outDir;
+
+    public static void Run()
+    {
+        try
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-arrowOut");
+            outDir = i >= 0 ? args[i + 1] : Path.GetFullPath("Temp/ConveyorArrow");
+            Directory.CreateDirectory(outDir);
+
+            if (!args.Contains("-arrowSkipAssets"))
+            {
+                SetupTexture();
+                SetupMaterials();
+                SetupPrefabs();
+                foreach (string scene in Scenes) SetupScene(scene);
+            }
+            if (!args.Contains("-arrowSkipTestScene")) CreateTestScene();
+
+            foreach (string scene in Scenes.Append(TestScenePath)) Check(scene);
+        }
+        catch (Exception e)
+        {
+            Log.AppendLine("ERROR " + e);
+            Write();
+            EditorApplication.Exit(1);
+            return;
+        }
+        Write();
+    }
+
+    private static void Write()
+    {
+        File.WriteAllText(Path.Combine(outDir, "result.txt"), Log.ToString(), new UTF8Encoding(false));
+        Debug.Log(Log.ToString());
+    }
+
+    // ------------------------------------------------------------
+    // 1〜3. 画像・マテリアル・プレハブ
+    // ------------------------------------------------------------
+
+    private static void SetupTexture()
+    {
+        AssetDatabase.ImportAsset(ArrowTexturePath, ImportAssetOptions.ForceUpdate);
+        var importer = (TextureImporter)AssetImporter.GetAtPath(ArrowTexturePath);
+        importer.textureType = TextureImporterType.Default;
+        importer.sRGBTexture = true;
+        importer.alphaSource = TextureImporterAlphaSource.FromInput;
+        importer.alphaIsTransparency = true;
+        importer.wrapMode = TextureWrapMode.Clamp;
+        importer.mipmapEnabled = true;
+        importer.SaveAndReimport();
+        Log.AppendLine("TEXTURE " + ArrowTexturePath);
+    }
+
+    private static void SetupMaterials()
+    {
+        Texture arrow = AssetDatabase.LoadAssetAtPath<Texture>(ArrowTexturePath);
+
+        Material arrowMat = CopyRail(ArrowMaterialPath);
+        arrowMat.SetTexture("_BaseMap", arrow);
+        arrowMat.SetTexture("_MainTex", arrow);
+        arrowMat.SetFloat("_AlphaClip", 1f);
+        arrowMat.SetFloat("_Cutoff", 0.5f);
+        arrowMat.EnableKeyword("_ALPHATEST_ON");
+        arrowMat.SetOverrideTag("RenderType", "TransparentCutout");
+        arrowMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+        EditorUtility.SetDirty(arrowMat);
+
+        Material plain = CopyRail(PlainRailPath);
+        Color grey = new Color(55f / 255f, 55f / 255f, 55f / 255f, 1f);
+        plain.SetTexture("_BaseMap", null);
+        plain.SetTexture("_MainTex", null);
+        plain.SetColor("_BaseColor", grey);
+        plain.SetColor("_Color", grey);
+        EditorUtility.SetDirty(plain);
+
+        AssetDatabase.SaveAssets();
+        Log.AppendLine($"MATERIALS {ArrowMaterialPath} {PlainRailPath}");
+    }
+
+    private static Material CopyRail(string path)
+    {
+        if (AssetDatabase.LoadAssetAtPath<Material>(path) == null)
+        {
+            if (!AssetDatabase.CopyAsset(RailPath, path)) throw new Exception("写せませんでした: " + path);
+        }
+        return AssetDatabase.LoadAssetAtPath<Material>(path);
+    }
+
+    private static void SetupPrefabs()
+    {
+        Material rail = AssetDatabase.LoadAssetAtPath<Material>(RailPath);
+        Material plain = AssetDatabase.LoadAssetAtPath<Material>(PlainRailPath);
+        foreach (string path in ModelPrefabs)
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            int swapped = 0;
+            foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] mats = r.sharedMaterials;
+                for (int k = 0; k < mats.Length; k++)
+                {
+                    if (mats[k] == rail) { mats[k] = plain; swapped++; }
+                }
+                r.sharedMaterials = mats;
+            }
+            int removed = 0;
+            foreach (ConveyorBeltScroll s in root.GetComponentsInChildren<ConveyorBeltScroll>(true))
+            {
+                UnityEngine.Object.DestroyImmediate(s);
+                removed++;
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            PrefabUtility.UnloadPrefabContents(root);
+            Log.AppendLine($"PREFAB {Path.GetFileNameWithoutExtension(path)} swapped={swapped} removedScroll={removed}");
+        }
+    }
+
+    // ------------------------------------------------------------
+    // 4. シーン
+    // ------------------------------------------------------------
+
+    private static void SetupScene(string scenePath)
+    {
+        Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+        var instances = ModelInstances(scene).ToArray();
+        PrefabUtility.RemoveUnusedOverrides(instances, InteractionMode.AutomatedAction);
+        AddFlow(scene);
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Log.AppendLine($"SCENE {scene.name} models={instances.Length} flow added");
+    }
+
+    private static IEnumerable<GameObject> ModelInstances(Scene scene)
+    {
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (!PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject)) continue; // 中の FBX（入れ子のプレハブ）は数えない
+                string path = AssetDatabase.GetAssetPath(PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject));
+                if (ModelPrefabs.Contains(path)) yield return t.gameObject;
+            }
+        }
+    }
+
+    private static void AddFlow(Scene scene)
+    {
+        ConveyorArrowFlow existing = UnityEngine.Object.FindAnyObjectByType<ConveyorArrowFlow>();
+        GameObject go = existing != null ? existing.gameObject : new GameObject("ConveyorArrows");
+        SceneManager.MoveGameObjectToScene(go, scene);
+        ConveyorArrowFlow flow = existing != null ? existing : go.AddComponent<ConveyorArrowFlow>();
+        var so = new SerializedObject(flow);
+        so.FindProperty("arrowMaterial").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(ArrowMaterialPath);
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    // ------------------------------------------------------------
+    // 5. 検証用シーン
+    // ------------------------------------------------------------
+
+    private static void CreateTestScene()
+    {
+        Scene test = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+        Scene lobby = EditorSceneManager.OpenScene("Assets/Scenes/MainLoop/Lobby.unity", OpenSceneMode.Additive);
+
+        var move = new List<GameObject>();
+        move.AddRange(UnityEngine.Object.FindObjectsByType<SpaceJunkConveyor>(FindObjectsSortMode.None).Where(c => c.gameObject.scene == lobby).Select(c => c.gameObject));
+        move.AddRange(UnityEngine.Object.FindObjectsByType<SpaceJunkConveyorCorner>(FindObjectsSortMode.None).Where(c => c.gameObject.scene == lobby).Select(c => c.gameObject));
+        move.AddRange(ModelInstances(lobby));
+        Bounds bounds = new Bounds(move[0].transform.position, Vector3.zero);
+        foreach (GameObject go in move)
+        {
+            go.transform.SetParent(null, true);
+            SceneManager.MoveGameObjectToScene(go, test);
+            bounds.Encapsulate(go.transform.position);
+        }
+        EditorSceneManager.CloseScene(lobby, true); // ロビーは保存しない
+
+        // 動かした物を原点の近くへ
+        var group = new GameObject("LobbyBelts");
+        SceneManager.MoveGameObjectToScene(group, test);
+        group.transform.position = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+        foreach (GameObject go in move) go.transform.SetParent(group.transform, true);
+        group.transform.position = Vector3.zero;
+
+        Camera cam = UnityEngine.Object.FindAnyObjectByType<Camera>();
+        cam.transform.SetPositionAndRotation(new Vector3(0f, 14f, -4f), Quaternion.Euler(72f, 0f, 0f));
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.08f, 0.09f, 0.12f);
+
+        AddFlow(test);
+        EditorSceneManager.SaveScene(test, TestScenePath);
+        Log.AppendLine($"TESTSCENE {TestScenePath} moved={move.Count}");
+    }
+
+    // ------------------------------------------------------------
+    // 6. 確かめる
+    // ------------------------------------------------------------
+
+    private static void Check(string scenePath)
+    {
+        Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+        ConveyorArrowFlow flow = UnityEngine.Object.FindAnyObjectByType<ConveyorArrowFlow>();
+        flow.Build();
+        Log.AppendLine($"CHECK {scene.name} lanes={flow.LaneCount} arrows={flow.ArrowCount} material={(new SerializedObject(flow).FindProperty("arrowMaterial").objectReferenceValue as Material)?.name}");
+        foreach (ConveyorArrowPath path in flow.Paths)
+        {
+            string kinds = string.Join("", path.Segments.Select(s => s.IsArc ? "C" : "-"));
+            string radii = string.Join(",", path.Segments.Where(s => s.IsArc).Select(s => s.Radius.ToString("0.00")).Distinct());
+            Log.AppendLine($"  path closed={path.Closed} length={path.Length:0.00} segments={path.Segments.Count} [{kinds}] arcRadius={radii}");
+        }
+        int plain = 0, rail = 0, scroll = 0;
+        foreach (GameObject go in ModelInstances(scene))
+        {
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
+            {
+                plain += r.sharedMaterials.Count(m => m != null && m.name == "M_Rail01_NoArrow");
+                rail += r.sharedMaterials.Count(m => m != null && m.name == "M_Rail01");
+            }
+            scroll += go.GetComponentsInChildren<ConveyorBeltScroll>(true).Length;
+        }
+        Log.AppendLine($"  models: plainFaces={plain} arrowFaces={rail} scrollLeft={scroll}");
+
+        Shoot(scene.name + "_t0");
+        flow.Step(0.5f);
+        Shoot(scene.name + "_t05");
+    }
+
+    private static void Shoot(string name)
+    {
+        Bounds bounds = new Bounds();
+        bool has = false;
+        foreach (ConveyorArrowFlow f in UnityEngine.Object.FindObjectsByType<ConveyorArrowFlow>(FindObjectsSortMode.None))
+        {
+            foreach (Renderer r in f.GetComponentsInChildren<Renderer>())
+            {
+                if (!has) { bounds = r.bounds; has = true; } else bounds.Encapsulate(r.bounds);
+            }
+        }
+        if (!has) { Log.AppendLine($"  shoot {name}: no arrows"); return; }
+        ShootArea(name + "_all", bounds.center, Mathf.Max(bounds.extents.x, bounds.extents.z) + 2f, bounds.max.y);
+        ShootArea(name + "_zoom", new Vector3(bounds.max.x - 2.5f, bounds.center.y, bounds.max.z - 2.5f), 4f, bounds.max.y);
+    }
+
+    private static void ShootArea(string name, Vector3 center, float halfSize, float topY)
+    {
+        // まっすぐのベルトの仮の見た目は、再生すると隠れるが、再生していないと出たままでモデルを覆うので、撮る間だけ隠す
+        var hidden = new List<Renderer>();
+        foreach (SpaceJunkConveyor belt in UnityEngine.Object.FindObjectsByType<SpaceJunkConveyor>(FindObjectsSortMode.None))
+        {
+            if (new SerializedObject(belt).FindProperty("showBuiltInVisual").boolValue) continue;
+            foreach (Renderer r in belt.GetComponentsInChildren<Renderer>())
+            {
+                if (r.enabled) { r.enabled = false; hidden.Add(r); }
+            }
+        }
+
+        var go = new GameObject("TempShotCamera");
+        Camera cam = go.AddComponent<Camera>();
+        cam.orthographic = true;
+        cam.orthographicSize = halfSize;
+        cam.transform.position = new Vector3(center.x, topY + 30f, center.z);
+        cam.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+        cam.nearClipPlane = 0.1f;
+        cam.farClipPlane = 200f;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = Color.black;
+        var rt = new RenderTexture(1024, 1024, 24);
+        cam.targetTexture = rt;
+        cam.Render();
+        RenderTexture.active = rt;
+        var tex = new Texture2D(1024, 1024, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, 1024, 1024), 0, 0);
+        tex.Apply();
+        RenderTexture.active = null;
+        File.WriteAllBytes(Path.Combine(outDir, name + ".png"), tex.EncodeToPNG());
+        UnityEngine.Object.DestroyImmediate(tex);
+        cam.targetTexture = null;
+        UnityEngine.Object.DestroyImmediate(rt);
+        UnityEngine.Object.DestroyImmediate(go);
+        foreach (Renderer r in hidden) r.enabled = true;
+    }
+}

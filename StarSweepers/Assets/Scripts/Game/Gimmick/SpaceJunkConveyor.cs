@@ -74,6 +74,9 @@ public class SpaceJunkConveyor : MonoBehaviour
     /// <summary>いま流れている向き（ワールド。長さ1）。止まっていれば 0。</summary>
     public Vector3 FlowDirection { get; private set; }
 
+    /// <summary>流れる速さ（m/s。向きに関係なくプラス）。ベルトの模様を流す <see cref="ConveyorBeltScroll"/> が使う。</summary>
+    public float Speed => Mathf.Abs(speed);
+
     private BoxCollider box;
 
     /// <summary>ベルトの面を「動いている床」として物理に見せるための、動かない Rigidbody。Awake で付ける。</summary>
