@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>
 /// **コンベアのモデルのベルト面の模様を流して、動いているように見せる。** 見た目だけで、物を運ぶ働きは無い（運ぶのは <see cref="SpaceJunkConveyor"/>）。
 /// 自分と子のモデルのうち、Belt Material を使っている面だけを、画像の縦（V）の向きにずらし続ける。マテリアルのファイルは書き換えない。
-/// いまのベルトの画像は一色で模様が無いので、確かめるときは Preview Stripes を ON にする。
+/// いまのコンベアのモデルでは、**矢印のあるベルトの面は M_Rail01**（M_Coveyor は枠のほう）。
 /// 説明は `Documents/スクリプトの説明/Game/Gimmick/ConveyorBeltScroll.md`。
 /// </summary>
 public class ConveyorBeltScroll : MonoBehaviour
@@ -30,7 +30,7 @@ public class ConveyorBeltScroll : MonoBehaviour
     [SerializeField] private bool reverse;
 
     [Header("確かめる用")]
-    [Tooltip("ON にすると、ベルトの画像の代わりに仮の縞模様を貼る（模様の無い画像でも、流れ方を確かめられる）")]
+    [Tooltip("ON にすると、ベルトの画像の代わりに仮の縞模様を貼る（模様の無い画像でも、流れ方を確かめられる）。本番では OFF")]
     [SerializeField] private bool previewStripes;
 
     /// <summary>流すベルト面1つ分（どのモデルの、何番目のマテリアルか）。</summary>

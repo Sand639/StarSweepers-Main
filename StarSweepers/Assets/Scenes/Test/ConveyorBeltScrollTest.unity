@@ -328,13 +328,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1300}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
+  m_LocalRotation: {x: 0, y: -0.7071068, z: 0, w: 0.7071068}
   m_LocalPosition: {x: 0, y: 0.15, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: -90, z: 0}
 --- !u!65 &1302
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -422,12 +422,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 999ac885ca1246c49e7aa154bd74f2fb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  beltMaterial: {fileID: 2100000, guid: 3e25d2a87ffd7e44da54a80952633277, type: 2}
+  beltMaterial: {fileID: 2100000, guid: abfb296f30e3d834481dc5e64ef5a523, type: 2}
   followConveyor: {fileID: 1303}
   speed: 4
   metersPerRepeat: 3
-  reverse: 1
-  previewStripes: 1
+  reverse: 0
+  previewStripes: 0
 --- !u!1001 &1410
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -623,12 +623,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 999ac885ca1246c49e7aa154bd74f2fb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  beltMaterial: {fileID: 2100000, guid: 3e25d2a87ffd7e44da54a80952633277, type: 2}
+  beltMaterial: {fileID: 2100000, guid: abfb296f30e3d834481dc5e64ef5a523, type: 2}
   followConveyor: {fileID: 0}
   speed: 4
   metersPerRepeat: 2.5
   reverse: 0
-  previewStripes: 1
+  previewStripes: 0
 --- !u!1001 &1510
 PrefabInstance:
   m_ObjectHideFlags: 0
