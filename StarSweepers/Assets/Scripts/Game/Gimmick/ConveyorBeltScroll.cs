@@ -69,6 +69,25 @@ public class ConveyorBeltScroll : MonoBehaviour
         {
             stripeTexture = MakeStripeTexture();
         }
+        else
+        {
+            WarnIfClamped();
+        }
+    }
+
+    /// <summary>ベルトの画像が「端で止める（Clamp）」だと、ずらしたときに模様が途中で消えるので、Console に知らせる。</summary>
+    private void WarnIfClamped()
+    {
+        if (beltMaterial == null || !beltMaterial.HasProperty(BaseMapProperty))
+        {
+            return;
+        }
+
+        Texture texture = beltMaterial.GetTexture(BaseMapProperty);
+        if (texture != null && texture.wrapModeV != TextureWrapMode.Repeat)
+        {
+            Debug.LogWarning($"{name}: 画像 {texture.name} の Wrap Mode が Repeat ではないので、流すと模様が途中で消える。画像を選んで Wrap Mode を Repeat にすること（ConveyorBeltScroll）", this);
+        }
     }
 
     /// <summary>自分と子のモデルから、Belt Material を使っている面を集め直す（再生中にモデルを足したときにも呼べる）。</summary>

@@ -15,7 +15,7 @@
 
 | いつ | 何をするか |
 | --- | --- |
-| `Awake` | 自分と子の Renderer から、Belt Material を使っている面（何番目のマテリアルか）を集める（`RefreshSlots`）。Preview Stripes が ON なら仮の縞模様の画像を作る |
+| `Awake` | 自分と子の Renderer から、Belt Material を使っている面（何番目のマテリアルか）を集める（`RefreshSlots`）。Preview Stripes が ON なら仮の縞模様の画像を作る。OFF なら、ベルトの画像の Wrap Mode が Repeat でないときに Console に注意を出す（`WarnIfClamped`） |
 | `Update` | 速さ（Follow Conveyor があればその速さ×向き、無ければ Speed）からずれを進め（`NextOffset`）、集めた面に MaterialPropertyBlock で `_BaseMap_ST` を上書きする |
 | `OnDestroy` | 仮の縞模様の画像を消す |
 
@@ -33,3 +33,4 @@
 | --- | --- | --- |
 | 2026/12/9 | Claude Code（依頼：大槻 海斗） | 新規作成 |
 | 2026/12/9 | Claude Code（依頼：大槻 海斗） | 流す面を `M_Rail01` に直した（`M_Coveyor` は枠だった） |
+| 2026/12/9 | Claude Code（依頼：大槻 海斗） | 画像が Clamp のときに注意を出す `WarnIfClamped` を足した |
