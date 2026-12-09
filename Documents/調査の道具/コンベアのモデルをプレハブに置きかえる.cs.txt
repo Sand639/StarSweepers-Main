@@ -1,0 +1,343 @@
+// コンベアのモデル（FBX を直接置いた物）を、矢印が流れるプレハブ ConveyorModel_〜 に置きかえる道具（2026/12/9）。
+// 使い方は `Documents/機能ドキュメント/ベルトの模様を流す.md` の「ステージへの置きかえ」。
+// Unity を閉じた状態で、このファイルを一時的に Assets/Scripts/Game/Gimmick/Editor/TempConveyorModelSwap.cs として置き、
+//   Unity.exe -batchmode -quit -projectPath <StarSweepers> -executeMethod TempConveyorModelSwap.Run -swapOut <画像と結果の出力先> [-swapScenes STAGE_Conveyor3,STAGE_Conveyor3B] [-swapDryRun]
+// で動かす。終わったら .cs と .meta を消す。
+//
+// すること：
+//  1. 5つのプレハブが、矢印の面（M_Rail01）を見つけられるかを確かめる
+//  2. シーンの中の FBX のモデルを、同じ親・同じ位置・向き・大きさ・名前・並び順のプレハブに置きかえる
+//  3. まっすぐの部品は、名前（Model_<ベルトの名前>）か一番近い SpaceJunkConveyor を Follow Conveyor に入れる
+//     曲がる部品は、名前か一番近い SpaceJunkConveyorCorner の速さを Speed に入れる
+//  4. 矢印の面の「V が増える向き」とベルトの流れる向きを比べ、逆なら Reverse を ON にする
+//  5. 置きかえの前・後と、模様を 1/3 ずらした絵を上から撮って、PNG で保存する（前と後の差の画素数も書く）
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+public static class TempConveyorModelSwap
+{
+    private static readonly Dictionary<string, string> ModelToPrefab = new Dictionary<string, string>
+    {
+        { "Assets/Art/Models/SM_Coveyor_Rail_Start.fbx", "Assets/Prefabs/Gimmick/ConveyorModel_RailStart.prefab" },
+        { "Assets/Art/Models/SM_Coveyor_Rail_Mid.fbx", "Assets/Prefabs/Gimmick/ConveyorModel_RailMid.prefab" },
+        { "Assets/Art/Models/SM_Coveyor_Rail_End.fbx", "Assets/Prefabs/Gimmick/ConveyorModel_RailEnd.prefab" },
+        { "Assets/Art/Models/SM_Conveyor_Turn_L.fbx", "Assets/Prefabs/Gimmick/ConveyorModel_TurnL.prefab" },
+        { "Assets/Art/Models/SM_Conveyor_Turn_R.fbx", "Assets/Prefabs/Gimmick/ConveyorModel_TurnR.prefab" },
+    };
+
+    private static readonly StringBuilder Log = new StringBuilder();
+    private static string outDir;
+
+    public static void Run()
+    {
+        try
+        {
+            outDir = Arg("-swapOut") ?? Path.GetFullPath("Temp/ConveyorSwap");
+            Directory.CreateDirectory(outDir);
+            string[] scenes = (Arg("-swapScenes") ?? "STAGE_Conveyor3,STAGE_Conveyor3B").Split(',');
+            bool dryRun = Environment.GetCommandLineArgs().Contains("-swapDryRun");
+
+            CheckPrefabs();
+            foreach (string scene in scenes)
+            {
+                SwapScene($"Assets/Scenes/Stage/{scene.Trim()}.unity", dryRun);
+            }
+        }
+        catch (Exception e)
+        {
+            Log.AppendLine("ERROR " + e);
+            Write();
+            EditorApplication.Exit(1);
+            return;
+        }
+        Write();
+    }
+
+    private static void Write()
+    {
+        File.WriteAllText(Path.Combine(outDir, "result.txt"), Log.ToString(), new UTF8Encoding(false));
+        Debug.Log(Log.ToString());
+    }
+
+    private static string Arg(string name)
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        int i = Array.IndexOf(args, name);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
+
+    // ------------------------------------------------------------
+    // 1. プレハブ
+    // ------------------------------------------------------------
+
+    private static void CheckPrefabs()
+    {
+        foreach (string path in ModelToPrefab.Values)
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            ConveyorBeltScroll scroll = root.GetComponent<ConveyorBeltScroll>();
+            scroll.RefreshSlots();
+            var so = new SerializedObject(scroll);
+            Material mat = (Material)so.FindProperty("beltMaterial").objectReferenceValue;
+            Texture tex = mat != null ? mat.GetTexture("_BaseMap") : null;
+            Log.AppendLine($"PREFAB {Path.GetFileNameWithoutExtension(path)} slots={scroll.SlotCount} mat={(mat ? mat.name : "null")} tex={(tex ? tex.name : "null")} wrapV={(tex ? tex.wrapModeV.ToString() : "-")} speed={so.FindProperty("speed").floatValue} mpr={so.FindProperty("metersPerRepeat").floatValue}");
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+    }
+
+    // ------------------------------------------------------------
+    // 2〜4. 置きかえ
+    // ------------------------------------------------------------
+
+    private static void SwapScene(string scenePath, bool dryRun)
+    {
+        var scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+        string tag = Path.GetFileNameWithoutExtension(scenePath);
+        Log.AppendLine($"SCENE {tag}");
+
+        var targets = new List<(GameObject go, string prefabPath)>();
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (!PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject)) continue;
+                GameObject source = PrefabUtility.GetCorrespondingObjectFromOriginalSource(t.gameObject);
+                string path = AssetDatabase.GetAssetPath(source);
+                if (ModelToPrefab.TryGetValue(path, out string prefabPath))
+                {
+                    targets.Add((t.gameObject, prefabPath));
+                }
+            }
+        }
+        Log.AppendLine($"  found {targets.Count} models: " + string.Join(", ", targets.GroupBy(x => Path.GetFileNameWithoutExtension(x.prefabPath)).Select(g => $"{g.Key}={g.Count()}")));
+
+        Shoot(tag + "_1_before");
+        if (dryRun) return;
+
+        SpaceJunkConveyor[] belts = UnityEngine.Object.FindObjectsByType<SpaceJunkConveyor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        SpaceJunkConveyorCorner[] corners = UnityEngine.Object.FindObjectsByType<SpaceJunkConveyorCorner>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+
+        int reversed = 0, unmatched = 0, noFlow = 0;
+        var placed = new List<ConveyorBeltScroll>();
+        foreach (var (old, prefabPath) in targets)
+        {
+            Transform parent = old.transform.parent;
+            int sibling = old.transform.GetSiblingIndex();
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            GameObject created = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            created.transform.SetParent(parent, false);
+            created.transform.localPosition = old.transform.localPosition;
+            created.transform.localRotation = old.transform.localRotation;
+            created.transform.localScale = old.transform.localScale;
+            created.transform.SetSiblingIndex(sibling);
+            created.name = old.name;
+            created.SetActive(old.activeSelf);
+
+            string oldName = old.name;
+            UnityEngine.Object.DestroyImmediate(old);
+
+            ConveyorBeltScroll scroll = created.GetComponent<ConveyorBeltScroll>();
+            var so = new SerializedObject(scroll);
+            Vector3 vDir = BeltVDirection(created, (Material)so.FindProperty("beltMaterial").objectReferenceValue, out Vector3 samplePoint);
+            bool isTurn = prefabPath.Contains("Turn");
+            string ownerName = oldName.StartsWith("Model_") ? oldName.Substring("Model_".Length) : null;
+
+            Vector3 flow = Vector3.zero;
+            string info;
+            if (!isTurn)
+            {
+                SpaceJunkConveyor belt = belts.FirstOrDefault(b => b.name == ownerName) ?? Nearest(belts, created.transform.position);
+                if (belt == null) { unmatched++; info = "no belt"; }
+                else
+                {
+                    float sp = new SerializedObject(belt).FindProperty("speed").floatValue;
+                    flow = belt.transform.forward * Mathf.Sign(sp);
+                    so.FindProperty("followConveyor").objectReferenceValue = belt;
+                    info = $"follow={belt.name}({sp}) dist={Vector3.Distance(belt.transform.position, created.transform.position):0.00}";
+                }
+            }
+            else
+            {
+                SpaceJunkConveyorCorner corner = corners.FirstOrDefault(c => c.name == ownerName) ?? Nearest(corners, created.transform.position);
+                if (corner == null) { unmatched++; info = "no corner"; }
+                else
+                {
+                    float sp = new SerializedObject(corner).FindProperty("speed").floatValue;
+                    if (corner.TryGetFlowVelocity(samplePoint, out Vector3 v)) flow = v.normalized;
+                    so.FindProperty("speed").floatValue = Mathf.Abs(sp);
+                    info = $"corner={corner.name}({sp})";
+                }
+            }
+
+            float dot = Vector3.Dot(vDir, flow);
+            if (flow == Vector3.zero) noFlow++;
+            bool reverse = dot < 0f;
+            so.FindProperty("reverse").boolValue = reverse;
+            if (reverse) reversed++;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            placed.Add(scroll);
+            Log.AppendLine($"  {created.name} -> {Path.GetFileNameWithoutExtension(prefabPath)} {info} vDir={vDir} flow={flow} dot={dot:0.00} reverse={reverse} slots={CountSlots(scroll)}");
+        }
+        Log.AppendLine($"  summary: replaced={targets.Count} reverse={reversed} unmatched={unmatched} noFlow={noFlow}");
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+
+        Shoot(tag + "_2_after");
+        Log.AppendLine($"  diff before/after = {Diff(tag + "_1_before", tag + "_2_after")} px");
+        foreach (ConveyorBeltScroll s in placed) ForceOffset(s, 0.33f);
+        Shoot(tag + "_3_shifted");
+        Log.AppendLine($"  diff after/shifted = {Diff(tag + "_2_after", tag + "_3_shifted")} px");
+    }
+
+    private static int CountSlots(ConveyorBeltScroll s)
+    {
+        s.RefreshSlots();
+        return s.SlotCount;
+    }
+
+    private static T Nearest<T>(T[] items, Vector3 p) where T : Component
+    {
+        return items.OrderBy(i => (i.transform.position - p).sqrMagnitude).FirstOrDefault();
+    }
+
+    /// <summary>矢印の面（上向きの三角形）で、V が増える向き（ワールド、長さ1）の平均。samplePoint は上向きの三角形の重心の1つ。</summary>
+    private static Vector3 BeltVDirection(GameObject root, Material beltMaterial, out Vector3 samplePoint)
+    {
+        Vector3 sum = Vector3.zero;
+        samplePoint = root.transform.position;
+        float bestUp = -1f;
+        foreach (MeshRenderer r in root.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            MeshFilter f = r.GetComponent<MeshFilter>();
+            if (f == null || f.sharedMesh == null) continue;
+            Mesh mesh = f.sharedMesh;
+            Vector3[] pos = mesh.vertices;
+            Vector2[] uv = mesh.uv;
+            Material[] mats = r.sharedMaterials;
+            for (int sub = 0; sub < mesh.subMeshCount && sub < mats.Length; sub++)
+            {
+                if (mats[sub] != beltMaterial) continue;
+                int[] tri = mesh.GetTriangles(sub);
+                for (int i = 0; i < tri.Length; i += 3)
+                {
+                    Vector3 p0 = r.transform.TransformPoint(pos[tri[i]]);
+                    Vector3 p1 = r.transform.TransformPoint(pos[tri[i + 1]]);
+                    Vector3 p2 = r.transform.TransformPoint(pos[tri[i + 2]]);
+                    Vector3 n = Vector3.Cross(p1 - p0, p2 - p0).normalized;
+                    if (n.y < 0.7f) continue;
+                    Vector2 d1 = uv[tri[i + 1]] - uv[tri[i]];
+                    Vector2 d2 = uv[tri[i + 2]] - uv[tri[i]];
+                    float det = d1.x * d2.y - d2.x * d1.y;
+                    if (Mathf.Abs(det) < 1e-8f) continue;
+                    // V が増える向き（U は一定）
+                    Vector3 b = ((p2 - p0) * d1.x - (p1 - p0) * d2.x) / det;
+                    sum += b.normalized;
+                    if (n.y > bestUp) { bestUp = n.y; samplePoint = (p0 + p1 + p2) / 3f; }
+                }
+            }
+        }
+        return sum.sqrMagnitude > 0f ? sum.normalized : Vector3.zero;
+    }
+
+    /// <summary>再生していないので、模様のずれを直接入れて貼る（撮る用。シーンは保存しない）。</summary>
+    private static void ForceOffset(ConveyorBeltScroll s, float value)
+    {
+        BindingFlags f = BindingFlags.NonPublic | BindingFlags.Instance;
+        typeof(ConveyorBeltScroll).GetField("block", f).SetValue(s, new MaterialPropertyBlock());
+        s.RefreshSlots();
+        typeof(ConveyorBeltScroll).GetField("offset", f).SetValue(s, value);
+        typeof(ConveyorBeltScroll).GetMethod("Apply", f).Invoke(s, null);
+    }
+
+    // ------------------------------------------------------------
+    // 5. 撮る
+    // ------------------------------------------------------------
+
+    private static void Shoot(string name)
+    {
+        Bounds bounds = new Bounds();
+        bool has = false;
+        Material rail = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/M_Rail01.mat");
+        foreach (Renderer r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        {
+            if (!r.sharedMaterials.Contains(rail)) continue;
+            if (!has) { bounds = r.bounds; has = true; } else bounds.Encapsulate(r.bounds);
+        }
+        if (!has) { Log.AppendLine($"  shoot {name}: no conveyor renderers"); return; }
+
+        // 全体と、角の拡大の2枚
+        ShootArea(name + "_all", bounds.center, Mathf.Max(bounds.extents.x, bounds.extents.z) + 1f, bounds.max.y);
+        Vector3 corner = new Vector3(bounds.max.x - 3f, bounds.center.y, bounds.max.z - 3f);
+        ShootArea(name + "_zoom", corner, 4f, bounds.max.y);
+    }
+
+    private static void ShootArea(string name, Vector3 center, float halfSize, float topY)
+    {
+        // まっすぐのベルトの仮の見た目（灰色の箱）は、再生すると隠れる（Show Built In Visual が OFF のとき）が、
+        // 再生していないと見えたままで、モデルの矢印の面を覆ってしまう。撮る間だけ隠す
+        var hidden = new List<Renderer>();
+        foreach (SpaceJunkConveyor belt in UnityEngine.Object.FindObjectsByType<SpaceJunkConveyor>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        {
+            if (new SerializedObject(belt).FindProperty("showBuiltInVisual").boolValue) continue;
+            foreach (Renderer r in belt.GetComponentsInChildren<Renderer>())
+            {
+                if (r.enabled) { r.enabled = false; hidden.Add(r); }
+            }
+        }
+
+        var go = new GameObject("TempShotCamera");
+        Camera cam = go.AddComponent<Camera>();
+        cam.orthographic = true;
+        cam.orthographicSize = halfSize;
+        cam.transform.position = new Vector3(center.x, topY + 30f, center.z);
+        cam.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+        cam.nearClipPlane = 0.1f;
+        cam.farClipPlane = 200f;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = Color.black;
+        var rt = new RenderTexture(1024, 1024, 24);
+        cam.targetTexture = rt;
+        cam.Render();
+        RenderTexture.active = rt;
+        var tex = new Texture2D(1024, 1024, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, 1024, 1024), 0, 0);
+        tex.Apply();
+        RenderTexture.active = null;
+        File.WriteAllBytes(Path.Combine(outDir, name + ".png"), tex.EncodeToPNG());
+        UnityEngine.Object.DestroyImmediate(tex);
+        cam.targetTexture = null;
+        UnityEngine.Object.DestroyImmediate(rt);
+        UnityEngine.Object.DestroyImmediate(go);
+        foreach (Renderer r in hidden) r.enabled = true;
+    }
+
+    private static string Diff(string a, string b)
+    {
+        var parts = new List<string>();
+        foreach (string suffix in new[] { "_all", "_zoom" })
+        {
+            string pa = Path.Combine(outDir, a + suffix + ".png"), pb = Path.Combine(outDir, b + suffix + ".png");
+            if (!File.Exists(pa) || !File.Exists(pb)) { parts.Add(suffix + "=-"); continue; }
+            var ta = new Texture2D(2, 2); ta.LoadImage(File.ReadAllBytes(pa));
+            var tb = new Texture2D(2, 2); tb.LoadImage(File.ReadAllBytes(pb));
+            Color32[] ca = ta.GetPixels32(), cb = tb.GetPixels32();
+            int count = 0;
+            for (int i = 0; i < ca.Length && i < cb.Length; i++)
+            {
+                if (Mathf.Abs(ca[i].r - cb[i].r) + Mathf.Abs(ca[i].g - cb[i].g) + Mathf.Abs(ca[i].b - cb[i].b) > 6) count++;
+            }
+            parts.Add($"{suffix}={count}");
+            UnityEngine.Object.DestroyImmediate(ta);
+            UnityEngine.Object.DestroyImmediate(tb);
+        }
+        return string.Join(" ", parts);
+    }
+}
