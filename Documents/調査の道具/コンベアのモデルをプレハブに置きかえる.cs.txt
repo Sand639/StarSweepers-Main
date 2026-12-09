@@ -1,7 +1,7 @@
 // コンベアのモデル（FBX を直接置いた物）を、矢印が流れるプレハブ ConveyorModel_〜 に置きかえる道具（2026/12/9）。
 // 使い方は `Documents/機能ドキュメント/ベルトの模様を流す.md` の「ステージへの置きかえ」。
 // Unity を閉じた状態で、このファイルを一時的に Assets/Scripts/Game/Gimmick/Editor/TempConveyorModelSwap.cs として置き、
-//   Unity.exe -batchmode -quit -projectPath <StarSweepers> -executeMethod TempConveyorModelSwap.Run -swapOut <画像と結果の出力先> [-swapScenes STAGE_Conveyor3,STAGE_Conveyor3B] [-swapDryRun]
+//   Unity.exe -batchmode -quit -projectPath <StarSweepers> -executeMethod TempConveyorModelSwap.Run -swapOut <画像と結果の出力先> [-swapScenes STAGE_Conveyor3,STAGE_Conveyor3B,Assets/Scenes/MainLoop/Lobby.unity] [-swapDryRun]
 // で動かす。終わったら .cs と .meta を消す。
 //
 // すること：
@@ -47,7 +47,9 @@ public static class TempConveyorModelSwap
             CheckPrefabs();
             foreach (string scene in scenes)
             {
-                SwapScene($"Assets/Scenes/Stage/{scene.Trim()}.unity", dryRun);
+                // 名前だけならステージ（Assets/Scenes/Stage/）、Assets/ から始まればそのパス
+                string name = scene.Trim();
+                SwapScene(name.StartsWith("Assets/") ? name : $"Assets/Scenes/Stage/{name}.unity", dryRun);
             }
         }
         catch (Exception e)

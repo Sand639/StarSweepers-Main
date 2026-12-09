@@ -222,6 +222,7 @@
 - ステージのコンベアのモデルを画面なしの Unity で上から撮ったら、**曲がる部品にだけ矢印が出て、まっすぐの部品は真っ暗**だった。壊れたのではなく、`ConveyorBelt` の**仮の見た目（灰色の箱）がモデルの矢印の面を覆っていた**。仮の見た目は Show Built In Visual が OFF なら再生の始め（Awake）に隠れるが、再生していないと出たまま
 - 撮るときは、Show Built In Visual が OFF のベルトの子の Renderer を一時的に切ってから撮る（`調査の道具/コンベアのモデルをプレハブに置きかえる.cs.txt` の ShootArea）
 - 本人が Unity エディタでこのフォルダを開いていたので、画面なしの Unity は **別の worktree（`D:/010_GitHub/StarSweepers-Probe`。detached HEAD）をこのブランチのコミットに合わせて**動かし、できたシーンだけを本体へ写した。Library が残っているので数分で済む
+- 2回目に動かしたとき、画面なしの Unity が「Connectivity with IL Post Processor runner cannot be established yet. Retrying.」をくり返して10分以上止まった。その Unity を止めて（`-projectPath` に Probe が入っているプロセス）、もう一度動かしたら2分ほどで通った。止まったら待たずにやり直すこと
 
 ### 「プレイヤーの色」と「チームの色」は別物になった（2026/12/8）
 
@@ -802,3 +803,4 @@
 | 2026/12/9 | Claude Code（依頼：大槻 海斗） | Unity で確かめた結果（矢印の面は `M_Rail01`、`M_Coveyor` は枠）を、FBX の UV の節に書き直した |
 | 2026/12/9 | Claude Code（依頼：大槻 海斗） | FBX の UV の節に「流す画像の Wrap Mode を見る」を足した |
 | 2026/12/9 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「再生していないシーンを撮ると、まっすぐのベルトの矢印が見えない」を足した |
+| 2026/12/9 | Claude Code（依頼：大槻 海斗） | 同じ項目に「画面なしの Unity が IL Post Processor を待って止まったら、止めてやり直す」を足した |
