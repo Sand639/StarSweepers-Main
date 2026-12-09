@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | スクリプト | `StarSweepers/Assets/Scripts/Game/Gimmick/ConveyorBeltScroll.cs` |
-| 付いている場所 | 検証用シーン `Test/ConveyorBeltScrollTest.unity` の `StraightBelts`・`TurnBelt`（ロビーやステージにはまだ付けていない） |
+| 付いている場所 | 検証用シーン `Test/ConveyorBeltScrollTest.unity` の `StraightBelts`・`TurnBelt`だけ（プレハブ `ConveyorModel_〜` に付けていたが、2026/12/9 に矢印を線に沿って流す `ConveyorArrowFlow` に変えて外した） |
 | 関係するドキュメント | `機能ドキュメント/ベルトの模様を流す.md` |
 | 自動テスト | `Scripts/Game/Gimmick/Editor/ConveyorBeltScrollTests.cs` |
 
@@ -34,3 +34,4 @@
 | 2026/12/9 | Claude Code（依頼：大槻 海斗） | 新規作成 |
 | 2026/12/9 | Claude Code（依頼：大槻 海斗） | 流す面を `M_Rail01` に直した（`M_Coveyor` は枠だった） |
 | 2026/12/9 | Claude Code（依頼：大槻 海斗） | 画像が Clamp のときに注意を出す `WarnIfClamped` を足した |
+| 2026/12/9 | Claude Code（依頼：大槻 海斗） | プレハブから外したことを「付いている場所」に書いた |

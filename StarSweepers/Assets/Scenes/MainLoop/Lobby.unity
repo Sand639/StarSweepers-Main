@@ -285,10 +285,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: SM_Coveyor_Rail_Mid
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 140505548}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -578,17 +574,6 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
---- !u!114 &140505548 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 140505547}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &140513327
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1793,10 +1778,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1098338174}
     m_Modifications:
-    - target: {fileID: 3957545206591298063, guid: 6ac69ee0af9a4897b31ef62b438f9985, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1659640324}
     - target: {fileID: 6593170357832929403, guid: 6ac69ee0af9a4897b31ef62b438f9985, type: 3}
       propertyPath: m_LocalPosition.x
       value: 9
@@ -3038,10 +3019,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1098338174}
     m_Modifications:
-    - target: {fileID: 2222487072304937725, guid: d7307c991ddf488bb96c2438f5327aef, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1430296069}
     - target: {fileID: 6867235151980619141, guid: d7307c991ddf488bb96c2438f5327aef, type: 3}
       propertyPath: m_LocalPosition.x
       value: 9
@@ -4326,10 +4303,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: SM_Conveyor_Turn_R
       objectReference: {fileID: 0}
-    - target: {fileID: 3901022611811331798, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
-      propertyPath: speed
-      value: 3
-      objectReference: {fileID: 0}
     - target: {fileID: 7733474239237238854, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
       propertyPath: m_LocalPosition.x
       value: 6.125
@@ -5517,10 +5490,6 @@ PrefabInstance:
     - target: {fileID: 3747317063759969673, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
       propertyPath: m_Name
       value: SM_Conveyor_Turn_R
-      objectReference: {fileID: 0}
-    - target: {fileID: 3901022611811331798, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
-      propertyPath: speed
-      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 7733474239237238854, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
       propertyPath: m_LocalPosition.x
@@ -6920,17 +6889,6 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
---- !u!114 &1430296069 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1430296068}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1456477353
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7636,17 +7594,6 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
---- !u!114 &1659640324 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1659640323}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1741292722
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -8495,6 +8442,56 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 913234025}
   m_SourcePrefab: {fileID: 100100000, guid: 762d28aada02d8d479fca5f8b00044e8, type: 3}
+--- !u!1 &1939421307
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1939421309}
+  - component: {fileID: 1939421308}
+  m_Layer: 0
+  m_Name: ConveyorArrows
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1939421308
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1939421307}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83d8f1d7c7ed9d0439b9f96fa7388547, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ConveyorArrowFlow
+  arrowMaterial: {fileID: 2100000, guid: ec676dd7914bf9e4f9d43ff73e85ea77, type: 2}
+  arrowSize: {x: 0.385, y: 0.274}
+  spacing: 3
+  heightOffset: -0.035
+  endFadeMeters: 0.75
+  linkTolerance: 0.75
+--- !u!4 &1939421309
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1939421307}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!43 &1948237274
 Mesh:
   m_ObjectHideFlags: 0
@@ -9795,3 +9792,4 @@ SceneRoots:
   - {fileID: 764783196}
   - {fileID: 753776392}
   - {fileID: 345382764}
+  - {fileID: 1939421309}

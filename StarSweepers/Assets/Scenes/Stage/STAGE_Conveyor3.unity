@@ -270,10 +270,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_2_4
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 636350650}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -406,10 +402,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_3_6
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1216178710}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -502,17 +494,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 37531038}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &37531040 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 37531038}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1 &41820020
 GameObject:
   m_ObjectHideFlags: 0
@@ -632,17 +613,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 77276460}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &77276462 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 77276460}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &86075373
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -654,10 +624,6 @@ PrefabInstance:
     - target: {fileID: 3747317063759969673, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
       propertyPath: m_Name
       value: Model_Corner_Inner_7_5
-      objectReference: {fileID: 0}
-    - target: {fileID: 3901022611811331798, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
-      propertyPath: speed
-      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 7733474239237238854, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
       propertyPath: m_LocalPosition.x
@@ -769,10 +735,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Inner_7_4
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1266549737}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -1149,10 +1111,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_4_6
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1641747222}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -1368,10 +1326,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Inner_4_1
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 2128055060}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -1442,10 +1396,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Inner_5_1
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 729140290}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -1538,17 +1488,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 176265615}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &176265617 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 176265615}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &176481271
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2071,10 +2010,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Inner_6_1
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 2073054734}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -2145,10 +2080,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_8_5
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 176265617}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -2303,17 +2234,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 241348498}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &241348500 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 241348498}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &253567400
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2465,10 +2385,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_6_6
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1072642561}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -3154,10 +3070,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_8_3
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1412803432}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -3568,10 +3480,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_7_0
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 241348500}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -3695,17 +3603,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 371426905}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &371426907 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 371426905}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &377270402
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3717,10 +3614,6 @@ PrefabInstance:
     - target: {fileID: 3747317063759969673, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
       propertyPath: m_Name
       value: Model_Corner_Inner_7_1
-      objectReference: {fileID: 0}
-    - target: {fileID: 3901022611811331798, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
-      propertyPath: speed
-      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 7733474239237238854, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
       propertyPath: m_LocalPosition.x
@@ -3832,10 +3725,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_8_4
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 371426907}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -4316,10 +4205,6 @@ PrefabInstance:
     - target: {fileID: 3747317063759969673, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
       propertyPath: m_Name
       value: Model_Corner_Inner_3_5
-      objectReference: {fileID: 0}
-    - target: {fileID: 3901022611811331798, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
-      propertyPath: speed
-      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 7733474239237238854, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
       propertyPath: m_LocalPosition.x
@@ -5016,17 +4901,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 475461511}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &475461513 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 475461511}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &522301221
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -5291,17 +5165,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 527549561}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &527549563 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 527549561}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &529513947
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -5548,10 +5411,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Inner_3_3
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1989193766}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -6285,17 +6144,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 636350648}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &636350650 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 636350648}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &639709623
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -6538,10 +6386,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_3_0
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1814037515}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -6612,10 +6456,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_8_2
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1512793233}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -6686,10 +6526,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Inner_3_2
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1103677277}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -6782,17 +6618,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 662577181}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &662577183 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 662577181}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &669696549
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -6944,10 +6769,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_8_1
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1434537891}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -7379,17 +7200,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 729140288}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &729140290 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 729140288}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &763611473
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -8050,6 +7860,56 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: aae8e7d0da77c8c49afad5ab60f51b55, type: 3}
   m_PrefabInstance: {fileID: 822264444}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &867806461
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 867806463}
+  - component: {fileID: 867806462}
+  m_Layer: 0
+  m_Name: ConveyorArrows
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &867806462
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 867806461}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83d8f1d7c7ed9d0439b9f96fa7388547, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ConveyorArrowFlow
+  arrowMaterial: {fileID: 2100000, guid: ec676dd7914bf9e4f9d43ff73e85ea77, type: 2}
+  arrowSize: {x: 0.385, y: 0.274}
+  spacing: 3
+  heightOffset: -0.035
+  endFadeMeters: 0.75
+  linkTolerance: 0.75
+--- !u!4 &867806463
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 867806461}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &874584062
 GameObject:
   m_ObjectHideFlags: 0
@@ -8253,10 +8113,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_5_0
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1112508871}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -8327,10 +8183,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_2_5
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 975309596}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -8423,17 +8275,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 927690421}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &927690423 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 927690421}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &930750009
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -8578,17 +8419,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 975309594}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &975309596 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 975309594}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &999393501
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -8737,17 +8567,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1027048854}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1027048856 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1027048854}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1032419896
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -9056,17 +8875,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1072642559}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1072642561 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1072642559}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1103677275
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -9153,17 +8961,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1103677275}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1103677277 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1103677275}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1109452873
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -9308,17 +9105,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1112508869}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1112508871 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1112508869}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1114782245
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -9492,17 +9278,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1115406865}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1115406867 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1115406865}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1 &1116071783
 GameObject:
   m_ObjectHideFlags: 0
@@ -9757,10 +9532,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Inner_7_2
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 77276462}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -10168,10 +9939,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_2_1
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 662577183}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -10193,10 +9960,6 @@ PrefabInstance:
     - target: {fileID: 3747317063759969673, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
       propertyPath: m_Name
       value: Model_Corner_Inner_3_1
-      objectReference: {fileID: 0}
-    - target: {fileID: 3901022611811331798, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
-      propertyPath: speed
-      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 7733474239237238854, guid: e85318eaec624b448c07d6cf400743c1, type: 3}
       propertyPath: m_LocalPosition.x
@@ -10308,10 +10071,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_7_6
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1600263398}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -10547,17 +10306,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1216178708}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1216178710 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1216178708}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1242426336
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -10859,17 +10607,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1266549735}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1266549737 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1266549735}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1278910917
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -11171,10 +10908,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Inner_5_5
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1762605291}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -11588,17 +11321,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1412803430}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1412803432 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1412803430}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1434537889
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -11681,17 +11403,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1434537889}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1434537891 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1434537889}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1481638084
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -11927,17 +11638,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1512793231}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1512793233 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1512793231}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1518367110
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -11998,10 +11698,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_4_0
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 527549563}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -12098,17 +11794,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1536425247}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1536425249 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1536425247}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1542146074
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -12526,17 +12211,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1600263396}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1600263398 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1600263396}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1604778414
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -12597,10 +12271,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_5_6
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1115406867}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -12824,10 +12494,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_6_0
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 37531040}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -13011,17 +12677,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1641747220}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1641747222 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1641747220}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1643227889
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -13352,17 +13007,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1663817640}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1663817642 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1663817640}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1677851105
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -13755,17 +13399,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1695138645}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1695138647 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1695138645}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1718750790
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -14096,17 +13729,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1762605289}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1762605291 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1762605289}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1769491064
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -14342,17 +13964,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1814037513}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1814037515 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1814037513}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &1816305455
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -14927,10 +14538,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Inner_4_5
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1027048856}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -15336,10 +14943,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Inner_7_3
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1663817642}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -15617,10 +15220,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_2_2
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 475461513}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -15750,17 +15349,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 1989193764}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1989193766 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 1989193764}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &2006422448
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -16003,10 +15591,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Outer_2_3
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 927690423}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -16194,17 +15778,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 2073054732}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &2073054734 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 2073054732}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &2079972625
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -16633,10 +16206,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Inner_3_4
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1695138647}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -16733,17 +16302,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6700000000000000002, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
   m_PrefabInstance: {fileID: 2128055058}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &2128055060 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6700000000000000004, guid: d920db2ffe964e88b69cbdeaca13a7e0, type: 3}
-  m_PrefabInstance: {fileID: 2128055058}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7db4b134e2874a93a57939a8be3969b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkConveyor
 --- !u!1001 &2135569928
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -16804,10 +16362,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model_Belt_Inner_6_5
       objectReference: {fileID: 0}
-    - target: {fileID: 6409559013697159621, guid: dbc1ac0cde304b8bb5591852ac029da1, type: 3}
-      propertyPath: followConveyor
-      value: 
-      objectReference: {fileID: 1536425249}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -17332,3 +16886,4 @@ SceneRoots:
   - {fileID: 365096882}
   - {fileID: 1117555921}
   - {fileID: 1136043813}
+  - {fileID: 867806463}
