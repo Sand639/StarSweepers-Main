@@ -78,7 +78,7 @@ MonoBehaviour:
   matchResultSeconds: 8
   winRule: 0
   events:
-    startSeconds: 20
+    startSeconds: 10
     pool:
     - kind: 2
       displayName: "\u671F\u9593\u9650\u5B9A\u9AD8\u4FA1\u5024\u30C7\u30D6\u30EA"
@@ -96,7 +96,7 @@ MonoBehaviour:
     debrisSetMaxSize: 3
     debrisSetGoal: 3
     debrisSetBonus: 10
-    highValueBonus: 2
+    highValueBonus: 3
     heavyInitialCount: 1
     heavyWeightMin: 2
     heavyWeightMax: 2
