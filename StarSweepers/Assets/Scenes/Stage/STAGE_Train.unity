@@ -585,6 +585,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7679473451577398989, guid: 19eca6b037b938d41a455663049d74a5, type: 3}
+      propertyPath: m_AdditionalShaderChannelsFlag
+      value: 25
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -3148,6 +3152,7 @@ MonoBehaviour:
   maxObjects: 10
   initialSpawnCount: 3
   spawnIntervalSeconds: 1
+  spawnCountPerInterval: 1
   startDelaySeconds: 0.5
   areaHalfSize: {x: 10, y: 10}
   dropHeight: 3
@@ -3201,6 +3206,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkGoal
   ShowTopMostFoldoutHeaderGroup: 1
   goalIndex: 1
+  subGoal: 0
   padRenderer: {fileID: 787674028}
   flashColor: {r: 1, g: 1, b: 1, a: 1}
   flashSeconds: 0.4
@@ -3240,6 +3246,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkGoal
   ShowTopMostFoldoutHeaderGroup: 1
   goalIndex: 3
+  subGoal: 0
   padRenderer: {fileID: 167881538}
   flashColor: {r: 1, g: 1, b: 1, a: 1}
   flashSeconds: 0.4

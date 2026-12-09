@@ -93,6 +93,9 @@ public class SpaceJunkTrainWaves : MonoBehaviour
     [Tooltip("列車の材質（Art/Materials/SpaceJunkTrain）")]
     [SerializeField] private Material trainMaterial;
 
+    [Tooltip("列車の見た目のモデル（プレハブ。例：Prefabs/Gimmick/TrainModel_Freight）。空なら箱のまま。入れると箱を隠して、線路の幅に合わせて横に並べる（幅 3m なら1両、6m なら2両）。当たりの大きさは Train Size のまま")]
+    [SerializeField] private GameObject trainModel;
+
     [Tooltip("予告（AOE）の材質（Art/Materials/TrainWarning。シェーダー StarSweepers/TrainWarning）")]
     [SerializeField] private Material warningMaterial;
 
@@ -167,6 +170,57 @@ public class SpaceJunkTrainWaves : MonoBehaviour
         }
     }
 
+    /// <summary>箱の代わりに、列車のモデルを線路の幅ぶん横に並べる。箱は見えなくするだけ（動きと当たりは今までどおり）。</summary>
+    private void AddTrainModels(GameObject body, float width)
+    {
+        body.GetComponent<MeshRenderer>().enabled = false;
+        Vector3 size = new Vector3(width, Mathf.Abs(trainSize.y), Mathf.Abs(trainSize.z));
+        Bounds model = ModelBounds(trainModel);
+        int count = Mathf.Max(1, Mathf.RoundToInt(width / Mathf.Abs(trainSize.x)));
+        for (int i = 0; i < count; i++)
+        {
+            FitCar(Instantiate(trainModel, body.transform, false).transform, model, size, i, count);
+        }
+    }
+
+    /// <summary>モデル（プレハブ）の、根元から見た見た目の範囲。</summary>
+    public static Bounds ModelBounds(GameObject model)
+    {
+        Matrix4x4 toRoot = model.transform.worldToLocalMatrix;
+        Bounds? result = null;
+        foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (filter.sharedMesh == null) continue;
+            Bounds mesh = filter.sharedMesh.bounds;
+            Matrix4x4 m = toRoot * filter.transform.localToWorldMatrix;
+            for (int k = 0; k < 8; k++)
+            {
+                Vector3 corner = m.MultiplyPoint3x4(mesh.center + Vector3.Scale(mesh.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1)));
+                if (result == null) result = new Bounds(corner, Vector3.zero);
+                else { Bounds b = result.Value; b.Encapsulate(corner); result = b; }
+            }
+        }
+        return result ?? new Bounds(Vector3.zero, Vector3.one);
+    }
+
+    /// <summary>
+    /// 列車の箱（子の大きさ＝<paramref name="bodySize"/> に伸ばした箱）の中に、モデル1両を合わせて置く。
+    /// 箱を幅で <paramref name="count"/> 等分した <paramref name="index"/> 番目に、幅と長さをぴったり合わせ、高さは幅と同じ割合で伸ばし、底を箱の底にそろえる。
+    /// </summary>
+    public static void FitCar(Transform car, Bounds model, Vector3 bodySize, int index, int count)
+    {
+        float carWidth = bodySize.x / count;
+        float side = carWidth / Mathf.Max(0.001f, model.size.x);
+        Vector3 scale = new Vector3(side, side, bodySize.z / Mathf.Max(0.001f, model.size.z));
+        Vector3 offset = new Vector3(
+            -bodySize.x * 0.5f + carWidth * (index + 0.5f) - model.center.x * scale.x,
+            -bodySize.y * 0.5f - model.min.y * scale.y,
+            -model.center.z * scale.z);
+        car.localRotation = Quaternion.identity;
+        car.localScale = new Vector3(scale.x / bodySize.x, scale.y / bodySize.y, scale.z / bodySize.z);
+        car.localPosition = new Vector3(offset.x / bodySize.x, offset.y / bodySize.y, offset.z / bodySize.z);
+    }
+
     /// <summary>線路1本ぶんの列車と予告の板を作る（はじめは隠しておく。全体カメラがステージの大きさを測るときに入らないように）。</summary>
     private void AddLane(Transform point)
     {
@@ -189,6 +243,7 @@ public class SpaceJunkTrainWaves : MonoBehaviour
         lane.body.transform.SetParent(transform, false);
         lane.body.transform.localScale = new Vector3(lane.width, trainSize.y, trainSize.z);
         if (trainMaterial != null) lane.body.GetComponent<MeshRenderer>().sharedMaterial = trainMaterial;
+        if (trainModel != null) AddTrainModels(lane.body, lane.width);
         lane.body.SetActive(false);
 
         lane.warning = new GameObject($"Warning_{point.name}", typeof(MeshFilter), typeof(MeshRenderer));
