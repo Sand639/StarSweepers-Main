@@ -15,9 +15,12 @@ public class MovingStageDirector : MonoBehaviour
     public class Formation
     {
         public string label = "";
-        /// <summary>Slot handles as scene objects: drag them in Hierarchy/Scene to edit the formation.</summary>
+        /// <summary>False = slot positions computed automatically from gridCount*tileSize on this axis. True = use slotObjects/slots below.</summary>
+        public bool useManualSlots = false;
+        [Tooltip("0 = X axis (row), 1 = Z axis (column). Used when useManualSlots is off.")]
+        public int axis = 0;
+        /// <summary>Manual slot handles (only when useManualSlots is on).</summary>
         public Transform[] slotObjects = new Transform[0];
-        /// <summary>Legacy numeric fallback, used only when a slotObjects entry is missing. Hidden: edit via slot handles.</summary>
         [HideInInspector]
         public Vector3[] slots = new Vector3[0];
     }
@@ -35,6 +38,8 @@ public class MovingStageDirector : MonoBehaviour
     public float warnSeconds = 1.5f;
     [Tooltip("一定移動速度 m/秒（イージングなし）")]
     public float moveSpeed = 4f;
+    [Tooltip("ドッキング間隔の補正メートル（マイナスで詰める）。trim スカートぶんの隙間を消すなら -TileSize")]
+    public float dockSpacingAdjust = 0f;
     [Tooltip("回転前に中心から後退する距離（メートル）")]
     public float gapDistance = 3f;
 
@@ -62,6 +67,7 @@ public class MovingStageDirector : MonoBehaviour
     [HideInInspector, SerializeField] int lastGenGridCount = -1;
     [HideInInspector, SerializeField] float lastGenTileSize = -1f;
     [HideInInspector, SerializeField] bool lastGenTrim = true;
+    [HideInInspector, SerializeField] public Vector3[] halfExtents;
 
     [Header("再生")]
     public bool playOnStart = true;
@@ -80,28 +86,29 @@ public class MovingStageDirector : MonoBehaviour
 
     public int CurrentFormationIndex { get { return current; } }
 
-    void OnValidate()
-    {
-#if UNITY_EDITOR
-        if (Application.isPlaying) return;
-        if (gridCount == lastGenGridCount && Mathf.Approximately(tileSize, lastGenTileSize)) return;
-        lastGenGridCount = gridCount;
-        lastGenTileSize = tileSize;
-        // NON-DESTRUCTIVE: only rescales formation slot distances. Never deletes or rebuilds objects.
-        UnityEditor.EditorApplication.delayCall += () =>
-        {
-            if (this == null) return;
-            FitFormationsToGrid();
-        };
-#endif
-    }
-
     void Awake()
     {
         tintBlock = new MaterialPropertyBlock();
         clearBlock = new MaterialPropertyBlock();
         foreach (MovingStageCarrier c in FindObjectsOfType<MovingStageCarrier>())
             c.carry = carryPassengers;
+        // legacy scene data: infer each auto formation's axis from old slot data, else alternate by order
+        for (int f = 0; f < formations.Count; f++)
+        {
+            Formation form = formations[f];
+            if (form.useManualSlots) continue;
+            int ax = -1;
+            if (form.slots != null)
+                for (int i = 0; i < form.slots.Length; i++)
+                    if (form.slots[i].sqrMagnitude > 0.01f) { ax = Mathf.Abs(form.slots[i].x) >= Mathf.Abs(form.slots[i].z) ? 0 : 1; break; }
+            if (ax < 0 && form.slotObjects != null)
+                for (int i = 0; i < form.slotObjects.Length; i++)
+                    if (form.slotObjects[i] != null && form.slotObjects[i].position.sqrMagnitude > 0.01f)
+                    { ax = Mathf.Abs(form.slotObjects[i].position.x) >= Mathf.Abs(form.slotObjects[i].position.z) ? 0 : 1; break; }
+            if (ax < 0) ax = f % 2;
+            form.axis = ax;
+        }
+        MeasureAll();
     }
 
     void Start()
@@ -232,6 +239,10 @@ public class MovingStageDirector : MonoBehaviour
             }
             moves.Add(m);
         }
+        bool anyMove = false;
+        for (int i = 0; i < moves.Count; i++) if (moves[i].stage != 3) anyMove = true;
+        if (!anyMove)
+            Debug.LogWarning("MovingStageDirector: この回のフォーメーションは現在位置と同一で、移動しません。メニュー「フォーメーション自検」を実行してください。");
         phase = Phase.Move;
         phaseTime = 0f;
     }
@@ -281,10 +292,69 @@ public class MovingStageDirector : MonoBehaviour
 
     Vector3 SlotFor(Formation f, int i)
     {
+        if (!f.useManualSlots)
+        {
+            float t = AutoOffset(i, f.axis);
+            return f.axis == 0 ? new Vector3(t, 0f, 0f) : new Vector3(0f, 0f, t);
+        }
         if (f.slotObjects != null && i < f.slotObjects.Length && f.slotObjects[i] != null)
             return f.slotObjects[i].position;
         if (f.slots == null || i >= f.slots.Length) return groups[i] != null ? groups[i].position : Vector3.zero;
         return f.slots[i];
+    }
+
+    float HalfOf(int i, int axis)
+    {
+        float fallback = gridCount * tileSize * 0.5f;
+        if (halfExtents == null || i >= halfExtents.Length) return fallback;
+        float h = axis == 0 ? halfExtents[i].x : halfExtents[i].z;
+        return h > 0.01f ? h : fallback;
+    }
+
+    /// <summary>Dock offset for group i along axis, measured from real block extents so blocks touch edge-to-edge.</summary>
+    float AutoOffset(int i, int axis)
+    {
+        int n = groups.Length;
+        if (n == 0) return 0f;
+        float[] p = new float[n];
+        p[0] = 0f;
+        for (int k = 1; k < n; k++) p[k] = p[k - 1] + HalfOf(k - 1, axis) + HalfOf(k, axis) + dockSpacingAdjust;
+        float c = p[n / 2];
+        return p[i] - c;
+    }
+
+    /// <summary>Measure each group's real local half extents from its renderers (plates + trim).</summary>
+    public void MeasureAll()
+    {
+        halfExtents = new Vector3[groups.Length];
+        for (int g = 0; g < groups.Length; g++)
+        {
+            Vector3 half = Vector3.zero;
+            if (groups[g] != null)
+            {
+                Renderer[] rs = groups[g].GetComponentsInChildren<Renderer>(true);
+                if (rs.Length > 0)
+                {
+                    Vector3 min = Vector3.one * float.MaxValue;
+                    Vector3 max = Vector3.one * float.MinValue;
+                    for (int r = 0; r < rs.Length; r++)
+                    {
+                        Bounds b = rs[r].bounds;
+                        for (int cx = 0; cx < 2; cx++)
+                            for (int cy = 0; cy < 2; cy++)
+                                for (int cz = 0; cz < 2; cz++)
+                                {
+                                    Vector3 corner = new Vector3(cx == 0 ? b.min.x : b.max.x, cy == 0 ? b.min.y : b.max.y, cz == 0 ? b.min.z : b.max.z);
+                                    Vector3 local = groups[g].InverseTransformPoint(corner);
+                                    min = Vector3.Min(min, local);
+                                    max = Vector3.Max(max, local);
+                                }
+                    }
+                    half = (max - min) * 0.5f;
+                }
+            }
+            halfExtents[g] = half;
+        }
     }
 
     public void SnapToFormation(int index)
@@ -372,6 +442,7 @@ public class MovingStageDirector : MonoBehaviour
             Undo.RegisterCreatedObjectUndo(bc, "Generate grid");
         }
         Debug.Log("MovingStageDirector: " + groups.Length + " グループにグリッドを生成しました。");
+        MeasureAll();
     }
 
     GameObject Spawn(GameObject src, Transform parent, string name)
@@ -430,7 +501,7 @@ public class MovingStageDirector : MonoBehaviour
         d.FitFormationsToGrid();
     }
 
-    [MenuItem("WuStage/フォーメーション槽位を空オブジェクトに変換 (MovingStage)")]
+    [MenuItem("WuStage/マニュアル化：現在位置に槽位空オブジェクト (MovingStage)")]
     static void MenuSlotsToObjects()
     {
         MovingStageDirector d = GameObject.FindObjectOfType<MovingStageDirector>();
@@ -449,31 +520,105 @@ public class MovingStageDirector : MonoBehaviour
     }
 
     [ContextMenu("5) 現在グループの位置をフォーメーション0に記録")]
+    void Capture0() { CaptureCurrentToFormation(0); }
+    [ContextMenu("5b) 現在グループの位置をフォーメーション1に記録")]
+    void Capture1() { CaptureCurrentToFormation(1); }
+    [ContextMenu("5c) 現在グループの位置をフォーメーション2に記録")]
+    void Capture2() { CaptureCurrentToFormation(2); }
     public void CaptureCurrentToFormation(int index)
     {
         if (formations.Count == 0 || index >= formations.Count) return;
         Formation f = formations[index];
+        f.useManualSlots = true;
+        if (f.slotObjects == null || f.slotObjects.Length != groups.Length)
+            System.Array.Resize(ref f.slotObjects, groups.Length);
         for (int i = 0; i < groups.Length; i++)
         {
             if (groups[i] == null) continue;
-            Vector3 p = groups[i].position;
-            if (f.slotObjects != null && i < f.slotObjects.Length && f.slotObjects[i] != null)
-                f.slotObjects[i].position = p;
-            else
+            if (f.slotObjects[i] == null)
             {
-                if (f.slots == null || f.slots.Length <= i) System.Array.Resize(ref f.slots, i + 1);
-                f.slots[i] = p;
+                GameObject go = new GameObject((string.IsNullOrEmpty(f.label) ? "F" + index : f.label) + "_Slot" + i);
+                go.transform.SetParent(transform, false);
+                f.slotObjects[i] = go.transform;
             }
+            f.slotObjects[i].position = groups[i].position;
         }
-        Debug.Log("MovingStageDirector: 現在のグループ位置をフォーメーション " + index + " に記録しました。");
+        Debug.Log("MovingStageDirector: 現在のグループ位置をフォーメーション " + index + " に記録しました（この陣型はマニュアルモードになりました）。");
     }
 
-    [ContextMenu("4) フォーメーション槽位を空オブジェクトに変換")]
+    [MenuItem("WuStage/フォーメーション自検 (MovingStage)")]
+    static void MenuSelfCheck()
+    {
+        MovingStageDirector d = GameObject.FindObjectOfType<MovingStageDirector>();
+        if (d == null) { Debug.LogError("現在のシーンに MovingStageDirector がありません。"); return; }
+        Selection.activeGameObject = d.gameObject;
+        d.SelfCheck();
+    }
+
+    [ContextMenu("6) フォーメーション自検")]
+    public void SelfCheck()
+    {
+        if (groups.Length == 0) { Debug.LogError("自検：グループが空です。"); return; }
+        if (formations.Count == 0) { Debug.LogError("自検：フォーメーションが空です。"); return; }
+        bool ok = true;
+        for (int f = 0; f < formations.Count; f++)
+        {
+            Formation form = formations[f];
+            Vector3 first = SlotFor(form, 0);
+            bool allSame = true;
+            for (int i = 1; i < groups.Length; i++)
+                if (Vector3.Distance(SlotFor(form, i), first) > 0.01f) allSame = false;
+            if (allSame)
+            {
+                Debug.LogError("自検：フォーメーション " + f + "（" + form.label + "）は全スロット位置が同一（" + first + "）。ステージは動きません！スロット空オブジェクトを離して置くか、5) 記録を使ってください。");
+                ok = false;
+            }
+        }
+        if (ok && formations.Count >= 2)
+        {
+            bool identical = true;
+            for (int i = 0; i < groups.Length; i++)
+                if (Vector3.Distance(SlotFor(formations[0], i), SlotFor(formations[1], i)) > 0.01f) identical = false;
+            if (identical)
+            {
+                Debug.LogError("自検：フォーメーション0と1の位置が完全に同一です。ステージは動きません！");
+                ok = false;
+            }
+        }
+        if (ok)
+        {
+            MeasureAll();
+            string sizes = "";
+            for (int i = 0; i < groups.Length; i++)
+                sizes += " group" + i + ": " + (halfExtents[i] * 2f).x.ToString("0.0") + "m x " + (halfExtents[i] * 2f).z.ToString("0.0") + "m";
+            Debug.Log("自検OK：" + formations.Count + " 個のフォーメーション、スロット位置に差異あり、移動できます。実測サイズ" + sizes);
+        }
+    }
+
+    [MenuItem("WuStage/フォーメーションをオートに戻す (MovingStage)")]
+    static void MenuResetAuto()
+    {
+        MovingStageDirector d = GameObject.FindObjectOfType<MovingStageDirector>();
+        if (d == null) { Debug.LogError("現在のシーンに MovingStageDirector がありません。"); return; }
+        Selection.activeGameObject = d.gameObject;
+        d.ResetFormationsToAuto();
+    }
+
+    [ContextMenu("7) 全フォーメーションをオートに戻す")]
+    public void ResetFormationsToAuto()
+    {
+        for (int f = 0; f < formations.Count; f++)
+            formations[f].useManualSlots = false;
+        Debug.Log("MovingStageDirector: 全フォーメーションをオートに戻しました（間隔＝Grid Count × Tile Size）。残ったスロット空オブジェクトは無視されます。");
+    }
+
+    [ContextMenu("4) マニュアル化：現在位置に槽位空オブジェクトを作る")]
     public void ConvertSlotsToObjects()
     {
         for (int f = 0; f < formations.Count; f++)
         {
             Formation form = formations[f];
+            form.useManualSlots = true;
             int n = Mathf.Max(form.slots != null ? form.slots.Length : 0,
                               form.slotObjects != null ? form.slotObjects.Length : 0,
                               groups.Length);
@@ -495,25 +640,7 @@ public class MovingStageDirector : MonoBehaviour
     [ContextMenu("3) フォーメーション間隔をグリッドサイズに合わせる")]
     public void FitFormationsToGrid()
     {
-        float off = gridCount * tileSize;
-        for (int f = 0; f < formations.Count; f++)
-        {
-            Formation form = formations[f];
-            if (form.slots == null) continue;
-            for (int i = 0; i < form.slots.Length; i++)
-            {
-                Vector3 s = form.slots[i];
-                if (s.sqrMagnitude < 0.01f) continue;
-                Vector3 flat = new Vector3(s.x, 0f, s.z);
-                Vector3 nv = flat.normalized * off;
-                nv.y = s.y;
-                form.slots[i] = nv;
-                if (form.slotObjects != null && i < form.slotObjects.Length && form.slotObjects[i] != null)
-                    form.slotObjects[i].position = nv;
-            }
-        }
-        SnapToFormation(current);
-        Debug.Log("MovingStageDirector: フォーメーション間隔を ±" + off + " m に合わせました。");
+        Debug.Log("MovingStageDirector: 間隔はオートです（Grid Count × Tile Size）。何もする必要はありません。手動にしたい陣型だけ Use Manual Slots をオンに。");
     }
 
     void OnDrawGizmosSelected()
@@ -524,11 +651,11 @@ public class MovingStageDirector : MonoBehaviour
             bool isCurrent = f == current;
             Gizmos.color = isCurrent ? Color.cyan : new Color(0.6f, 0.6f, 0.6f, 0.35f);
             Formation form = formations[f];
-            if (form.slots == null) continue;
-            for (int i = 0; i < form.slots.Length; i++)
+            for (int i = 0; i < groups.Length; i++)
             {
-                Gizmos.DrawWireCube(form.slots[i], Vector3.one * size);
-                Handles.Label(form.slots[i] + Vector3.up * size * 0.6f, f + " " + form.label + (i < (groups.Length) ? "" : ""));
+                Vector3 s = SlotFor(form, i);
+                Gizmos.DrawWireCube(s, Vector3.one * size);
+                Handles.Label(s + Vector3.up * size * 0.6f, f + " " + form.label);
             }
         }
     }

@@ -144,7 +144,7 @@ Transform:
   m_GameObject: {fileID: 61987508}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 9, y: 0, z: 0}
+  m_LocalPosition: {x: 12, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -2443,7 +2443,7 @@ Transform:
   m_GameObject: {fileID: 961415870}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -9, y: 0, z: 0}
+  m_LocalPosition: {x: -12, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -3223,7 +3223,7 @@ Transform:
   m_GameObject: {fileID: 1176945524}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: -9}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4375,26 +4375,31 @@ MonoBehaviour:
   - {fileID: 1380416705}
   formations:
   - label: Row
+    useManualSlots: 0
+    axis: 0
     slotObjects:
     - {fileID: 961415871}
     - {fileID: 664004086}
     - {fileID: 61987509}
     slots:
-    - {x: -9, y: 0, z: 0}
+    - {x: -0, y: 0, z: 0}
     - {x: 0, y: 0, z: 0}
-    - {x: 9, y: 0, z: 0}
+    - {x: 0, y: 0, z: 0}
   - label: Column
+    useManualSlots: 0
+    axis: 0
     slotObjects:
     - {fileID: 1176945525}
     - {fileID: 63156226}
     - {fileID: 1925892495}
     slots:
-    - {x: 0, y: 0, z: -9}
+    - {x: 0, y: 0, z: -0}
     - {x: 0, y: 0, z: 0}
-    - {x: 0, y: 0, z: 9}
+    - {x: 0, y: 0, z: 0}
   dwellSeconds: 2
   warnSeconds: 2
   moveSpeed: 3
+  dockSpacingAdjust: -3
   gapDistance: 9
   warnStyle: 0
   warnColor: {r: 1, g: 0.25, b: 0.6, a: 1}
@@ -4404,11 +4409,12 @@ MonoBehaviour:
   halfPlatePrefab: {fileID: 919132149155446097, guid: 704b05731aee2ca40b5b1921a02fba52, type: 3}
   halfEdgePrefab: {fileID: 919132149155446097, guid: 18c00b4651371d24293150ec41d71110, type: 3}
   buildTrim: 1
-  tileSize: 3
-  gridCount: 3
-  lastGenGridCount: 3
-  lastGenTileSize: 3
+  tileSize: 1
+  gridCount: 5
+  lastGenGridCount: 5
+  lastGenTileSize: 1
   lastGenTrim: 1
+  halfExtents: []
   playOnStart: 1
   paused: 0
 --- !u!4 &1581405258
@@ -5281,7 +5287,7 @@ Transform:
   m_GameObject: {fileID: 1925892494}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 9}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

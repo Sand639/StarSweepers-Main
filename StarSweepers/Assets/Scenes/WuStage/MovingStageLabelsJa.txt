@@ -3,11 +3,14 @@
 # 保存後、Inspector 上の「ラベルファイルを再読込」ボタンで反映
 groups=プラットフォームグループ|移動も固定も同じ prefab を使う
 formations=フォーメーション|順に循環する陣型のリスト
-slotObjects=槽位（空オブジェクト）|Scene/Hierarchy でドラッグすれば陣型を編集できる
-slots=槽位座標（旧データ）|slotObjects が無い時だけ使う
+useManualSlots=マニュアル槽位を使う|オフ＝Grid Count×Tile Size から自動計算（普段はオフのまま）
+axis=自動軸|0=X（横並び）/1=Z（縦並び）
+slotObjects=槽位（空オブジェクト）|Use Manual Slots オンの時だけ有効
+slots=槽位座標（旧データ）|通常は使われない
 dwellSeconds=停止時間（秒）|陣型に着いてから次の警告までの待ち
 warnSeconds=警告時間（秒）|動き出す前に点滅する長さ
 moveSpeed=移動速度（m/秒）|一定速度・イージングなし
+dockSpacingAdjust=ドッキング間隔補正（m）|マイナスで詰める。trim のスカートぶんの隙間を消すなら -TileSize（例：-3 / -5）
 gapDistance=後退距離（m）|回転前に中心から離れる距離
 warnStyle=警告スタイル|Steady=常灯 / Blink=点滅 / None=無
 warnColor=警告色|点滅・常灯の色
