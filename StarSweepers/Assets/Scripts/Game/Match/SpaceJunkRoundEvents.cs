@@ -157,9 +157,11 @@ public partial class SpaceJunkRound
         }
     }
 
-    /// <summary>ホストの設定。係がいなければ初期値。</summary>
-    private static SpaceJunkEventSettings EventSettings =>
-        SpaceJunkSession.Current != null ? SpaceJunkSession.Current.Events : new SpaceJunkEventSettings();
+    /// <summary>
+    /// ホストの設定。**ステージに <see cref="StageEvents"/> があればその設定**（2026/12/10）、
+    /// 無ければ <see cref="SpaceJunkSession"/> の設定、どちらも無ければ初期値。
+    /// </summary>
+    private static SpaceJunkEventSettings EventSettings => StageEvents.Resolve();
 
     // ------------------------------------------------------------
     // ホストだけが動かす

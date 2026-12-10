@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using UnityEngine.SceneManagement;
 
 /// <summary>ラウンドイベントの設定の初期値と、始まったときに出す説明（<see cref="SpaceJunkEvents"/>）を確かめる。</summary>
 public class SpaceJunkEventsTests
@@ -34,5 +35,67 @@ public class SpaceJunkEventsTests
 
         Assert.That(SpaceJunkEvents.DefaultDescription(SpaceJunkEventKind.DebrisSet, settings),
             Is.EqualTo("お題のデブリをどれでも 3 個入れると 10 点！（順番は自由）"));
+    }
+
+    /// <summary>
+    /// スポナー（SpaceJunkSpawner）が無いマップでは、**実際に出てきた種類だけ**がイベントで選ばれる（2026/12/10）。
+    /// 前は5種類全部から選んでいたので、ほかの作りのスポナーで出すマップで、出ない種類がお題に出ていた。
+    /// </summary>
+    [Test]
+    public void UsedKinds_WithoutSpawner_OnlySeenKinds()
+    {
+        Assume.That(SpaceJunkSpawner.Current, Is.Null, "スポナーが有効なときは、この確かめはできない");
+
+        Scene scene = SceneManager.GetActiveScene();
+        try
+        {
+            SpaceJunkMaterials.NoteSeen(SpaceJunkMaterialKind.Plate, scene);
+            SpaceJunkMaterials.NoteSeen(SpaceJunkMaterialKind.Engine, scene);
+
+            Assert.That(SpaceJunkMaterials.IsUsed(SpaceJunkMaterialKind.Plate), Is.True);
+            Assert.That(SpaceJunkMaterials.IsUsed(SpaceJunkMaterialKind.Engine), Is.True);
+            Assert.That(SpaceJunkMaterials.IsUsed(SpaceJunkMaterialKind.Circuit), Is.False, "出ていない種類が「出る」になっている");
+
+            for (int i = 0; i < 200; i++)
+            {
+                int kind = SpaceJunkMaterials.RandomUsedIndex();
+                Assert.That(kind == (int)SpaceJunkMaterialKind.Plate || kind == (int)SpaceJunkMaterialKind.Engine,
+                    $"出ていない種類（{kind}）が選ばれた");
+            }
+        }
+        finally
+        {
+            // 覚えた種類を、ほかのシーンの物にして消す（ほかの確かめに残さない）
+            SpaceJunkMaterials.NoteSeen(SpaceJunkMaterialKind.Plate, default);
+        }
+    }
+
+    /// <summary>まだ何も出ていなければ、今までどおり全部の種類を「出る」とみなす。</summary>
+    [Test]
+    public void UsedKinds_WithoutSpawnerAndNothingSeen_AllKinds()
+    {
+        Assume.That(SpaceJunkSpawner.Current, Is.Null, "スポナーが有効なときは、この確かめはできない");
+
+        SpaceJunkMaterials.NoteSeen(SpaceJunkMaterialKind.Plate, default);
+
+        for (int k = 0; k < SpaceJunkMaterials.Count; k++)
+        {
+            Assert.That(SpaceJunkMaterials.IsUsed(SpaceJunkMaterials.FromIndex(k)), Is.True);
+        }
+    }
+
+    /// <summary>ステージに設定（StageEvents）が無いときは、共通の設定（無ければ初期値）を使う。</summary>
+    [Test]
+    public void StageEvents_WithoutStageComponent_UsesSessionOrDefault()
+    {
+        Assume.That(StageEvents.Current, Is.Null);
+
+        SpaceJunkEventSettings settings = StageEvents.Resolve();
+        Assert.That(settings, Is.Not.Null);
+
+        if (SpaceJunkSession.Current != null)
+        {
+            Assert.That(settings, Is.SameAs(SpaceJunkSession.Current.Events));
+        }
     }
 }
