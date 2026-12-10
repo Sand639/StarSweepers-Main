@@ -12,11 +12,13 @@ public enum CameraShakeType
     Normal,
     Strong,
     Keeping,
+
+    /// <summary>ふつうと強いの間（2026/12/10）。通信では番号で送るので、前の4つの番号が変わらないよう最後に足した。</summary>
+    SemiStrong,
 }
 
 /// <summary>
 /// **画面揺れ。** どこからでも `CameraShake.RotShakeAll(CameraShakeType.Strong)` のように呼ぶだけで揺れる。（2026/12/8）
-/// 小野田さんが別の企画（ChaseTag）で作った CameraEffect（ShakeEffect・RotShakeEffect）を、このゲーム向けに移したもの。
 /// 詳しい説明は Documents/機能ドキュメント/画面揺れ.md
 /// </summary>
 public static class CameraShake
@@ -413,7 +415,7 @@ public static class CameraShake
 }
 
 // ------------------------------------------------------------
-// 揺れの種類（ChaseTag の CameraEffect を移したもの。位置ではなく角度（度）で揺らす）
+// 揺れの種類
 // ------------------------------------------------------------
 
 /// <summary>揺れ1つぶん。時間がたつと終わる。</summary>
@@ -478,17 +480,22 @@ public class RotShakeEffect : CameraShakeEffect
         this.loopTurnsPerSecond = loopTurnsPerSecond;
     }
 
-    /// <summary>決まった強さの揺れを作る。値を変えたいときはここを直す（度・秒・回る回数）。</summary>
+    /// <summary>
+    /// 決まった強さの揺れを作る。値を変えたいときはここを直す（秒・度・回る回数）。
+    /// 秒数は 2026/12/10 に、はじめの値（0.8・1.0・1.2秒）の 4分の3 にした。
+    /// </summary>
     public static RotShakeEffect FromType(CameraShakeType type)
     {
         switch (type)
         {
             case CameraShakeType.Weak:
-                return new RotShakeEffect(0.8f, 0.3f, 3);
+                return new RotShakeEffect(0.6f, 0.3f, 3);
             case CameraShakeType.Normal:
-                return new RotShakeEffect(1.0f, 0.7f, 5);
+                return new RotShakeEffect(0.75f, 0.7f, 5);
+            case CameraShakeType.SemiStrong:
+                return new RotShakeEffect(0.825f, 1.1f, 6);
             case CameraShakeType.Strong:
-                return new RotShakeEffect(1.2f, 1.5f, 8);
+                return new RotShakeEffect(0.9f, 1.5f, 8);
             case CameraShakeType.Keeping:
                 return new RotShakeEffect(0.25f, 2f);
             default:

@@ -185,6 +185,8 @@ public class ExplosiveObject : MonoBehaviour
     private void Explode()
     {
         GameAudio.PlaySe(GameSe.Explosion);
+        // 画面を揺らす（全員のPCで爆発するので、各PCが自分の画面だけ揺らす。2026/12/10）
+        CameraShakeEvents.OnBombExploded();
         SpawnEffect();
         ApplyDamage();
 

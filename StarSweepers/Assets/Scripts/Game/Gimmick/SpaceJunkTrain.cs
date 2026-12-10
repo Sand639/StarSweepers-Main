@@ -283,6 +283,8 @@ public class SpaceJunkTrain : MonoBehaviour
                     // ほかの人の体なら Launch は何もしない（動かしている本人のPCだけが受け取る）
                     player.Launch(KnockVelocity(player.transform.position, runDirection,
                         playerSideSpeed, playerForwardSpeed, playerLift));
+                    // 当たった本人の画面を揺らす（ほかの人の体・ボットなら何もしない。2026/12/10）
+                    CameraShakeEvents.OnPlayerHitByTrain(player.gameObject);
                 }
                 continue;
             }
