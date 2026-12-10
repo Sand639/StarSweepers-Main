@@ -83,3 +83,10 @@ MonoBehaviour:
     sceneName: STAGE_Conveyor3B
     scenePath: Assets/Scenes/Stage/STAGE_Conveyor3B.unity
     goalMask: 10
+  - scene: {fileID: 102900000, guid: 032c64b6d592952408c0fe36a4f3229a, type: 3}
+    showInLobby: 1
+    displayName: "\u3072\u3057\u5F62\u30B9\u30C6\u30FC\u30B84\u30FB\u30B4\u30FC\u30EB\u5165\u308C\u66FF\u3048\uFF08\u4EEE\uFF09"
+    thumbnail: {fileID: 0}
+    sceneName: STAGE_Diamond4
+    scenePath: Assets/Scenes/Stage/STAGE_Diamond4.unity
+    goalMask: 15

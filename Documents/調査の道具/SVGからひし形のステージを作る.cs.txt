@@ -2,6 +2,9 @@
 // 2026/12/3：改2（9×9 マス・1チームにゴール3つ・爆弾なし）を STAGE_Diamond3 として足し、同じ日に回る版 STAGE_Diamond3Spin も足した。
 //            起動に -onlyMap を付けると、そのマップだけ作る。-spinOnly を付けると、動かない版は作り直さず回る版だけ作る。
 //            回る版のバリアの余白は、床の形から計算するようにした（前は 1m 決め打ち）。
+// 2026/12/10：改3（ゴールエリアが東西南北の4方向に3マスずつ・時間で入れ替わる）を STAGE_Diamond4 として足した（回る版は作らない）。
+//            水色（#21fffc）のマスもゴールとして読む。北・南にもゴールがあれば「4方向」にして、ゴールの場所を入れ替える係（SpaceJunkGoalRotation）を置く。
+//            改3 は説明の文字の分だけ設計図が横に広いので、**床とゴールの外まわりの四角の真ん中をステージの真ん中にする**ようにした（改2 までは、設計図の真ん中と同じ）。
 // 2026/12/1 の2回目：改1（1チームにゴール3つ）を足し、物資の出る量を3倍にした。1つの側にゴールが3つあれば、真ん中をメイン、両わきをサブのゴールにする。
 //
 // 元にしたのは「SVGからガラスのステージを作る.cs.txt」（ガラスマップ1〜4）。部品の決まりは オブジェクトデータ_01.svg。
@@ -44,6 +47,7 @@ public static class TempDiamondStageBuilder
         { "ステージ案1_改1.svg", "STAGE_Diamond2", "STAGE_Diamond2Spin", "ひし形ステージ2（仮）", "ひし形ステージ2・回転（仮）" },
         // 回る版のシーン名が空なら、回る版は作らない（2026/12/3：改2は、はじめ動かない版だけ → 同じ日に回る版も足した）
         { "ステージ案1_改2.svg", "STAGE_Diamond3", "STAGE_Diamond3Spin", "ひし形ステージ3（仮）", "ひし形ステージ3・回転（仮）" },
+        { "ステージ案1_改3.svg", "STAGE_Diamond4", "", "ひし形ステージ4・ゴール入れ替え（仮）", "" },
     };
 
     /// <summary>
@@ -84,6 +88,13 @@ public static class TempDiamondStageBuilder
     // 爆弾・重いデブリを置く高さ（床の上面が 0）
     const float BombY = 0.6f;
     const float HeavyY = 1.2f;
+
+    // 改3：ゴールの場所が入れ替わる間隔と、入れ替わる前に点滅する秒数（設計図に秒数は書いていないので仮。2026/12/10）
+    const float GoalRotateInterval = 20f;
+    const float GoalRotateBlink = 3f;
+
+    // ステージの真ん中（設計図の px）。床とゴールの外まわりの四角の真ん中
+    static float originX, originY, stageW, stageH;
 
     enum Kind { Floor, Glass, Goal, SpawnArea, Heavy, Bomb }
 
@@ -209,6 +220,21 @@ public static class TempDiamondStageBuilder
     static void BuildStatic(string svgPath, string staticScene, string sceneName)
     {
         List<Tile> tiles = ReadSvg(svgPath, out float svgW, out float svgH);
+        // 縁と角の柱は CellPx（50px）のマス目で置くので、床の左上がマス目からずれている設計図（改3 は x=510・y=489）は、全部をずらしてそろえる
+        // （ずらさないと、縁と角の柱が 0.3m ほどずれて、床の外に柱がはみ出す。2026/12/10）
+        int shiftX = int.MaxValue, shiftY = int.MaxValue;
+        foreach (Tile t in tiles) { shiftX = Math.Min(shiftX, t.x); shiftY = Math.Min(shiftY, t.y); }
+        shiftX %= CellPx; shiftY %= CellPx;
+        for (int i = 0; i < tiles.Count; i++) { Tile t = tiles[i]; t.x -= shiftX; t.y -= shiftY; tiles[i] = t; }
+        float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+        foreach (Tile t in tiles)
+        {
+            if (t.kind != Kind.Floor && t.kind != Kind.Goal) continue;
+            minX = Math.Min(minX, t.x); maxX = Math.Max(maxX, t.x + t.w);
+            minY = Math.Min(minY, t.y); maxY = Math.Max(maxY, t.y + t.h);
+        }
+        originX = (minX + maxX) * 0.5f; originY = (minY + maxY) * 0.5f;
+        stageW = maxX - minX; stageH = maxY - minY;
 
         if (AssetDatabase.LoadAssetAtPath<SceneAsset>(staticScene) == null && !AssetDatabase.CopyAsset(SourceScene, staticScene))
         {
@@ -219,13 +245,18 @@ public static class TempDiamondStageBuilder
 
         foreach (GameObject root in scene.GetRootGameObjects())
         {
-            if (root.name == "BombPoints" || root.name == "HeavyDebrisPoint")
+            if (root.name == "BombPoints" || root.name == "HeavyDebrisPoint" || root.name == "GoalRotation")
             {
                 UnityEngine.Object.DestroyImmediate(root);
             }
         }
 
         Transform stage = FindRoot(scene, "Stage").transform;
+        // 前に作った北・南のゴール（4方向のとき）。作り直すたびに増えないように
+        foreach (string old in new[] { "Goal_North", "Goal_South" })
+        {
+            for (Transform t = stage.Find(old); t != null; t = stage.Find(old)) UnityEngine.Object.DestroyImmediate(t.gameObject);
+        }
         Transform ground = stage.Find("Ground");
         for (int i = ground.childCount - 1; i >= 0; i--)
         {
@@ -279,11 +310,45 @@ public static class TempDiamondStageBuilder
         PlaceEdges(solid, svgW, svgH, edgeParent, edge, halfEdge, corner, out int edges, out int corners);
 
         // ゴール：真ん中より左が西、右が東。1つの側に3つあれば、真ん中がメイン（飛んでくる・プレイヤーが出てくる）、両わきがサブ
-        List<Tile> west = goals.FindAll(g => g.x + g.w * 0.5f < svgW * 0.5f);
-        List<Tile> east = goals.FindAll(g => g.x + g.w * 0.5f >= svgW * 0.5f);
+        // 改3：真ん中から見て縦のほうが遠いゴールは北・南。北・南にもあれば4方向にする
+        bool IsNorthSouth(Tile g) => Math.Abs(g.y + g.h * 0.5f - originY) > Math.Abs(g.x + g.w * 0.5f - originX);
+        List<Tile> west = goals.FindAll(g => !IsNorthSouth(g) && g.x + g.w * 0.5f < originX);
+        List<Tile> east = goals.FindAll(g => !IsNorthSouth(g) && g.x + g.w * 0.5f >= originX);
+        List<Tile> north = goals.FindAll(g => IsNorthSouth(g) && g.y + g.h * 0.5f < originY);
+        List<Tile> south = goals.FindAll(g => IsNorthSouth(g) && g.y + g.h * 0.5f >= originY);
         if (west.Count == 0 || east.Count == 0) throw new Exception($"ゴールが西 {west.Count}・東 {east.Count} 個です（両側に要る）");
+        bool fourWay = north.Count > 0 || south.Count > 0;
+        if (fourWay && (north.Count == 0 || south.Count == 0)) throw new Exception($"ゴールが北 {north.Count}・南 {south.Count} 個です（4方向なら両方に要る）");
+        if (fourWay)
+        {
+            // 北・南のまとまりは、西のまとまりを写して作る（写すのは、西を作り直す前。通信の番号は Report で付け直す）
+            Transform westGroup = stage.Find("Wall_West") ?? stage.Find("Goal_West");
+            foreach (string side in new[] { "North", "South" })
+            {
+                Transform copy = UnityEngine.Object.Instantiate(westGroup.gameObject, stage).transform;
+                copy.name = "Goal_" + side;
+                Transform copiedArea = copy.Find("GoalArea_West");
+                copiedArea.name = "GoalArea_" + side;
+            }
+        }
         SetupGoals(stage, "West", west, svgW, svgH, transporter, 90f);
         SetupGoals(stage, "East", east, svgW, svgH, transporter, 270f);
+        string rotation = "";
+        if (fourWay)
+        {
+            SetupGoals(stage, "North", north, svgW, svgH, transporter, 180f);
+            SetupGoals(stage, "South", south, svgW, svgH, transporter, 0f);
+            // ゴールの番号：2チームのふつうの割り当ては「番号 0 と 2」なので、最初が東西になるよう 東=0・北=1・西=2・南=3 にする
+            SetGoalIndex(stage, "East", 0); SetGoalIndex(stage, "North", 1); SetGoalIndex(stage, "West", 2); SetGoalIndex(stage, "South", 3);
+
+            GameObject rotator = new GameObject("GoalRotation");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(rotator, scene);
+            SerializedObject rso = new SerializedObject(rotator.AddComponent<SpaceJunkGoalRotation>());
+            rso.FindProperty("intervalSeconds").floatValue = GoalRotateInterval;
+            rso.FindProperty("blinkSeconds").floatValue = GoalRotateBlink;
+            rso.ApplyModifiedPropertiesWithoutUndo();
+            rotation = $"・ゴール 北 {north.Count}・南 {south.Count}（{GoalRotateInterval}秒ごとに場所が入れ替わる・{GoalRotateBlink}秒前から点滅）";
+        }
 
         // 素材の出る範囲：物資スポーンエリア（ピンク）
         if (spawnArea == null) throw new Exception("物資スポーンエリアがありません");
@@ -309,9 +374,9 @@ public static class TempDiamondStageBuilder
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
 
-        report.AppendLine($"{sceneName}: 床 {floors} 枚・ゴール 西 {west.Count}・東 {east.Count}・縁 {edges} 本・角 {corners} 本・大きさ {svgW * MetersPerPx}m×{svgH * MetersPerPx}m・" +
+        report.AppendLine($"{sceneName}: 床 {floors} 枚・ゴール 西 {west.Count}・東 {east.Count}{rotation}・縁 {edges} 本・角 {corners} 本・大きさ {stageW * MetersPerPx}m×{stageH * MetersPerPx}m・" +
                           $"素材の範囲 {areaW}m×{areaD}m（最大 {MaxObjects} 個）・爆弾 {bombs.Count} か所・重いデブリ {heavies.Count} か所");
-        Snapshot(sceneName, svgW * MetersPerPx, svgH * MetersPerPx);
+        Snapshot(sceneName, stageW * MetersPerPx, stageH * MetersPerPx);
     }
 
     /// <summary>
@@ -533,7 +598,9 @@ public static class TempDiamondStageBuilder
             }
         }
 
-        tiles.Sort((a, b) => a.y.CompareTo(b.y)); // 北から
+        bool row = side == "North" || side == "South"; // 北・南のゴールは横に並ぶ
+        if (row) tiles.Sort((a, b) => a.x.CompareTo(b.x)); // 西から
+        else tiles.Sort((a, b) => a.y.CompareTo(b.y)); // 北から
         int mainIndex = tiles.Count / 2;
         Vector3 mainCenter = ToWorld(tiles[mainIndex], svgW, svgH);
 
@@ -549,7 +616,7 @@ public static class TempDiamondStageBuilder
             if (!isMain)
             {
                 area = UnityEngine.Object.Instantiate(mainArea.gameObject, group).transform;
-                area.name = $"GoalArea_{side}_{(i < mainIndex ? "North" : "South")}{(tiles.Count > 3 ? i.ToString() : "")}";
+                area.name = $"GoalArea_{side}_{(row ? (i < mainIndex ? "West" : "East") : (i < mainIndex ? "North" : "South"))}{(tiles.Count > 3 ? i.ToString() : "")}";
             }
 
             SetupGoalArea(group, area, tiles[i], svgW, svgH, transporter, rotY, !isMain);
@@ -592,6 +659,17 @@ public static class TempDiamondStageBuilder
         so.ApplyModifiedPropertiesWithoutUndo();
     }
 
+    /// <summary>その側のゴール（メインもサブも）の番号を変える。</summary>
+    static void SetGoalIndex(Transform stage, string side, int index)
+    {
+        foreach (SpaceJunkGoal goal in stage.Find("Goal_" + side).GetComponentsInChildren<SpaceJunkGoal>(true))
+        {
+            SerializedObject so = new SerializedObject(goal);
+            so.FindProperty("goalIndex").intValue = index;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+    }
+
     static Transform RecreateChild(Transform parent, string name)
     {
         Transform old = parent.Find(name);
@@ -608,7 +686,8 @@ public static class TempDiamondStageBuilder
 
     static Vector3 PxToWorld(float px, float py, float y, float svgW, float svgH)
     {
-        return new Vector3((px - svgW * 0.5f) * MetersPerPx, y, (svgH * 0.5f - py) * MetersPerPx);
+        // 真ん中は、床とゴールの外まわりの四角の真ん中（BuildStatic で決める。改2 までは設計図の真ん中と同じ）
+        return new Vector3((px - originX) * MetersPerPx, y, (originY - py) * MetersPerPx);
     }
 
     /// <summary>
@@ -633,6 +712,7 @@ public static class TempDiamondStageBuilder
                 "aqua" => Kind.Glass,
                 "blue" => Kind.Floor,
                 "#009245" => Kind.Goal,
+                "#21fffc" => Kind.Goal, // 改3：時間で入れ替わるゴールエリア
                 "#ff84b7" => Kind.SpawnArea,
                 "#0ddc00" => Kind.Heavy,
                 "#666" => (Kind?)null, // 輸送機の手すり

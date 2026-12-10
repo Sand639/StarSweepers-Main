@@ -89,6 +89,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Stage/STAGE_Conveyor3B.unity
     guid: c66b55fba222d7841a8fd6710fc8f904
+  - enabled: 1
+    path: Assets/Scenes/Stage/STAGE_Diamond4.unity
+    guid: 032c64b6d592952408c0fe36a4f3229a
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0
