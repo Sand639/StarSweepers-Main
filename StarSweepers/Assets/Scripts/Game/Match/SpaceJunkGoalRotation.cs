@@ -20,6 +20,7 @@ using UnityEngine.SceneManagement;
 /// ・次の番からは、各チームを「いまと違う番号」へ移す（チームどうしは重ならない）。どこへ移るかは番の数から決まる乱数で、どのPCでも同じになる
 /// ・入れ替わる Blink Seconds 前から、変わるゴールを「いまの色」と「次の色」で交互に点滅させる（次に持つチームの色＝そのチームの次のゴール）
 /// ・1チームで遊ぶとき（全部のゴールが自分たちのもの）は入れ替えない
+/// ・カメラの向きは、試合の始まりのゴール（東西）のまま変えない（<see cref="Active"/>。2026/12/10）
 ///
 /// ## オンラインのとき
 ///
@@ -45,6 +46,32 @@ public class SpaceJunkGoalRotation : MonoBehaviour
 
     /// <summary>いま点滅しているか（確かめる用）。</summary>
     public bool IsBlinking { get; private set; }
+
+    /// <summary>
+    /// いま有効な入れ替えの係（無ければ null）。カメラは、これがあるときゴールの「試合の始まりの持ち主」で向きを決め、
+    /// 入れ替わるたびに回り込まない（<see cref="SpaceJunkCameraMode"/> の OwnSideYaw。2026/12/10・大槻さんの依頼）。
+    /// </summary>
+    public static SpaceJunkGoalRotation Active { get; private set; }
+
+    /// <summary>試合の始まりのそのゴールの持ち主（進行役のふつうの割り当て）。進行役がいなければ、いまの持ち主。</summary>
+    public static int StartOwnerOf(SpaceJunkGoal goal)
+    {
+        SpaceJunkRound round = SpaceJunkRound.Current;
+        return round != null ? round.OwnerTeamOfGoal(goal.GoalIndex) : goal.OwnerTeam;
+    }
+
+    private void OnEnable()
+    {
+        Active = this;
+    }
+
+    private void OnDisable()
+    {
+        if (Active == this)
+        {
+            Active = null;
+        }
+    }
 
     private const int Directions = SpaceJunkTeams.GoalCount;
 

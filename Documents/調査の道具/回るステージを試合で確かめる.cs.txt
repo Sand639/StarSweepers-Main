@@ -2,6 +2,7 @@
 // 使い方：Unity を閉じて Assets/Scripts/Game/Match/Editor/TempSpinProbe.cs として一時的に置き、下の「起動」の形で動かす。終わったら .cs と .meta を消す。
 // 音は出さない（AudioListener.volume = 0。BGM が大きいため、大槻さんの依頼）。
 // 2026/12/10：ゴールの場所が入れ替わるステージ（STAGE_Diamond4）用に、入れ替わりと点滅の色を「[SPIN] ROTATE」として書き出すようにした。
+// 2026/12/10 の2回目：ROTATE の行に、カメラが向こうとする水平の角度（OwnSideYaw）も出すようにした（入れ替わってもカメラが回らないかを見る）。
 
 using System.Collections.Generic;
 using System.Linq;
@@ -273,7 +274,10 @@ public static class TempSpinProbe
         lastRotation = key;
         string seen = !rotation.IsBlinking && blinkColors.Count > 0 ? $" 点滅中に東の床に出た色 {blinkColors.Count} 種類：{string.Join(" ", blinkColors)}" : "";
         if (!rotation.IsBlinking) blinkColors.Clear();
-        Debug.Log($"[SPIN] ROTATE t={Time.time - playStart:0.00} {rotation.Turn}番目 点滅={rotation.IsBlinking} {owners} 東の床の色={(pad != null ? pad.material.color.ToString("F2") : "-")}{seen}");
+        // カメラが向こうとする水平の角度（SpaceJunkCameraMode.OwnSideYaw。protected なので取り出して呼ぶ）。画面なしでは本物のカメラが動かないため
+        var ownSideYaw = typeof(SpaceJunkCameraMode).GetMethod("OwnSideYaw", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        string yaw = ownSideYaw != null ? ((float)ownSideYaw.Invoke(null, null)).ToString("0") + "度" : "-";
+        Debug.Log($"[SPIN] ROTATE t={Time.time - playStart:0.00} {rotation.Turn}番目 点滅={rotation.IsBlinking} {owners} 東の床の色={(pad != null ? pad.material.color.ToString("F2") : "-")} カメラが向く角度={yaw}{seen}");
     }
 
     private static void TrainSample()

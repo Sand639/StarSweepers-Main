@@ -187,6 +187,9 @@ public abstract class SpaceJunkCameraMode : MonoBehaviour
     /// | 4つ全部（1チームのとき） | 方向が打ち消し合って決まらないので、**北向きのまま** |
     ///
     /// ゴールの持ち主はラウンドが始まってから決まるので、**毎フレーム計算し直してよい**（4つしか無いので軽い）。
+    ///
+    /// ゴールの場所が時間で入れ替わるステージ（<see cref="SpaceJunkGoalRotation"/>）では、**試合の始まりの持ち主**で向きを決める。
+    /// 入れ替わるたびにカメラが回り込まないようにするため（2026/12/10・大槻さんの依頼）。
     /// </summary>
     protected static float OwnSideYaw()
     {
@@ -217,7 +220,8 @@ public abstract class SpaceJunkCameraMode : MonoBehaviour
         Vector3 ownSide = Vector3.zero;
         foreach (SpaceJunkGoal goal in SpaceJunkGoal.All)
         {
-            if (goal.OwnerTeam != myTeam)
+            int owner = SpaceJunkGoalRotation.Active != null ? SpaceJunkGoalRotation.StartOwnerOf(goal) : goal.OwnerTeam;
+            if (owner != myTeam)
             {
                 continue;
             }
