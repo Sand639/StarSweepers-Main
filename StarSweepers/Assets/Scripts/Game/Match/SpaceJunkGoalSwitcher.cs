@@ -59,8 +59,9 @@ public class SpaceJunkGoalSwitcher : MonoBehaviour
         }
     }
 
-    /// <summary>動き出してから（START から）の秒数。通信中は ServerTime から、1人用はシーンが始まってからの秒数。演出中は 0 以下。</summary>
-    private static double PlaySeconds(SpaceJunkRound round)
+    /// <summary>動き出してから（START から）の秒数。通信中は ServerTime から、1人用はシーンが始まってからの秒数。演出中は 0 以下。
+    /// ゴールの場所が入れ替わるステージ（<see cref="SpaceJunkGoalRotation"/>）でも使う。</summary>
+    internal static double PlaySeconds(SpaceJunkRound round)
     {
         NetworkManager network = NetworkManager.Singleton;
         if (network == null || !network.IsListening)

@@ -1,6 +1,7 @@
 // 【道具の控え】回るステージ（STAGE_DiamondSpin）を、ホスト＋ボット3人の試合で確かめる。2026/12/1・Claude Code
 // 使い方：Unity を閉じて Assets/Scripts/Game/Match/Editor/TempSpinProbe.cs として一時的に置き、下の「起動」の形で動かす。終わったら .cs と .meta を消す。
 // 音は出さない（AudioListener.volume = 0。BGM が大きいため、大槻さんの依頼）。
+// 2026/12/10：ゴールの場所が入れ替わるステージ（STAGE_Diamond4）用に、入れ替わりと点滅の色を「[SPIN] ROTATE」として書き出すようにした。
 
 using System.Collections.Generic;
 using System.Linq;
@@ -254,9 +255,31 @@ public static class TempSpinProbe
         }
     }
 
+    // ステージ案1_改3（2026/12/10）：ゴールの場所の入れ替わり。番が変わったときと、点滅が始まった・終わったときに書く
+    private static string lastRotation = "";
+    private static readonly HashSet<string> blinkColors = new HashSet<string>(); // 点滅中に東のゴールの床に出た色
+
+    private static void RotationSample()
+    {
+        SpaceJunkGoalRotation rotation = Object.FindFirstObjectByType<SpaceJunkGoalRotation>();
+        if (rotation == null) return;
+        string owners = string.Join(" ", SpaceJunkGoal.All.Where(g => g != null && !g.IsSubGoal).OrderBy(g => g.name)
+            .Select(g => $"{g.name.Replace("GoalArea_", "")}={(g.IsClosed ? "閉" : "チーム" + g.OwnerTeam)}"));
+        SpaceJunkGoal sample = SpaceJunkGoal.All.FirstOrDefault(g => g != null && !g.IsSubGoal && g.name.EndsWith("East"));
+        Renderer pad = sample != null && sample.IntroVisual != null ? sample.IntroVisual.GetComponent<Renderer>() : null;
+        if (rotation.IsBlinking && pad != null) blinkColors.Add(pad.material.color.ToString("F2"));
+        string key = $"{rotation.Turn}/{rotation.IsBlinking}";
+        if (key == lastRotation) return;
+        lastRotation = key;
+        string seen = !rotation.IsBlinking && blinkColors.Count > 0 ? $" 点滅中に東の床に出た色 {blinkColors.Count} 種類：{string.Join(" ", blinkColors)}" : "";
+        if (!rotation.IsBlinking) blinkColors.Clear();
+        Debug.Log($"[SPIN] ROTATE t={Time.time - playStart:0.00} {rotation.Turn}番目 点滅={rotation.IsBlinking} {owners} 東の床の色={(pad != null ? pad.material.color.ToString("F2") : "-")}{seen}");
+    }
+
     private static void TrainSample()
     {
         SpawnSample();
+        RotationSample();
         SweeperNetPlayer hostPlayer = HostPlayer();
         if (launched25 && hostPlayer != null) lowestHostY = Mathf.Min(lowestHostY, hostPlayer.transform.position.y);
 
