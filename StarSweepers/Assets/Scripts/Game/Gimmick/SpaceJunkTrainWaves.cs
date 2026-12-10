@@ -13,6 +13,8 @@ using UnityEngine;
 ///   先頭のマスが一番濃く、うしろのマスほど薄くなって消える。なぞり終わると列車が走る
 /// ・走っている間に当たったプレイヤーと物資を弾き飛ばす（列車 <see cref="SpaceJunkTrain"/> と同じ強さ・同じやり方）
 /// ・**試合が動き出した時刻（START）から数え始める。** 始まりの演出の間は来ない
+/// ・Lane Groups を入れると、上の「何秒ごとに・何本」の代わりに、**グループごとに「最小〜最大秒のランダムな間隔」で1本ずつ**来る
+///   （ステージ案4_改1：真ん中の太い線路は 8〜12 秒、左右は 3〜5 秒。2026/12/8）
 ///
 /// <see cref="SpaceJunkTrain"/>（1本の線路を決まった間隔で走る列車）とは別の部品。あちらは線路ごとに置くが、
 /// こちらは「どの線路に来るか」をまとめて決めたいので、1つの部品が全部の線路を受け持つ。
@@ -34,6 +36,10 @@ public class SpaceJunkTrainWaves : MonoBehaviour
     [Tooltip("左右から来る線路")]
     [SerializeField] private Transform[] horizontalLanes = new Transform[0];
 
+    [Tooltip("一方通行の線路（上の2つに入れた線路のうち、ここにも入れた物は、線路の Z の向きにだけ走る）。" +
+             "線路の Scale の X を 1 より大きくすると、その線路の列車の幅になる（太い列車）。2026/12/8・ステージ案4")]
+    [SerializeField] private Transform[] oneWayLanes = new Transform[0];
+
     [Header("来かた")]
     [Tooltip("何秒ごとに列車の波が来るか（0.2 秒まで短くできる。前の波の列車が走っている線路は、次の波では選ばない）")]
     [SerializeField] private float intervalSeconds = 5f;
@@ -43,6 +49,21 @@ public class SpaceJunkTrainWaves : MonoBehaviour
 
     [Tooltip("1回の波で、左右の線路から何本走らせるか（最小・最大。この間でランダム）")]
     [SerializeField] private Vector2Int horizontalCount = new Vector2Int(0, 2);
+
+    /// <summary>グループごとの来かた（ステージ案4_改1：真ん中は 8〜12 秒、両サイドは 3〜5 秒。2026/12/8・大槻さん）。</summary>
+    [System.Serializable]
+    private class LaneGroup
+    {
+        [Tooltip("このグループの線路（上の Vertical Lanes・Horizontal Lanes に入れた線路から選ぶ）。1回に1本をランダムに選ぶ")]
+        public Transform[] lanes = new Transform[0];
+
+        [Tooltip("次の列車が来るまでの秒数（最小・最大。毎回この間でランダム）")]
+        public Vector2 intervalRange = new Vector2(3f, 5f);
+    }
+
+    [Tooltip("空でなければ、上の「何秒ごとに・何本」の代わりに、**グループごとに別々の間隔で**列車が来る（グループに入れていない線路には来ない）。" +
+             "最初の列車は、どのグループも First Wave Delay Seconds のあと")]
+    [SerializeField] private LaneGroup[] laneGroups = new LaneGroup[0];
 
     [Tooltip("列車が走り出す前に、予告（AOE）が道をなぞる秒数")]
     [SerializeField] private float warningSeconds = 1.5f;
@@ -72,6 +93,9 @@ public class SpaceJunkTrainWaves : MonoBehaviour
     [Tooltip("列車の材質（Art/Materials/SpaceJunkTrain）")]
     [SerializeField] private Material trainMaterial;
 
+    [Tooltip("列車の見た目のモデル（プレハブ。例：Prefabs/Gimmick/TrainModel_Freight）。空なら箱のまま。入れると箱を隠して、線路の幅に合わせて横に並べる（幅 3m なら1両、6m なら2両）。当たりの大きさは Train Size のまま")]
+    [SerializeField] private GameObject trainModel;
+
     [Tooltip("予告（AOE）の材質（Art/Materials/TrainWarning。シェーダー StarSweepers/TrainWarning）")]
     [SerializeField] private Material warningMaterial;
 
@@ -93,6 +117,12 @@ public class SpaceJunkTrainWaves : MonoBehaviour
 
         /// <summary>いま走っている（予告中の）列車が、何回目の波のものか（変わったら hitThisRun を空にする）。</summary>
         public long runWave = long.MinValue;
+
+        /// <summary>線路の Z の向きにだけ走るか。</summary>
+        public bool oneWay;
+
+        /// <summary>この線路の列車の幅（m）。</summary>
+        public float width;
     }
 
     private readonly List<Lane> lanes = new List<Lane>();
@@ -109,12 +139,86 @@ public class SpaceJunkTrainWaves : MonoBehaviour
     private long warnedWave = long.MinValue;
     private long passedWave = long.MinValue;
 
+    /// <summary>グループごとの、線路の番号（lanes の中の位置）と、列車が来る時刻（START からの秒。回の番号順に、先へ先へと足していく）。</summary>
+    private readonly List<List<int>> groupLanes = new List<List<int>>();
+    private readonly List<List<double>> groupStarts = new List<List<double>>();
+    private readonly List<long> groupWarned = new List<long>();
+    private readonly List<long> groupPassed = new List<long>();
+
     private void Awake()
     {
         block = new MaterialPropertyBlock();
         foreach (Transform point in verticalLanes) AddLane(point);
         verticalLaneCount = lanes.Count;
         foreach (Transform point in horizontalLanes) AddLane(point);
+
+        foreach (LaneGroup group in laneGroups)
+        {
+            List<int> indices = new List<int>();
+            if (group != null)
+            {
+                foreach (Transform point in group.lanes)
+                {
+                    int index = lanes.FindIndex(lane => lane.point == point);
+                    if (index >= 0) indices.Add(index);
+                }
+            }
+            groupLanes.Add(indices);
+            groupStarts.Add(new List<double>());
+            groupWarned.Add(long.MinValue);
+            groupPassed.Add(long.MinValue);
+        }
+    }
+
+    /// <summary>箱の代わりに、列車のモデルを線路の幅ぶん横に並べる。箱は見えなくするだけ（動きと当たりは今までどおり）。</summary>
+    private void AddTrainModels(GameObject body, float width)
+    {
+        body.GetComponent<MeshRenderer>().enabled = false;
+        Vector3 size = new Vector3(width, Mathf.Abs(trainSize.y), Mathf.Abs(trainSize.z));
+        Bounds model = ModelBounds(trainModel);
+        int count = Mathf.Max(1, Mathf.RoundToInt(width / Mathf.Abs(trainSize.x)));
+        for (int i = 0; i < count; i++)
+        {
+            FitCar(Instantiate(trainModel, body.transform, false).transform, model, size, i, count);
+        }
+    }
+
+    /// <summary>モデル（プレハブ）の、根元から見た見た目の範囲。</summary>
+    public static Bounds ModelBounds(GameObject model)
+    {
+        Matrix4x4 toRoot = model.transform.worldToLocalMatrix;
+        Bounds? result = null;
+        foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (filter.sharedMesh == null) continue;
+            Bounds mesh = filter.sharedMesh.bounds;
+            Matrix4x4 m = toRoot * filter.transform.localToWorldMatrix;
+            for (int k = 0; k < 8; k++)
+            {
+                Vector3 corner = m.MultiplyPoint3x4(mesh.center + Vector3.Scale(mesh.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1)));
+                if (result == null) result = new Bounds(corner, Vector3.zero);
+                else { Bounds b = result.Value; b.Encapsulate(corner); result = b; }
+            }
+        }
+        return result ?? new Bounds(Vector3.zero, Vector3.one);
+    }
+
+    /// <summary>
+    /// 列車の箱（子の大きさ＝<paramref name="bodySize"/> に伸ばした箱）の中に、モデル1両を合わせて置く。
+    /// 箱を幅で <paramref name="count"/> 等分した <paramref name="index"/> 番目に、幅と長さをぴったり合わせ、高さは幅と同じ割合で伸ばし、底を箱の底にそろえる。
+    /// </summary>
+    public static void FitCar(Transform car, Bounds model, Vector3 bodySize, int index, int count)
+    {
+        float carWidth = bodySize.x / count;
+        float side = carWidth / Mathf.Max(0.001f, model.size.x);
+        Vector3 scale = new Vector3(side, side, bodySize.z / Mathf.Max(0.001f, model.size.z));
+        Vector3 offset = new Vector3(
+            -bodySize.x * 0.5f + carWidth * (index + 0.5f) - model.center.x * scale.x,
+            -bodySize.y * 0.5f - model.min.y * scale.y,
+            -model.center.z * scale.z);
+        car.localRotation = Quaternion.identity;
+        car.localScale = new Vector3(scale.x / bodySize.x, scale.y / bodySize.y, scale.z / bodySize.z);
+        car.localPosition = new Vector3(offset.x / bodySize.x, offset.y / bodySize.y, offset.z / bodySize.z);
     }
 
     /// <summary>線路1本ぶんの列車と予告の板を作る（はじめは隠しておく。全体カメラがステージの大きさを測るときに入らないように）。</summary>
@@ -125,19 +229,26 @@ public class SpaceJunkTrainWaves : MonoBehaviour
             return;
         }
 
-        Lane lane = new Lane { point = point, length = Mathf.Max(cellLength, Mathf.Abs(point.localScale.z)) };
+        Lane lane = new Lane
+        {
+            point = point,
+            length = Mathf.Max(cellLength, Mathf.Abs(point.localScale.z)),
+            oneWay = System.Array.IndexOf(oneWayLanes, point) >= 0,
+            width = Mathf.Abs(point.localScale.x) > 1.01f ? Mathf.Abs(point.localScale.x) : Mathf.Abs(trainSize.x),
+        };
 
         lane.body = GameObject.CreatePrimitive(PrimitiveType.Cube);
         lane.body.name = $"Train_{point.name}";
         Destroy(lane.body.GetComponent<Collider>()); // 当たりは OverlapBox で調べる。床や地図に入らないよう、当たり判定は持たせない
         lane.body.transform.SetParent(transform, false);
-        lane.body.transform.localScale = trainSize;
+        lane.body.transform.localScale = new Vector3(lane.width, trainSize.y, trainSize.z);
         if (trainMaterial != null) lane.body.GetComponent<MeshRenderer>().sharedMaterial = trainMaterial;
+        if (trainModel != null) AddTrainModels(lane.body, lane.width);
         lane.body.SetActive(false);
 
         lane.warning = new GameObject($"Warning_{point.name}", typeof(MeshFilter), typeof(MeshRenderer));
         lane.warning.transform.SetParent(transform, false);
-        lane.warning.GetComponent<MeshFilter>().sharedMesh = StripMesh(Mathf.Abs(trainSize.x), lane.length);
+        lane.warning.GetComponent<MeshFilter>().sharedMesh = StripMesh(lane.width, lane.length);
         lane.warningRenderer = lane.warning.GetComponent<MeshRenderer>();
         lane.warningRenderer.sharedMaterial = warningMaterial;
         lane.warningRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -181,7 +292,11 @@ public class SpaceJunkTrainWaves : MonoBehaviour
         long[] waves = new long[count];
 
         long newest = long.MinValue;
-        if (clock >= 0d)
+        if (groupLanes.Count > 0)
+        {
+            if (clock >= 0d) GroupRuns(clock, warning, speed, warn, run, signs, since, waves);
+        }
+        else if (clock >= 0d)
         {
             newest = (long)System.Math.Floor(clock / interval);
             for (long w = System.Math.Max(0L, newest - overlap); w <= newest; w++)
@@ -219,6 +334,85 @@ public class SpaceJunkTrainWaves : MonoBehaviour
             float runLength = lane.length + Mathf.Abs(trainSize.z);
             UpdateWarning(lane, warn[i], signs[i], since[i] / warning);
             UpdateBody(lane, run[i], signs[i], (since[i] - warning) * speed - runLength * 0.5f);
+        }
+    }
+
+    /// <summary>
+    /// グループごとの来かた。グループ g の k 回目の列車は、START から「First Wave Delay ＋ 0〜k-1 回目の間隔の合計」秒に予告を始める。
+    /// 間隔と線路と向きは (g, k) から作る乱数なので、どのPCでも同じになる。同じ線路に2本重なったら、あとの列車を出す。
+    /// </summary>
+    private void GroupRuns(double clock, float warning, float speed, bool[] warn, bool[] run, float[] signs, float[] since, long[] waves)
+    {
+        for (int g = 0; g < groupLanes.Count; g++)
+        {
+            List<int> indices = groupLanes[g];
+            if (indices.Count == 0)
+            {
+                continue;
+            }
+
+            Vector2 range = laneGroups[g].intervalRange;
+            float minInterval = Mathf.Max(0.2f, Mathf.Min(range.x, range.y));
+            float maxInterval = Mathf.Max(minInterval, Mathf.Max(range.x, range.y));
+
+            // 今の時刻を越えるまで、来る時刻を先へ足していく（clock は First Wave Delay を引いた後なので、0 回目は 0 秒）
+            List<double> starts = groupStarts[g];
+            if (starts.Count == 0) starts.Add(0d);
+            while (starts[starts.Count - 1] <= clock)
+            {
+                long k = starts.Count - 1;
+                ulong state = GroupSeed(g, k);
+                double u = (Next(ref state) >> 11) * (1.0 / (1UL << 53));
+                starts.Add(starts[starts.Count - 1] + minInterval + (maxInterval - minInterval) * u);
+            }
+
+            // まだ予告中か走っている列車（古い順に見て、同じ線路はあとの列車で上書き）
+            int last = starts.Count - 2; // clock 以前に始まった最後の回
+            int first = last;
+            float longest = 0f;
+            foreach (int index in indices) longest = Mathf.Max(longest, (lanes[index].length + Mathf.Abs(trainSize.z)) / speed);
+            while (first > 0 && clock - starts[first - 1] < warning + longest) first--;
+
+            for (int k = first; k <= last; k++)
+            {
+                ulong state = GroupSeed(g, k);
+                Next(ref state); // 間隔に使った分
+                int index = indices[(int)(Next(ref state) % (ulong)indices.Count)];
+                float sign = lanes[index].oneWay || (Next(ref state) & 1UL) == 0UL ? 1f : -1f;
+                float t = (float)(clock - starts[k]);
+                float runTime = (lanes[index].length + Mathf.Abs(trainSize.z)) / speed;
+                if (t >= warning + runTime)
+                {
+                    continue;
+                }
+
+                warn[index] = t < warning;
+                run[index] = t >= warning;
+                signs[index] = sign;
+                since[index] = t;
+                waves[index] = g * 1000000000L + k;
+            }
+
+            // 音：グループごとに、いちばん新しい回の予告の始まりと走り出しで鳴らす
+            float sinceLast = (float)(clock - starts[last]);
+            if (groupWarned[g] != last && sinceLast < warning)
+            {
+                groupWarned[g] = last;
+                GameAudio.PlaySe(GameSe.TrainWarning, warning - sinceLast);
+            }
+            if (groupPassed[g] != last && sinceLast >= warning && sinceLast < warning + 0.5f)
+            {
+                groupPassed[g] = last;
+                GameAudio.PlaySe(GameSe.TrainPass, 1.5f);
+            }
+        }
+    }
+
+    private static ulong GroupSeed(int group, long k)
+    {
+        unchecked
+        {
+            return (ulong)(k + 1) * 0x9E3779B97F4A7C15UL ^ (ulong)(group + 1) * 0xD1B54A32D192ED03UL;
         }
     }
 
@@ -363,6 +557,10 @@ public class SpaceJunkTrainWaves : MonoBehaviour
             int j = i + (int)(Next(ref state) % (ulong)(pool.Count - i));
             (pool[i], pool[j]) = (pool[j], pool[i]);
             float sign = (Next(ref state) & 1UL) == 0UL ? 1f : -1f;
+            if (lanes[pool[i]].oneWay)
+            {
+                sign = 1f; // 一方通行の線路は、線路の Z の向きにだけ走る（乱数は同じだけ使うので、ほかの線路の選ばれ方は変わらない）
+            }
             into.Add((pool[i], sign));
         }
     }
@@ -410,7 +608,7 @@ public class SpaceJunkTrainWaves : MonoBehaviour
     private void HitAround(Lane lane, Vector3 runDirection)
     {
         Transform body = lane.body.transform;
-        Collider[] hits = Physics.OverlapBox(body.position, trainSize * 0.5f, body.rotation, ~0, QueryTriggerInteraction.Ignore);
+        Collider[] hits = Physics.OverlapBox(body.position, new Vector3(lane.width, trainSize.y, trainSize.z) * 0.5f, body.rotation, ~0, QueryTriggerInteraction.Ignore);
 
         foreach (Collider hit in hits)
         {

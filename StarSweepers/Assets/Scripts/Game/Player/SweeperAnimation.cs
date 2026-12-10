@@ -108,6 +108,18 @@ public class SweeperAnimation : MonoBehaviour
     [Tooltip("狙い歩きの再生の速さを渡す float のパラメーター名（歩く速さ ÷ ふだんの歩く速さ）。空・無ければ渡さない")]
     [SerializeField] private string aimSpeedParameter = "AimSpeed";
 
+    [Tooltip("歩き（Walk）の再生の速さを渡す float のパラメーター名（歩く速さ ÷ ふだんの歩く速さ × Walk Playback Scale）。空・無ければ渡さない（2026/12/8）")]
+    [SerializeField] private string walkSpeedParameter = "WalkSpeed";
+
+    [Header("歩くアニメーションの速さ（2026/12/8・小野田さん「足が遅く見えて滑る」）")]
+    [Tooltip("歩き（Walk）の再生の速さの倍率。ふだんの速さで歩いているとき、この倍率で流す。足が滑って見えるなら上げる、足が速すぎるなら下げる")]
+    [Min(0.1f)]
+    [SerializeField] private float walkPlaybackScale = 1.6f;
+
+    [Tooltip("狙いながら歩く（AimWalk）の再生の速さの倍率。ふだんの速さで歩いているとき、この倍率で流す（巻き取り中のゆっくり歩きでは、歩く速さに合わせて遅くなる）")]
+    [Min(0.1f)]
+    [SerializeField] private float aimWalkPlaybackScale = 1.6f;
+
     [Tooltip("状態を切り替えるときのつなぎの秒数")]
     [Min(0f)]
     [SerializeField] private float crossFade = 0.05f;
@@ -202,6 +214,8 @@ public class SweeperAnimation : MonoBehaviour
     private int aimSpeedHash;
     private bool hasSpeed;
     private bool hasAimSpeed;
+    private int walkSpeedHash;
+    private bool hasWalkSpeed;
     private int stunSpeedHash;
     private bool hasStunSpeed;
 
@@ -238,6 +252,7 @@ public class SweeperAnimation : MonoBehaviour
         {
             hasSpeed = HasFloat(speedParameter, out speedHash);
             hasAimSpeed = HasFloat(aimSpeedParameter, out aimSpeedHash);
+            hasWalkSpeed = HasFloat(walkSpeedParameter, out walkSpeedHash);
             hasStunSpeed = HasFloat(stunSpeedParameter, out stunSpeedHash);
             leftHand = FindChild(animator.transform, leftHandBone);
             rightHand = FindChild(animator.transform, rightHandBone);
@@ -372,10 +387,16 @@ public class SweeperAnimation : MonoBehaviour
         {
             animator.SetFloat(speedHash, speed);
         }
+        float normal = mover != null ? mover.MoveSpeed : 0f;
+        float ratio = normal > 0.01f ? Mathf.Clamp(speed / normal, 0f, 1.5f) : 0f;
         if (hasAimSpeed)
         {
-            float normal = mover != null ? mover.MoveSpeed : 0f;
-            animator.SetFloat(aimSpeedHash, normal > 0.01f ? Mathf.Clamp(speed / normal, 0f, 1.5f) : 0f);
+            animator.SetFloat(aimSpeedHash, ratio * aimWalkPlaybackScale);
+        }
+        if (hasWalkSpeed)
+        {
+            // 歩き始め・止まりかけの遅い間に止まって見えないよう、半分の速さより下にはしない（2026/12/8）
+            animator.SetFloat(walkSpeedHash, Mathf.Max(ratio, 0.5f) * walkPlaybackScale);
         }
 
         UpdateFalling();

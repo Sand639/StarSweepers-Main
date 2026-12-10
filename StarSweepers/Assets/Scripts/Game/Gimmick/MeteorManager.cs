@@ -35,6 +35,12 @@ public class MeteorManager : MonoBehaviour
 	[SerializeField]
 	private int meteorsPerRound = 1;
 
+	[Tooltip("1ラウンドで生成する隕石の数の最大。Meteors Per Round より大きくすると、毎回 Meteors Per Round〜この数の間でランダムになる。" +
+	         "0（またはそれ以下）なら Meteors Per Round ちょうど（2026/12/8・ステージ5案「1秒ごとに2〜4個」）")]
+	[Min(0)]
+	[SerializeField]
+	private int meteorsPerRoundMax = 0;
+
 	[Tooltip("地面予告を出してから着弾するまでの秒数")]
 	[Min(0f)]
 	[SerializeField]
@@ -206,8 +212,10 @@ public class MeteorManager : MonoBehaviour
 
 		// 1ラウンドで生成する数。
 		// 有効Area数を超えないようにする。
+		int minCount = Mathf.Max(1, meteorsPerRound);
+		int maxCount = Mathf.Max(minCount, meteorsPerRoundMax);
 		int spawnCount = Mathf.Min(
-			Mathf.Max(1, meteorsPerRound),
+			Random.Range(minCount, maxCount + 1),
 			availableAreas.Count);
 
 

@@ -96,6 +96,10 @@ public class LiquidBeam : MonoBehaviour
     [Tooltip("太さのムラの波の長さ（メートル）")]
     [SerializeField] private float bulgeWavelength = 0.9f;
 
+    // 輪郭線（2026/12/8・小野田さん「マップと区別しやすいように」）の太さ・色・濃さは、
+    // **`Assets/Resources/PlayerOutlineSettings.asset` の「Beam」で変える**（体の線は「Body」。PlayerOutlineSettings）。
+    // 色は SetOutlineColor で渡されたときだけ出る（ほかの使い方のビームには付かない）。
+
     [Header("まわりのらせん（水流）")]
     [Tooltip("らせん（水流）の本数。始まったとき（Awake）に作るので、再生中に変えても反映されない")]
     [SerializeField] private int ribbonCount = 8;
@@ -264,6 +268,11 @@ public class LiquidBeam : MonoBehaviour
     private LiquidLine highlight;   // 流れの真ん中の明るい筋
     private LiquidLine preview;     // 溜め中の、届く距離の目安（うすい線）
     private LiquidLine nozzleBlob;  // 溜め中に口もとでふくらむ玉
+    private LiquidLine outlineLine; // 流れ本体のまわりの輪郭線（2026/12/8）
+    private bool hasOutlineColor;
+    private Color outlineColor = Color.white;
+    private readonly Keyframe[] outlineKeys = new Keyframe[WidthKeyCount];
+    private readonly AnimationCurve outlineCurve = new AnimationCurve();
     private Ribbon[] ribbons;       // まわりに巻きつくらせん
     private ParticleSystem droplets; // しぶき・しずく
 
@@ -500,6 +509,15 @@ public class LiquidBeam : MonoBehaviour
         colorSpread = 1f;
     }
 
+    /// <summary>
+    /// **輪郭線の色（プレイヤーの色）を決める**（2026/12/8）。呼ぶまでは輪郭線を出さない（ほかの使い方のビームは今までどおり）。
+    /// </summary>
+    public void SetOutlineColor(Color color)
+    {
+        outlineColor = color;
+        hasOutlineColor = true;
+    }
+
     /// <summary>最初の色（インスペクターの Liquid Color）に戻す。</summary>
     public void ResetColor()
     {
@@ -524,6 +542,9 @@ public class LiquidBeam : MonoBehaviour
         highlight = new LiquidLine(transform, "StreamHighlight", lineMaterial, LiquidTextures.Soft, brightness * 1.4f, 4);
         preview = new LiquidLine(transform, "ChargePreview", lineMaterial, LiquidTextures.Soft, brightness, 2);
         nozzleBlob = new LiquidLine(transform, "NozzleBlob", lineMaterial, Texture2D.whiteTexture, brightness, 10);
+        // 輪郭線は流れ本体の下に描く（並び順を本体より前にする）
+        outlineLine = new LiquidLine(transform, "StreamOutline", lineMaterial, Texture2D.whiteTexture, 1f, 8);
+        outlineLine.SetSortingOrder(-1);
 
         // 流れの芯と溜めの目安は、根元から先まで同じ太さ（ムラは毎フレーム widthCurve で付ける）
         var flat = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 1f));
@@ -713,6 +734,7 @@ public class LiquidBeam : MonoBehaviour
         {
             body.SetVisible(false);
             highlight.SetVisible(false);
+            outlineLine.SetVisible(false);
         }
         else
         {
@@ -727,6 +749,7 @@ public class LiquidBeam : MonoBehaviour
 
             body.SetColors(this, tail, head, 0f, bodyAlpha);
             body.SetPoints(streamPoints, StreamPointCount, streamWidth * fade);
+            DrawOutline(fade);
 
             highlight.SetColors(this, tail, head, 0.45f, bodyAlpha * 0.6f);
             highlight.SetPoints(streamPoints, StreamPointCount, highlightWidth * fade);
@@ -806,6 +829,33 @@ public class LiquidBeam : MonoBehaviour
         return 1f + bulge * n;
     }
 
+    /// <summary>
+    /// 流れ本体のまわりの輪郭線を描く（2026/12/8）。本体と同じ点・同じムラで、両側に Outline Width ずつ太くした線を、本体の下に描く。
+    /// </summary>
+    private void DrawOutline(float fade)
+    {
+        PlayerOutlineSettings.Line settings = PlayerOutlineSettings.Current.beam;
+        float outlineWidth = settings.width;
+        if (!settings.show || !hasOutlineColor || outlineWidth <= 0f || settings.alpha <= 0f)
+        {
+            outlineLine.SetVisible(false);
+            return;
+        }
+
+        // 太さ（m）＝本体の太さ＋両側の輪郭。widthMultiplier は 1 にして、m をそのまま曲線に入れる
+        for (int i = 0; i < WidthKeyCount; i++)
+        {
+            Keyframe key = widthKeys[i];
+            outlineKeys[i] = new Keyframe(key.time, (key.value * streamWidth + outlineWidth * 2f) * fade);
+        }
+        outlineCurve.keys = outlineKeys;
+        outlineLine.SetWidthCurve(outlineCurve);
+
+        Color shown = settings.Resolve(outlineColor);
+        outlineLine.SetSolidColor(shown, settings.alpha * fade);
+        outlineLine.SetPoints(streamPoints, StreamPointCount, 1f);
+    }
+
     /// <summary>流れの太さのムラと、先端のふくらみを widthCurve に入れる。</summary>
     private void UpdateWidthCurve(float tail, float head)
     {
@@ -841,6 +891,7 @@ public class LiquidBeam : MonoBehaviour
     private void HideAll()
     {
         body.SetVisible(false);
+        outlineLine.SetVisible(false);
         highlight.SetVisible(false);
         preview.SetVisible(false);
         nozzleBlob.SetVisible(false);
@@ -1281,6 +1332,12 @@ public class LiquidBeam : MonoBehaviour
         public void SetWidthCurve(AnimationCurve curve)
         {
             line.widthCurve = curve;
+        }
+
+        /// <summary>描く順番（小さいほど先に描かれ、ほかの線の下になる）。</summary>
+        public void SetSortingOrder(int order)
+        {
+            line.sortingOrder = order;
         }
 
         /// <summary>流れの <paramref name="fromZ"/>〜<paramref name="toZ"/> の色を付ける。<paramref name="whiten"/> は白に寄せる割合。</summary>

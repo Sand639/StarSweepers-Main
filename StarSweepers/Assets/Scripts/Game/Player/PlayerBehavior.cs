@@ -1,14 +1,15 @@
 using UnityEngine;
 
 /// <summary>
-/// **プレイヤー挙動の4つの段階**（2026/11/18・小野田さん）。数字は保存と通信に使うので、変えない。
+/// **プレイヤー挙動の段階**（2026/11/18・小野田さん。2026/12/8 に「5 引っ張り合い」を足して5つ）。数字は保存と通信に使うので、変えない。
 /// </summary>
 public enum PlayerBehaviorStep
 {
     Aim = 0,   // 1. 狙う
     Fire = 1,  // 2. 発射
     Pull = 2,  // 3. 引っ張る（しならせる部分）
-    Throw = 3  // 4. 投げる／投げ飛ばす（もう一度押すか、押さずにはじき飛ぶ）
+    Throw = 3, // 4. 投げる／投げ飛ばす（もう一度押すか、押さずにはじき飛ぶ）
+    Tug = 4    // 5. 引っ張り合い（2026/12/8：A 物理量・B 連打・C レバガチャ）
 }
 
 /// <summary>
@@ -33,6 +34,7 @@ public enum PlayerBehaviorPattern
 /// | --- | --- | --- | --- | --- |
 /// | 1 狙う・2 発射 | **鞭**（押した瞬間に狙った向きへ出て、体を振ってしならせて当てる） | **溜め**（押して長さを決め、離すとまっすぐ伸びる） | **曲げ撃ち**（体はあまり回らず、光線の先がすぐ狙いへ曲がる） | **溜め鞭**（A に溜めを足したもの。押して長さを決め、離すと鞭の光線がその長さまで出る。2026/11/21） |
 /// | 3 引っ張る・4 投げる | **しなって引き寄せ、押せば後ろへ投げる／押さなければ前へはじき飛ぶ** | **距離で変わる**（押した瞬間の距離で、前へ投げる・引っ張る・クリティカルと強さが決まる。大槻さんの案。ボットは A のまま） | （まだ無い） | （まだ無い） |
+/// | 5 引っ張り合い | **物理量**（下がる・振り回すと強い。前からの作り） | **連打**（引っ張るボタンを速く押すほど強い） | **レバガチャ**（スティック・WASD を速く倒し返すほど強い） | （無い） |
 ///
 /// D は 2026/11/21 に「曲げ撃ち（遅れ）」から「溜め鞭」に置き換えた（小野田さん「A にためを追加する形で D を上書き」）。
 ///
@@ -47,7 +49,7 @@ public enum PlayerBehaviorPattern
 public static class PlayerBehavior
 {
     /// <summary>段階の数。</summary>
-    public const int StepCount = 4;
+    public const int StepCount = 5;
 
     /// <summary>段階ごとに選べるパターン（並びは <see cref="PlayerBehaviorStep"/> の数字の順）。</summary>
     private static readonly PlayerBehaviorPattern[][] Available =
@@ -56,6 +58,7 @@ public static class PlayerBehavior
         new[] { PlayerBehaviorPattern.A, PlayerBehaviorPattern.B, PlayerBehaviorPattern.C, PlayerBehaviorPattern.D }, // 発射
         new[] { PlayerBehaviorPattern.A, PlayerBehaviorPattern.B }, // 引っ張る
         new[] { PlayerBehaviorPattern.A, PlayerBehaviorPattern.B }, // 投げる
+        new[] { PlayerBehaviorPattern.A, PlayerBehaviorPattern.B, PlayerBehaviorPattern.C }, // 引っ張り合い（2026/12/8）
     };
 
     /// <summary>保存の名前（PlayerPrefs のキー）の頭。後ろに段階の数字が付く。変えると、今までの保存が読めなくなる。</summary>
@@ -75,6 +78,7 @@ public static class PlayerBehavior
             case PlayerBehaviorStep.Fire: return "2 発射";
             case PlayerBehaviorStep.Pull: return "3 引っ張る";
             case PlayerBehaviorStep.Throw: return "4 投げる";
+            case PlayerBehaviorStep.Tug: return "5 引っ張り合い";
             default: return step.ToString();
         }
     }
@@ -82,6 +86,16 @@ public static class PlayerBehavior
     /// <summary>そのパターンの短い説明（ロビーコンソールに出す）。</summary>
     public static string Describe(PlayerBehaviorStep step, PlayerBehaviorPattern pattern)
     {
+        if (step == PlayerBehaviorStep.Tug)
+        {
+            switch (pattern)
+            {
+                case PlayerBehaviorPattern.B: return "連打：引っ張るボタンを速く押すほど強く引く（右クリック／LT で抜ける。敵がいる間は抜けられない）";
+                case PlayerBehaviorPattern.C: return "レバガチャ：スティック・WASD を速く倒し返すほど強く引く（右クリック／LT で抜ける。敵がいる間は抜けられない）";
+                default: return "物理量：下がる・振り回すほど強く引く（右クリック／LT で抜ける。敵がいる間は抜けられない）";
+            }
+        }
+
         bool shot = step == PlayerBehaviorStep.Aim || step == PlayerBehaviorStep.Fire;
         if (shot)
         {
@@ -127,6 +141,7 @@ public static class PlayerBehavior
             case PlayerBehaviorStep.Aim: return PlayerBehaviorStep.Fire;
             case PlayerBehaviorStep.Fire: return PlayerBehaviorStep.Aim;
             case PlayerBehaviorStep.Pull: return PlayerBehaviorStep.Throw;
+            case PlayerBehaviorStep.Tug: return PlayerBehaviorStep.Tug;
             default: return PlayerBehaviorStep.Pull;
         }
     }

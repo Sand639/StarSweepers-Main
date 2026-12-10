@@ -274,10 +274,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6cc4fe2c3062e334888a105e1603545b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkGoalFence
-  front: 1
-  back: 2
-  left: 2
-  right: 2
+  front: 0
+  back: 0
+  left: 0
+  right: 0
   lowerSeconds: 0.6
   lowerDelay: 0.15
   noRoundDelay: 0.5
@@ -1159,10 +1159,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6cc4fe2c3062e334888a105e1603545b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkGoalFence
-  front: 1
-  back: 2
-  left: 2
-  right: 2
+  front: 0
+  back: 0
+  left: 0
+  right: 0
   lowerSeconds: 0.6
   lowerDelay: 0.15
   noRoundDelay: 0.5
@@ -1395,10 +1395,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6cc4fe2c3062e334888a105e1603545b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkGoalFence
-  front: 1
-  back: 2
-  left: 2
-  right: 2
+  front: 0
+  back: 0
+  left: 0
+  right: 0
   lowerSeconds: 0.6
   lowerDelay: 0.15
   noRoundDelay: 0.5
@@ -4501,10 +4501,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6cc4fe2c3062e334888a105e1603545b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkGoalFence
-  front: 1
-  back: 2
-  left: 2
-  right: 2
+  front: 0
+  back: 0
+  left: 0
+  right: 0
   lowerSeconds: 0.6
   lowerDelay: 0.15
   noRoundDelay: 0.5
@@ -5480,10 +5480,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6cc4fe2c3062e334888a105e1603545b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkGoalFence
-  front: 1
-  back: 2
-  left: 2
-  right: 2
+  front: 0
+  back: 0
+  left: 0
+  right: 0
   lowerSeconds: 0.6
   lowerDelay: 0.15
   noRoundDelay: 0.5
@@ -9323,10 +9323,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6cc4fe2c3062e334888a105e1603545b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkGoalFence
-  front: 1
-  back: 2
-  left: 2
-  right: 2
+  front: 0
+  back: 0
+  left: 0
+  right: 0
   lowerSeconds: 0.6
   lowerDelay: 0.15
   noRoundDelay: 0.5

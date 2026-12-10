@@ -611,12 +611,13 @@ public static class TempTrainCrossBuilder
         deck.center = new Vector3(0f, 0.145f, 0f);
         deck.size = new Vector3(3f, 0.29f, 3f);
 
+        // 手すり：4辺とも Auto（となりに床がある側だけしまう）。全ステージで揃える（2026/12/8 大槻さんの依頼）
         SpaceJunkGoalFence fence = visual.AddComponent<SpaceJunkGoalFence>();
         SerializedObject fenceSo = new SerializedObject(fence);
-        fenceSo.FindProperty("front").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Lower;
-        fenceSo.FindProperty("back").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Keep;
-        fenceSo.FindProperty("left").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Keep;
-        fenceSo.FindProperty("right").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Keep;
+        fenceSo.FindProperty("front").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Auto;
+        fenceSo.FindProperty("back").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Auto;
+        fenceSo.FindProperty("left").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Auto;
+        fenceSo.FindProperty("right").enumValueIndex = (int)SpaceJunkGoalFence.SideMode.Auto;
         fenceSo.ApplyModifiedPropertiesWithoutUndo();
 
         SerializedObject so = new SerializedObject(goalArea.GetComponent<SpaceJunkGoal>());

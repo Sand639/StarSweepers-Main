@@ -104,6 +104,7 @@ public class SweeperNetSync : NetworkBehaviour
     private float profileTimer;
     private string lastName;
     private int lastTeam = int.MinValue;
+    private int lastColorIndex = int.MinValue;
     private int lastShape = -1;
     private float reconcileTimer;
 
@@ -320,7 +321,7 @@ public class SweeperNetSync : NetworkBehaviour
     // 名前・チームの色・リングの形（全員のぶん）
     // ------------------------------------------------------------
 
-    /// <summary>ホストが決めた名前とチームを Sweeper の見た目に入れ、リングの形をチームの中で何人目かで決める。</summary>
+    /// <summary>ホストが決めた名前とチームと色の番号を Sweeper の見た目に入れ、リングの形をチームの中で何人目かで決める。</summary>
     private void ApplyProfile()
     {
         if (netPlayer == null || profile == null || !netPlayer.IsSpawned)
@@ -332,11 +333,15 @@ public class SweeperNetSync : NetworkBehaviour
         int team = Mathf.Max(0, session != null ? session.TeamOf(netPlayer.PlayerKey) : netPlayer.TeamIndex);
         string displayName = netPlayer.DisplayName;
 
-        if (team != lastTeam || displayName != lastName)
+        // 色の番号（2026/12/8）。本人が選んだ番号か、チームの中で何人目か
+        int colorIndex = netPlayer.ColorIndex;
+
+        if (team != lastTeam || displayName != lastName || colorIndex != lastColorIndex)
         {
             lastTeam = team;
             lastName = displayName;
-            profile.SetProfile(displayName, team);
+            lastColorIndex = colorIndex;
+            profile.SetProfile(displayName, team, colorIndex);
         }
 
         int shape = ShapeIndex(session, team);

@@ -2774,10 +2774,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6cc4fe2c3062e334888a105e1603545b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkGoalFence
-  front: 1
-  back: 2
-  left: 2
-  right: 2
+  front: 0
+  back: 0
+  left: 0
+  right: 0
   lowerSeconds: 0.6
   lowerDelay: 0.15
   noRoundDelay: 0.5
@@ -6625,9 +6625,11 @@ MonoBehaviour:
   - {fileID: 80113968}
   - {fileID: 1436710060}
   - {fileID: 395857535}
+  oneWayLanes: []
   intervalSeconds: 1
   verticalCount: {x: 0, y: 2}
   horizontalCount: {x: 0, y: 1}
+  laneGroups: []
   warningSeconds: 1.5
   firstWaveDelaySeconds: 3
   moveSpeed: 45
@@ -6640,6 +6642,7 @@ MonoBehaviour:
   objectForwardSpeed: 80
   objectLift: 6
   trainMaterial: {fileID: 2100000, guid: 131eed6507f994d47b21b99ac2d5bbe0, type: 2}
+  trainModel: {fileID: 1938448712624671615, guid: 4c43fd287e468df43b6063b481f97503, type: 3}
   warningMaterial: {fileID: 2100000, guid: c3f9483c8adbff0488afe0fa0a7327d0, type: 2}
   cellLength: 3
   trailCells: 4
@@ -7479,10 +7482,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6cc4fe2c3062e334888a105e1603545b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkGoalFence
-  front: 1
-  back: 2
-  left: 2
-  right: 2
+  front: 0
+  back: 0
+  left: 0
+  right: 0
   lowerSeconds: 0.6
   lowerDelay: 0.15
   noRoundDelay: 0.5
@@ -7622,6 +7625,79 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 3, y: 0.25026247, z: 2.9999995}
   m_Center: {x: 0, y: 0.12513123, z: 0}
+--- !u!1 &1526220912
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1526220914}
+  - component: {fileID: 1526220913}
+  m_Layer: 0
+  m_Name: StageEvents
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1526220913
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1526220912}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e59cf29a2bdbac54fae04d53663d51f8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StageEvents
+  events:
+    startSeconds: 20
+    pool:
+    - kind: 2
+      displayName: "\u671F\u9593\u9650\u5B9A\u9AD8\u4FA1\u5024\u30C7\u30D6\u30EA"
+      description: 
+      durationSeconds: 70
+      weight: 1
+    - kind: 1
+      displayName: "\u30BB\u30C3\u30C8\u30C7\u30D6\u30EA"
+      description: 
+      durationSeconds: 70
+      weight: 1
+    debugForceEvent: 0
+    debrisSetOrdered: 0
+    debrisSetMinSize: 3
+    debrisSetMaxSize: 3
+    debrisSetGoal: 3
+    debrisSetBonus: 10
+    highValueBonus: 2
+    heavyInitialCount: 1
+    heavyWeightMin: 2
+    heavyWeightMax: 2
+    heavyPoints: 10
+    heavyWeightBonus: 0
+    heavyBonusPerWeight: 10
+    heavyBaseScale: 1.6
+    heavyScalePerWeight: 0.3
+    heavyColor: {r: 0.35, g: 0.85, b: 1, a: 1}
+--- !u!4 &1526220914
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1526220912}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1527024647
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7672,10 +7748,6 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5700000000000000002, guid: cc5d643315dc5ec6c1d03638531f7711, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5700000000000000003, guid: cc5d643315dc5ec6c1d03638531f7711, type: 3}
-      propertyPath: respawnSeconds
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -11344,3 +11416,4 @@ SceneRoots:
   - {fileID: 1551884611}
   - {fileID: 1527024647}
   - {fileID: 1373245257}
+  - {fileID: 1526220914}

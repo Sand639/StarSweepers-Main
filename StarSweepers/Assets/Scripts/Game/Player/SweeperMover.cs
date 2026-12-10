@@ -62,6 +62,12 @@ public class SweeperMover : MonoBehaviour, ILaunchable
     public bool MoveLocked { get; set; }
 
     /// <summary>
+    /// いまのスティック（WASD）の入力（-1〜1）。<see cref="MoveLocked"/> の間も読む（ポーズ中・スタン中は 0）。
+    /// 引っ張り合いのパターン C（レバガチャ）で <see cref="SweeperReel"/> が読む（2026/12/8）。
+    /// </summary>
+    public Vector2 RawMove { get; private set; }
+
+    /// <summary>
     /// 歩く速さに掛ける倍率（0〜1。ふだんは 1）。巻き取り中に <see cref="SweeperShooter"/> が小さくして、
     /// 「引っ張りながら少しだけ動ける」ようにする（2026/11/10）。
     /// </summary>
@@ -191,10 +197,14 @@ public class SweeperMover : MonoBehaviour, ILaunchable
 
         Vector3 direction = Vector3.zero;
 
-        bool canMove = !GamePause.BlocksInput && !MoveLocked && (stun == null || !stun.IsStunned);
+        // 止められていても、スティックの入力だけは読んでおく（引っ張り合いのレバガチャで使う。2026/12/8）
+        bool readable = !GamePause.BlocksInput && (stun == null || !stun.IsStunned);
+        RawMove = readable ? input.ReadMove(moveAction) : Vector2.zero;
+
+        bool canMove = readable && !MoveLocked;
         if (canMove)
         {
-            Vector2 move = input.ReadMove(moveAction);
+            Vector2 move = RawMove;
             direction = new Vector3(move.x, 0f, move.y);
             if (direction.sqrMagnitude > 1f)
             {

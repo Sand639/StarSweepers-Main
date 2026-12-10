@@ -108,7 +108,8 @@ public class SpaceJunkConveyorCorner : MonoBehaviour
                 continue;
             }
 
-            if (!TryGetRadial(controller.transform.position, out _, out float r))
+            // 1つの体を運ぶのは1フレームに1本のベルトだけ（となりのまっすぐなベルトと二重に運ばないように。2026/12/8）
+            if (!TryGetRadial(controller.transform.position, out _, out float r) || !SpaceJunkConveyor.ClaimPlayerCarry(controller))
             {
                 continue;
             }

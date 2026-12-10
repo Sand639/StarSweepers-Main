@@ -7,8 +7,9 @@ using UnityEngine.TestTools;
 /// <summary>
 /// **手前で押すと両手で持って前へ投げる・押さなければ後ろへ引っ張り切る、の自動テスト。**（2026/11/24・小野田さんの指定）
 ///
-/// ・近い物資（2m 先）をつかんですぐ押すと、両手で持ってから、**向いている方向（前）**へ投げる
+/// ・近い物資（投げる範囲＝プレハブの Near Throw Distance の中）をつかんですぐ押すと、両手で持ってから、**向いている方向（前）**へ投げる
 /// ・押さずに手前まで来たら、**後ろ（体の向こう側）**へ飛ぶ（前は前へはじいていた）
+/// ・近い物資（投げる範囲の中）をつかんだら、**押さなくても**両手で持って前へ投げる（2026/12/8）
 ///
 /// 通信なしで、体のプレハブと箱1つだけを置き、巻き取り（<see cref="SweeperReel.Begin"/>）を直接呼ぶ。
 /// `Window > General > Test Runner` の EditMode から実行できる。
@@ -21,7 +22,16 @@ public class SweeperCarryThrowTests
     public IEnumerator NearPress_CarriesThenThrowsForward()
     {
         yield return new EnterPlayMode();
-        yield return Run(2f, true);
+        yield return Run(InsideThrowZone(), true);
+        yield return new ExitPlayMode();
+    }
+
+    /// <summary>投げる範囲の中でつかんだら、押さなくても両手で持って前へ投げる（撃つ1クリックだけで投げに入る。2026/12/8）。</summary>
+    [UnityTest]
+    public IEnumerator NearGrab_AutoCarriesWithoutPress()
+    {
+        yield return new EnterPlayMode();
+        yield return Run(InsideThrowZone(), false);
         yield return new ExitPlayMode();
     }
 
@@ -33,8 +43,24 @@ public class SweeperCarryThrowTests
         yield return new ExitPlayMode();
     }
 
+    /// <summary>プレハブに入っている「投げる範囲（Near Throw Distance）」。12/3 に 2.4m → 1.5m に変わったので、決め打ちにしない。</summary>
+    private static float NearThrowDistance()
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+        Assert.That(prefab, Is.Not.Null, "新しい体のプレハブが無い");
+        var serialized = new SerializedObject(prefab.GetComponent<SweeperReel>());
+        return serialized.FindProperty("nearThrowDistance").floatValue;
+    }
+
+    /// <summary>投げる範囲の内側（範囲の 8 割の所）。</summary>
+    private static float InsideThrowZone()
+    {
+        return NearThrowDistance() * 0.8f;
+    }
+
     private static IEnumerator Run(float boxDistance, bool pressNear)
     {
+        float nearThrow = NearThrowDistance();
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
         Assert.That(prefab, Is.Not.Null, "新しい体のプレハブが無い");
 
@@ -84,7 +110,8 @@ public class SweeperCarryThrowTests
             Vector3 end = box.transform.position;
             Debug.Log($"[SweeperCarryThrowTests] {boxDistance}m 先 押した={pressNear} 結果={reel.LastResult} 止まった所={end:F2}");
 
-            if (pressNear)
+            // 投げる範囲（Near Throw Distance。プレハブの値）の中でつかんだら、押さなくても前へ投げる（2026/12/8）
+            if (pressNear || boxDistance <= nearThrow)
             {
                 Assert.That(reel.LastResult, Is.EqualTo("前"));
                 Assert.That(end.z, Is.GreaterThan(boxDistance + 2f), "向いている方向（前）へ飛んでいない");

@@ -1,0 +1,181 @@
+// ガラスの床（GravityGlassFloor）のまわりに、枠のモデル SM_Frame を置く道具（2026/12/9）。
+// Unity を閉じた状態で（または本人が開いていない別の worktree で）、このファイルを一時的に
+// Assets/Scripts/Game/Gimmick/Editor/TempGlassFrame.cs として置き、
+//   Unity.exe -batchmode -quit -projectPath <StarSweepers> -executeMethod TempGlassFrame.Run -frameOut <画像と結果の出力先> [-frameScenes STAGE_Glass1,STAGE_GlassChecker] [-frameDryRun]
+// で動かす。終わったら .cs と .meta を消す。
+//
+// すること：
+//  1. シーンの中のガラスの床を全部探す（-frameScenes を省くと、Assets/Scenes/Stage/ の中でガラスがあるシーン全部）
+//  2. ガラス1枚ごとに、上の面（y の一番上）に SM_Frame を置く。SM_Frame は 3m×3m・高さ約 0.21m の四角い枠
+//     - 3m×3m のガラスは、そのまま1つ
+//     - 3m ごとに区切れない大きさ（4.4m など）は、1つの枠を縦横に伸ばしてぴったり合わせる
+//     - 細長いガラス（8.5m×5m・19m×5m など）は、約 3m ごとのマスに分けて並べる（1つを伸ばすと縁が太くなりすぎるため）
+//  3. 置いた枠は、シーンの Stage の下の「GlassFrames」にまとめる（Stage が無ければ一番上）。名前は GlassFrame_<ガラスの名前>
+//     もう GlassFrames があれば、作り直す（2回動かしても増えない）
+//  4. 枠は見た目だけ（当たり判定なし）。ボットの地図は当たり判定から作るので、地図も変わらない
+//  5. 置く前と後を上から撮って PNG で保存し、ななめからも1枚撮る
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public static class TempGlassFrame
+{
+    private const string FramePath = "Assets/Art/Models/SM_Frame.fbx";
+    private const float FrameSize = 3f;
+    private const string GroupName = "GlassFrames";
+
+    private static readonly StringBuilder Log = new StringBuilder();
+    private static string outDir;
+
+    public static void Run()
+    {
+        try
+        {
+            outDir = Arg("-frameOut") ?? Path.GetFullPath("Temp/GlassFrame");
+            Directory.CreateDirectory(outDir);
+            bool dryRun = Environment.GetCommandLineArgs().Contains("-frameDryRun");
+            string list = Arg("-frameScenes");
+            IEnumerable<string> scenes = list != null
+                ? list.Split(',').Select(s => s.Trim()).Select(s => s.StartsWith("Assets/") ? s : $"Assets/Scenes/Stage/{s}.unity")
+                : AssetDatabase.FindAssets("t:Scene", new[] { "Assets/Scenes/Stage" }).Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p);
+            foreach (string path in scenes) FrameScene(path, dryRun);
+        }
+        catch (Exception e)
+        {
+            Log.AppendLine("ERROR " + e);
+            Write();
+            EditorApplication.Exit(1);
+            return;
+        }
+        Write();
+    }
+
+    private static void FrameScene(string path, bool dryRun)
+    {
+        Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+        GravityGlassFloor[] glass = UnityEngine.Object.FindObjectsByType<GravityGlassFloor>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .OrderBy(g => g.name).ToArray();
+        if (glass.Length == 0) return;
+
+        Bounds all = Union(glass.Select(g => g.GetComponent<Renderer>().bounds));
+        Shoot(scene.name + "_before", all);
+
+        GameObject stage = scene.GetRootGameObjects().FirstOrDefault(r => r.name == "Stage");
+        Transform old = stage != null ? stage.transform.Find(GroupName) : null;
+        if (old == null) old = scene.GetRootGameObjects().FirstOrDefault(r => r.name == GroupName)?.transform;
+        if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+
+        var group = new GameObject(GroupName);
+        if (stage != null) group.transform.SetParent(stage.transform, false);
+
+        var frameAsset = AssetDatabase.LoadAssetAtPath<GameObject>(FramePath);
+        int count = 0;
+        var sizes = new Dictionary<string, int>();
+        foreach (GravityGlassFloor g in glass)
+        {
+            // ガラスは回っていない前提（全部 0,0,0 だった）。回っていたら知らせて飛ばす
+            if (Quaternion.Angle(g.transform.rotation, Quaternion.identity) > 0.1f)
+            {
+                Log.AppendLine($"  SKIP {g.name}: 回っている {g.transform.eulerAngles}");
+                continue;
+            }
+            Bounds b = g.GetComponent<Renderer>().bounds;
+            int nx = Mathf.Max(1, Mathf.RoundToInt(b.size.x / FrameSize));
+            int nz = Mathf.Max(1, Mathf.RoundToInt(b.size.z / FrameSize));
+            float cx = b.size.x / nx, cz = b.size.z / nz;
+            string key = $"{b.size.x:0.##}x{b.size.z:0.##} → {nx}x{nz}";
+            sizes[key] = sizes.TryGetValue(key, out int c) ? c + 1 : 1;
+            for (int ix = 0; ix < nx; ix++)
+            {
+                for (int iz = 0; iz < nz; iz++)
+                {
+                    var f = (GameObject)PrefabUtility.InstantiatePrefab(frameAsset, scene);
+                    f.name = nx * nz == 1 ? $"GlassFrame_{g.name}" : $"GlassFrame_{g.name}_{ix}_{iz}";
+                    f.transform.SetParent(group.transform, false);
+                    f.transform.position = new Vector3(b.min.x + cx * (ix + 0.5f), b.max.y, b.min.z + cz * (iz + 0.5f));
+                    f.transform.localScale = new Vector3(cx / FrameSize, 1f, cz / FrameSize);
+                    count++;
+                }
+            }
+        }
+        Log.AppendLine($"{scene.name}: ガラス {glass.Length} 枚 → 枠 {count} 個（{string.Join("、", sizes.Select(kv => $"{kv.Key} が {kv.Value} 枚"))}）");
+
+        Shoot(scene.name + "_after", all);
+        ShootOblique(scene.name + "_oblique", all);
+        if (!dryRun)
+        {
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+        }
+    }
+
+    private static Bounds Union(IEnumerable<Bounds> list)
+    {
+        Bounds? acc = null;
+        foreach (Bounds b in list)
+        {
+            if (acc == null) acc = b;
+            else { Bounds t = acc.Value; t.Encapsulate(b); acc = t; }
+        }
+        return acc ?? new Bounds();
+    }
+
+    private static void Shoot(string name, Bounds area)
+    {
+        float half = Mathf.Max(area.extents.x, area.extents.z) + 2f;
+        Render(name, new Vector3(area.center.x, area.max.y + 40f, area.center.z), Quaternion.Euler(90f, 0f, 0f), half);
+    }
+
+    private static void ShootOblique(string name, Bounds area)
+    {
+        Vector3 target = new Vector3(area.center.x, area.max.y, area.center.z);
+        Vector3 from = target + new Vector3(0f, area.extents.z * 0.8f + 4f, -(area.extents.z + 4f));
+        Render(name, from, Quaternion.LookRotation(target - from), 0f);
+    }
+
+    private static void Render(string name, Vector3 pos, Quaternion rot, float orthoHalf)
+    {
+        var go = new GameObject("TempShotCamera");
+        Camera cam = go.AddComponent<Camera>();
+        cam.orthographic = orthoHalf > 0f;
+        cam.orthographicSize = orthoHalf;
+        cam.fieldOfView = 55f;
+        cam.transform.SetPositionAndRotation(pos, rot);
+        cam.nearClipPlane = 0.1f;
+        cam.farClipPlane = 300f;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = Color.black;
+        var rt = new RenderTexture(1024, 1024, 24);
+        cam.targetTexture = rt;
+        cam.Render();
+        RenderTexture.active = rt;
+        var tex = new Texture2D(1024, 1024, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, 1024, 1024), 0, 0);
+        tex.Apply();
+        RenderTexture.active = null;
+        File.WriteAllBytes(Path.Combine(outDir, name + ".png"), tex.EncodeToPNG());
+        cam.targetTexture = null;
+        UnityEngine.Object.DestroyImmediate(tex);
+        UnityEngine.Object.DestroyImmediate(rt);
+        UnityEngine.Object.DestroyImmediate(go);
+    }
+
+    private static void Write()
+    {
+        File.WriteAllText(Path.Combine(outDir, "result.txt"), Log.ToString(), new UTF8Encoding(false));
+        Debug.Log(Log.ToString());
+    }
+
+    private static string Arg(string name)
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        int i = Array.IndexOf(args, name);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
+}

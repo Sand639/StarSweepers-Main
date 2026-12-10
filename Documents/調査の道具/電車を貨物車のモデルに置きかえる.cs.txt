@@ -1,0 +1,195 @@
+// 電車のマップの列車（灰色の箱）を、Hans さんの貨物車のモデル SM_Freight（素材 M_Freight）に置きかえる道具（2026/12/9）。
+// Unity を閉じた状態で（または本人が開いていない別の worktree で）、このファイルを一時的に
+// Assets/Scripts/Game/Gimmick/Editor/TempFreightTrain.cs として置き、
+//   Unity.exe -batchmode -quit -projectPath <StarSweepers> -executeMethod TempFreightTrain.Run -freightOut <画像と結果の出力先>
+// で動かす。終わったら .cs と .meta を消す。
+//
+// すること：
+//  1. プレハブ Prefabs/Gimmick/TrainModel_Freight を作る（SM_Freight に M_Freight を貼った物。HansStage01_Ver01 と同じ見た目）
+//  2. 列車のプレハブ Prefabs/Gimmick/Train の Body（箱）を見えなくし、その中に TrainModel_Freight を置く
+//     幅と長さを Train Size（3m×10m）にぴったり合わせ、高さは幅と同じ割合で伸ばす（3m）。底は箱の底にそろえる
+//  3. STAGE_Train・STAGE_Train2 の列車で、幅が違う物（真ん中の大きな列車は幅 6m）は、幅 3m ごとに1両ずつ横に並べ直す
+//  4. STAGE_TrainCross の SpaceJunkTrainWaves の Train Model に TrainModel_Freight を入れる（列車は再生中に作られる）
+//  5. 置いた後を撮る（電車マップ2つは斜めから。交差点は、再生中と同じ並べ方で幅 3m と 6m の箱に置いて撮る）
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public static class TempFreightTrain
+{
+    private const string ModelPath = "Assets/Art/Models/SM_Freight.fbx";
+    private const string MaterialPath = "Assets/Art/Materials/M_Freight.mat";
+    private const string CarPrefabPath = "Assets/Prefabs/Gimmick/TrainModel_Freight.prefab";
+    private const string TrainPrefabPath = "Assets/Prefabs/Gimmick/Train.prefab";
+
+    private static readonly StringBuilder Log = new StringBuilder();
+    private static string outDir;
+
+    public static void Run()
+    {
+        try
+        {
+            outDir = Arg("-freightOut") ?? Path.GetFullPath("Temp/FreightTrain");
+            Directory.CreateDirectory(outDir);
+            GameObject car = MakeCarPrefab();
+            EditTrainPrefab(car);
+            foreach (string s in new[] { "STAGE_Train", "STAGE_Train2" }) EditTrainScene(s, car);
+            EditCrossScene(car);
+        }
+        catch (Exception e)
+        {
+            Log.AppendLine("ERROR " + e);
+            Write();
+            EditorApplication.Exit(1);
+            return;
+        }
+        Write();
+    }
+
+    // 1. 貨物車のプレハブ
+    private static GameObject MakeCarPrefab()
+    {
+        var root = new GameObject("TrainModel_Freight");
+        var model = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath));
+        model.transform.SetParent(root.transform, false);
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
+        foreach (MeshRenderer r in model.GetComponentsInChildren<MeshRenderer>(true)) r.sharedMaterial = mat;
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, CarPrefabPath);
+        UnityEngine.Object.DestroyImmediate(root);
+        Bounds b = SpaceJunkTrainWaves.ModelBounds(prefab);
+        Log.AppendLine($"プレハブ {CarPrefabPath} を作った（見た目の範囲 {b.center} / {b.size}）");
+        return prefab;
+    }
+
+    // 2. 列車のプレハブ
+    private static void EditTrainPrefab(GameObject car)
+    {
+        GameObject root = PrefabUtility.LoadPrefabContents(TrainPrefabPath);
+        SpaceJunkTrain train = root.GetComponent<SpaceJunkTrain>();
+        var so = new SerializedObject(train);
+        Transform body = (Transform)so.FindProperty("body").objectReferenceValue;
+        Vector3 size = so.FindProperty("trainSize").vector3Value;
+        foreach (Transform child in body.Cast<Transform>().ToArray()) UnityEngine.Object.DestroyImmediate(child.gameObject);
+        body.GetComponent<MeshRenderer>().enabled = false;
+        var c = (GameObject)PrefabUtility.InstantiatePrefab(car, body);
+        c.name = "TrainModel_Freight";
+        SpaceJunkTrainWaves.FitCar(c.transform, SpaceJunkTrainWaves.ModelBounds(car), Abs(size), 0, 1);
+        PrefabUtility.SaveAsPrefabAsset(root, TrainPrefabPath);
+        PrefabUtility.UnloadPrefabContents(root);
+        Log.AppendLine($"{TrainPrefabPath}：Body の箱を隠し、貨物車を1両置いた（Train Size {size}）");
+    }
+
+    // 3. 電車マップ
+    private static void EditTrainScene(string name, GameObject car)
+    {
+        Scene scene = EditorSceneManager.OpenScene($"Assets/Scenes/Stage/{name}.unity", OpenSceneMode.Single);
+        Bounds model = SpaceJunkTrainWaves.ModelBounds(car);
+        Bounds area = new Bounds();
+        bool first = true;
+        foreach (SpaceJunkTrain train in UnityEngine.Object.FindObjectsByType<SpaceJunkTrain>(FindObjectsInactive.Include, FindObjectsSortMode.None).OrderBy(t => t.name))
+        {
+            var so = new SerializedObject(train);
+            Transform body = (Transform)so.FindProperty("body").objectReferenceValue;
+            Vector3 size = Abs(so.FindProperty("trainSize").vector3Value);
+            int count = Mathf.Max(1, Mathf.RoundToInt(size.x / 3f));
+            var cars = body.Cast<Transform>().Where(t => PrefabUtility.GetCorrespondingObjectFromOriginalSource(t.gameObject) == car).ToList();
+            bool renderer = body.GetComponent<MeshRenderer>().enabled;
+            if (count != 1 || size != new Vector3(3f, 2.5f, 10f))
+            {
+                while (cars.Count < count)
+                {
+                    var add = (GameObject)PrefabUtility.InstantiatePrefab(car, body);
+                    add.name = $"TrainModel_Freight ({cars.Count})";
+                    cars.Add(add.transform);
+                }
+                for (int i = 0; i < cars.Count; i++) SpaceJunkTrainWaves.FitCar(cars[i], model, size, i, count);
+            }
+            Log.AppendLine($"{name}: {train.name} 幅 {size.x} → 貨物車 {cars.Count} 両（箱の見た目 {(renderer ? "出ている！" : "隠れている")}）");
+            foreach (Renderer r in body.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled) continue;
+                if (first) { area = r.bounds; first = false; } else area.Encapsulate(r.bounds);
+            }
+        }
+        ShootOblique(name + "_trains", area);
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+    }
+
+    // 4. 交差点
+    private static void EditCrossScene(GameObject car)
+    {
+        Scene scene = EditorSceneManager.OpenScene("Assets/Scenes/Stage/STAGE_TrainCross.unity", OpenSceneMode.Single);
+        SpaceJunkTrainWaves waves = UnityEngine.Object.FindFirstObjectByType<SpaceJunkTrainWaves>(FindObjectsInactive.Include);
+        var so = new SerializedObject(waves);
+        so.FindProperty("trainModel").objectReferenceValue = car;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        Log.AppendLine($"STAGE_TrainCross: {waves.name} の Train Model に TrainModel_Freight を入れた");
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+
+        // 再生中と同じ並べ方を、仮の箱で撮る（保存しない）
+        Bounds model = SpaceJunkTrainWaves.ModelBounds(car);
+        Bounds area = new Bounds(new Vector3(0, 1.25f, 0), Vector3.zero);
+        foreach (float width in new[] { 3f, 6f })
+        {
+            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Vector3 size = new Vector3(width, 2.5f, 10f);
+            body.transform.localScale = size;
+            body.transform.position = new Vector3(width == 3f ? -4f : 4f, 1.25f, 0f);
+            body.GetComponent<MeshRenderer>().enabled = false;
+            int count = Mathf.Max(1, Mathf.RoundToInt(width / 3f));
+            for (int i = 0; i < count; i++) SpaceJunkTrainWaves.FitCar(UnityEngine.Object.Instantiate(car, body.transform, false).transform, model, size, i, count);
+            foreach (Renderer r in body.GetComponentsInChildren<Renderer>()) if (r.enabled) area.Encapsulate(r.bounds);
+        }
+        ShootOblique("STAGE_TrainCross_trains", area);
+    }
+
+    private static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
+
+    private static void ShootOblique(string name, Bounds area)
+    {
+        Vector3 target = area.center;
+        float d = Mathf.Max(area.extents.x, area.extents.z) * 1.6f + 6f;
+        Vector3 from = target + new Vector3(d * 0.6f, d * 0.55f, -d * 0.8f);
+        var go = new GameObject("TempShotCamera");
+        Camera cam = go.AddComponent<Camera>();
+        cam.fieldOfView = 45f;
+        cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(target - from));
+        cam.nearClipPlane = 0.1f;
+        cam.farClipPlane = 400f;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = Color.black;
+        var rt = new RenderTexture(1024, 1024, 24);
+        cam.targetTexture = rt;
+        cam.Render();
+        RenderTexture.active = rt;
+        var tex = new Texture2D(1024, 1024, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, 1024, 1024), 0, 0);
+        tex.Apply();
+        RenderTexture.active = null;
+        File.WriteAllBytes(Path.Combine(outDir, name + ".png"), tex.EncodeToPNG());
+        cam.targetTexture = null;
+        UnityEngine.Object.DestroyImmediate(tex);
+        UnityEngine.Object.DestroyImmediate(rt);
+        UnityEngine.Object.DestroyImmediate(go);
+    }
+
+    private static void Write()
+    {
+        File.WriteAllText(Path.Combine(outDir, "result.txt"), Log.ToString(), new UTF8Encoding(false));
+        Debug.Log(Log.ToString());
+    }
+
+    private static string Arg(string name)
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        int i = Array.IndexOf(args, name);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
+}

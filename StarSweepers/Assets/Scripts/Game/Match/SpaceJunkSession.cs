@@ -123,7 +123,8 @@ public partial class SpaceJunkSession : NetworkBehaviour
     public SpaceJunkWinRule WinRule => winRule;
 
     [Header("イベント（得点制のときだけ起きる）")]
-    [Tooltip("ラウンドの途中で起きるイベントの設定。何秒後に始めるか・候補の一覧・お題セットの個数とボーナス")]
+    [Tooltip("ラウンドの途中で起きるイベントの設定。何秒後に始めるか・候補の一覧・お題セットの個数とボーナス。\n" +
+             "**ステージに StageEvents を置いたステージでは、そちらの設定が使われる**（ここは、置いていないステージ用）")]
     [SerializeField] private SpaceJunkEventSettings events = new SpaceJunkEventSettings();
 
     /// <summary>イベントの設定。**ホストの値が使われる**（<see cref="SpaceJunkRound"/> がホストで読む）。</summary>
@@ -179,6 +180,7 @@ public partial class SpaceJunkSession : NetworkBehaviour
     private readonly NetworkVariable<int> behaviorFire = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> behaviorPull = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> behaviorThrow = new NetworkVariable<int>(0);
+    private readonly NetworkVariable<int> behaviorTug = new NetworkVariable<int>(0); // 5 引っ張り合い（2026/12/8）
 
     /// <summary>チームごとのラウンドの勝ち数。長さは常に <see cref="SpaceJunkTeams.MaxTeams"/>。</summary>
     private readonly NetworkList<int> roundWins = new NetworkList<int>();

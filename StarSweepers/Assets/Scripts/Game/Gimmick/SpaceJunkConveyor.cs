@@ -74,6 +74,9 @@ public class SpaceJunkConveyor : MonoBehaviour
     /// <summary>いま流れている向き（ワールド。長さ1）。止まっていれば 0。</summary>
     public Vector3 FlowDirection { get; private set; }
 
+    /// <summary>流れる速さ（m/s。向きに関係なくプラス）。ベルトの模様を流す <see cref="ConveyorBeltScroll"/> が使う。</summary>
+    public float Speed => Mathf.Abs(speed);
+
     private BoxCollider box;
 
     /// <summary>ベルトの面を「動いている床」として物理に見せるための、動かない Rigidbody。Awake で付ける。</summary>
@@ -222,13 +225,31 @@ public class SpaceJunkConveyor : MonoBehaviour
             }
 
             CharacterController controller = player.GetComponent<CharacterController>();
-            if (controller == null || !controller.enabled || controller != overlapBuffer[i])
+            if (controller == null || !controller.enabled || controller != overlapBuffer[i] || !ClaimPlayerCarry(controller))
             {
                 continue;
             }
 
             controller.Move(FlowDirection * distance);
         }
+    }
+
+    private static int claimFrame = -1;
+    private static readonly HashSet<CharacterController> claimedThisFrame = new HashSet<CharacterController>();
+
+    /// <summary>
+    /// **1つの体を運ぶのは、1フレームに1本のベルト（まっすぐ・角）だけ。** このフレームでまだどのベルトにも運ばれていなければ true（運ぶ役を取る）。
+    /// 境目では体が2本のベルトに重なり、両方に運ばれて倍の速さで押し戻され、流れに逆らって歩くと境目から進めなかった
+    /// （ロビーで、まっすぐのベルトから角のベルトへ越えられない件。2026/12/8・大槻さん）。<see cref="SpaceJunkConveyorCorner"/> も使う。
+    /// </summary>
+    public static bool ClaimPlayerCarry(CharacterController controller)
+    {
+        if (claimFrame != Time.frameCount)
+        {
+            claimFrame = Time.frameCount;
+            claimedThisFrame.Clear();
+        }
+        return claimedThisFrame.Add(controller);
     }
 
     private void FixedUpdate()
