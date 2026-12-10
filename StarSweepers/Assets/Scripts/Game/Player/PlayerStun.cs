@@ -330,6 +330,12 @@ public class PlayerStun : MonoBehaviour
 
             // 転ぶ音は、新しくスタンしたときだけ（重ねて食らったときは鳴らさない）
             GameAudio.PlaySe(GameSe.PlayerStun);
+
+            // 画面を揺らす（本人のPCで新しくスタンしたときだけ。ほかの人の体の見た目だけのスタンでは揺らさない。2026/12/10）
+            if (notify)
+            {
+                CameraShakeEvents.OnPlayerStunned(gameObject);
+            }
         }
 
         remaining = Mathf.Max(remaining, seconds);

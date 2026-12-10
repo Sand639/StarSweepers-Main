@@ -90,6 +90,9 @@ EditorBuildSettings:
     path: Assets/Scenes/Stage/STAGE_Conveyor3B.unity
     guid: c66b55fba222d7841a8fd6710fc8f904
   - enabled: 1
+    path: Assets/Scenes/Stage/STAGE_Diamond4.unity
+    guid: 032c64b6d592952408c0fe36a4f3229a
+  - enabled: 1
     path: Assets/Scenes/WuStage/stage/longstage_02.unity
     guid: f026699f6cac54e4d9bca8e32dd9602a
   m_configObjects:
