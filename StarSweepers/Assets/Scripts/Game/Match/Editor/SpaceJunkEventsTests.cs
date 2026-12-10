@@ -84,13 +84,13 @@ public class SpaceJunkEventsTests
         }
     }
 
-    /// <summary>ステージに設定（SpaceJunkStageEvents）が無いときは、共通の設定（無ければ初期値）を使う。</summary>
+    /// <summary>ステージに設定（StageEvents）が無いときは、共通の設定（無ければ初期値）を使う。</summary>
     [Test]
     public void StageEvents_WithoutStageComponent_UsesSessionOrDefault()
     {
-        Assume.That(SpaceJunkStageEvents.Current, Is.Null);
+        Assume.That(StageEvents.Current, Is.Null);
 
-        SpaceJunkEventSettings settings = SpaceJunkStageEvents.Resolve();
+        SpaceJunkEventSettings settings = StageEvents.Resolve();
         Assert.That(settings, Is.Not.Null);
 
         if (SpaceJunkSession.Current != null)

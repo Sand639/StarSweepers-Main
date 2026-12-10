@@ -12,13 +12,13 @@ using UnityEngine;
 /// - オンラインでは**ホストの値で**抽選・判定する。ステージのシーンは全員同じなので、参加者のPCの値も同じになる
 /// - 1つのシーンに1つだけ置く（2つ置いたときは、あとから有効になったほうが使われる）
 /// </summary>
-public class SpaceJunkStageEvents : MonoBehaviour
+public class StageEvents : MonoBehaviour
 {
     [Tooltip("このステージで使うイベントの設定。項目の意味は SpaceJunkSession の「イベント」の欄と同じ")]
     [SerializeField] private SpaceJunkEventSettings events = new SpaceJunkEventSettings();
 
     /// <summary>いまのステージに置かれている設定（無ければ null）。</summary>
-    public static SpaceJunkStageEvents Current { get; private set; }
+    public static StageEvents Current { get; private set; }
 
     /// <summary>このステージのイベントの設定。</summary>
     public SpaceJunkEventSettings Events => events;
@@ -37,7 +37,7 @@ public class SpaceJunkStageEvents : MonoBehaviour
     }
 
     /// <summary>
-    /// **いま使うイベントの設定。** ステージに <see cref="SpaceJunkStageEvents"/> があればその設定、
+    /// **いま使うイベントの設定。** ステージに <see cref="StageEvents"/> があればその設定、
     /// 無ければ <see cref="SpaceJunkSession"/> の設定、どちらも無ければ初期値。
     /// </summary>
     public static SpaceJunkEventSettings Resolve()

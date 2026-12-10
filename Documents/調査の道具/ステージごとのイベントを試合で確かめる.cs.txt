@@ -8,7 +8,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// 【一時的な確認用。Assets に置いたままコミットしない】ステージごとのイベントの設定（SpaceJunkStageEvents）と、
+/// 【一時的な確認用。Assets に置いたままコミットしない】ステージごとのイベントの設定（StageEvents）と、
 /// イベントがスポナーから出る種類だけを選ぶかを、画面なしの Unity の本物の試合で確かめる。
 /// 使い方：このファイルを Assets/Scripts/Game/Match/Editor/TempStageEventsProbe.cs としてコピー →
 /// Unity.exe -batchmode -projectPath … -executeMethod TempStageEventsProbe.Run -logFile …（-quit・-nographics なし）
@@ -42,8 +42,8 @@ public static class TempStageEventsProbe
         Scene stage = EditorSceneManager.OpenScene("Assets/Scenes/Stage/STAGE_Simple.unity");
         var go = new GameObject("TempStageEvents");
         SceneManager.MoveGameObjectToScene(go, stage);
-        SpaceJunkStageEvents comp = go.AddComponent<SpaceJunkStageEvents>();
-        typeof(SpaceJunkStageEvents).GetMethod("CopyFromSessionPrefab", BindingFlags.NonPublic | BindingFlags.Instance)
+        StageEvents comp = go.AddComponent<StageEvents>();
+        typeof(StageEvents).GetMethod("CopyFromSessionPrefab", BindingFlags.NonPublic | BindingFlags.Instance)
             .Invoke(comp, null);
 
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/System/SpaceJunkSession.prefab");
@@ -142,7 +142,7 @@ public static class TempStageEventsProbe
 
             case 1:
                 if (waited < 5f || SpaceJunkSession.Current == null) return;
-                Check(SpaceJunkStageEvents.Current == null, "ロビーにはステージの設定が無い");
+                Check(StageEvents.Current == null, "ロビーにはステージの設定が無い");
                 SpaceJunkSession.Current.ServerSetTeamCount(2);
                 SpaceJunkSession.Current.ServerSetFixedMap("STAGE_Simple", false);
                 SpaceJunkSession.Current.ServerSetBotCount(3);
@@ -171,8 +171,8 @@ public static class TempStageEventsProbe
                 }
                 if (round == null || round.Phase != SpaceJunkRoundPhase.Playing) return;
                 SessionState.SetFloat(PlayKey, Now);
-                Check(SpaceJunkStageEvents.Current != null, "ステージの設定が見つかる");
-                Check(SpaceJunkStageEvents.Resolve() == SpaceJunkStageEvents.Current.Events, "ステージの設定が使われる");
+                Check(StageEvents.Current != null, "ステージの設定が見つかる");
+                Check(StageEvents.Resolve() == StageEvents.Current.Events, "ステージの設定が使われる");
                 Next(4);
                 break;
 
