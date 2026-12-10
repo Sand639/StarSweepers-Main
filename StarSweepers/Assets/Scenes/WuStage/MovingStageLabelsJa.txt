@@ -11,6 +11,9 @@ dwellSeconds=停止時間（秒）|陣型に着いてから次の警告までの
 warnSeconds=警告時間（秒）|動き出す前に点滅する長さ
 moveSpeed=移動速度（m/秒）|一定速度・イージングなし
 dockSpacingAdjust=ドッキング間隔補正（m）|マイナスで詰める。trim のスカートぶんの隙間を消すなら -TileSize（例：-3 / -5）
+continuousSpin=連続90°回転|オン＝毎ステップ同方向へ90°回り続ける（4ステップで一周）、オフ＝行↔列の往復
+spinDirection=回転方向|1 または -1
+orbitSeconds=回転1ステップの秒数|0 なら Move Speed に従う
 gapDistance=後退距離（m）|回転前に中心から離れる距離
 warnStyle=警告スタイル|Steady=常灯 / Blink=点滅 / None=無
 warnColor=警告色|点滅・常灯の色

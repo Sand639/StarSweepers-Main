@@ -40,6 +40,14 @@ public class MovingStageDirector : MonoBehaviour
     public float moveSpeed = 4f;
     [Tooltip("ドッキング間隔の補正メートル（マイナスで詰める）。trim スカートぶんの隙間を消すなら -TileSize")]
     public float dockSpacingAdjust = 0f;
+    [Tooltip("オンだと各ステップで同方向へ90°回り続ける（4ステップで一周）。オフだと行↔列の往復")]
+    public bool continuousSpin = false;
+    [Tooltip("連続回転の方向：1 または -1")]
+    public int spinDirection = 1;
+    [Tooltip("回転1ステップにかける秒数。0 なら Move Speed に従う")]
+    public float orbitSeconds = 0f;
+    int spinStep;
+    int pendingSpin;
     [Tooltip("回転前に中心から後退する距離（メートル）")]
     public float gapDistance = 3f;
 
@@ -93,6 +101,7 @@ public class MovingStageDirector : MonoBehaviour
         foreach (MovingStageCarrier c in FindObjectsOfType<MovingStageCarrier>())
             c.carry = carryPassengers;
         // legacy scene data: infer each auto formation's axis from old slot data, else alternate by order
+        if (!continuousSpin)
         for (int f = 0; f < formations.Count; f++)
         {
             Formation form = formations[f];
@@ -142,7 +151,8 @@ public class MovingStageDirector : MonoBehaviour
             StepMove();
             if (Arrived())
             {
-                SnapToFormation(current);
+                // continuous mode: positions are already exact rigid rotations; snapping here could teleport
+                if (!continuousSpin) SnapToFormation(current, spinStep);
                 phase = Phase.Dwell;
                 phaseTime = 0f;
             }
@@ -153,12 +163,22 @@ public class MovingStageDirector : MonoBehaviour
 
     void BeginWarn()
     {
+        int ns = continuousSpin ? spinStep + 1 : NextIndex();
+        pendingSpin = ns;
         Formation next = formations[NextIndex()];
         targets.Clear();
         warnRenderers.Clear();
         for (int i = 0; i < groups.Length; i++)
         {
-            Vector3 slot = SlotFor(next, i);
+            Vector3 slot;
+            if (continuousSpin && groups[i] != null)
+            {
+                // continuous mode: target = exactly 90 degrees from where the group stands now
+                Vector3 p = groups[i].position;
+                float r = new Vector3(p.x, 0f, p.z).magnitude;
+                slot = r < 0.01f ? p : PosOf(AngOf(p) + spinDirection * Mathf.PI * 0.5f, r, p.y);
+            }
+            else slot = SlotFor(next, i, ns);
             targets.Add(slot);
             if (groups[i] == null) continue;
             if (Vector3.Distance(groups[i].position, slot) > 0.01f)
@@ -198,6 +218,7 @@ public class MovingStageDirector : MonoBehaviour
         public Vector3 backPos;
         public float radius;
         public float angFrom, angTo;
+        public float orbitSpan;
         public float startYaw;
         public Vector3 target;
     }
@@ -215,6 +236,7 @@ public class MovingStageDirector : MonoBehaviour
     void BeginMove()
     {
         current = NextIndex();
+        spinStep = pendingSpin;
         moves.Clear();
         for (int i = 0; i < groups.Length; i++)
         {
@@ -235,6 +257,7 @@ public class MovingStageDirector : MonoBehaviour
                 m.radius = new Vector3(m.backPos.x, 0f, m.backPos.z).magnitude;
                 m.angFrom = AngOf(m.backPos);
                 m.angTo = m.angFrom + SignedDelta(AngOf(m.backPos), AngOf(m.target));
+                m.orbitSpan = Mathf.Abs(SignedDelta(m.angFrom, m.angTo));
                 m.startYaw = groups[i].rotation.eulerAngles.y;
             }
             moves.Add(m);
@@ -245,6 +268,13 @@ public class MovingStageDirector : MonoBehaviour
             Debug.LogWarning("MovingStageDirector: この回のフォーメーションは現在位置と同一で、移動しません。メニュー「フォーメーション自検」を実行してください。");
         phase = Phase.Move;
         phaseTime = 0f;
+        if (continuousSpin)
+        {
+            string trace = "[MovingStage] step " + spinStep + ": ";
+            for (int i = 0; i < groups.Length && i < moves.Count; i++)
+                trace += "g" + i + " (" + groups[i].position.x.ToString("0.0") + "," + groups[i].position.z.ToString("0.0") + ")->(" + moves[i].target.x.ToString("0.0") + "," + moves[i].target.z.ToString("0.0") + ")  ";
+            Debug.Log(trace);
+        }
     }
 
     void StepMove()
@@ -265,7 +295,8 @@ public class MovingStageDirector : MonoBehaviour
             {
                 float ang = AngOf(pos);
                 float delta = SignedDelta(ang, m.angTo);
-                float dAng = (moveSpeed / Mathf.Max(m.radius, 0.1f)) * Time.deltaTime;
+                float rate = orbitSeconds > 0.01f ? m.orbitSpan / orbitSeconds : moveSpeed / Mathf.Max(m.radius, 0.1f);
+                float dAng = rate * Time.deltaTime;
                 float angNew;
                 if (Mathf.Abs(delta) <= dAng) { angNew = m.angTo; pos = PosOf(angNew, m.radius, m.backPos.y); m.stage = 2; }
                 else { angNew = ang + Mathf.Sign(delta) * dAng; pos = PosOf(angNew, m.radius, m.backPos.y); }
@@ -290,10 +321,25 @@ public class MovingStageDirector : MonoBehaviour
         return true;
     }
 
-    Vector3 SlotFor(Formation f, int i)
+    Vector3 SlotFor(Formation f, int i) { return SlotFor(f, i, formations.IndexOf(f)); }
+
+    Vector3 SlotFor(Formation f, int i, int spin)
     {
         if (!f.useManualSlots)
         {
+            if (continuousSpin)
+            {
+                float x = AutoOffset(i, 0);
+                float z = 0f;
+                int steps = ((spin % 4) + 4) % 4;
+                for (int s = 0; s < steps; s++)
+                {
+                    float nx = spinDirection >= 0 ? -z : z;
+                    float nz = spinDirection >= 0 ? x : -x;
+                    x = nx; z = nz;
+                }
+                return new Vector3(x, 0f, z);
+            }
             float t = AutoOffset(i, f.axis);
             return f.axis == 0 ? new Vector3(t, 0f, 0f) : new Vector3(0f, 0f, t);
         }
@@ -357,13 +403,15 @@ public class MovingStageDirector : MonoBehaviour
         }
     }
 
-    public void SnapToFormation(int index)
+    public void SnapToFormation(int index) { SnapToFormation(index, index); }
+
+    public void SnapToFormation(int index, int spin)
     {
         if (formations.Count == 0) return;
         index = ((index % formations.Count) + formations.Count) % formations.Count;
         Formation f = formations[index];
         for (int i = 0; i < groups.Length; i++)
-            if (groups[i] != null) groups[i].position = SlotFor(f, i);
+            if (groups[i] != null) groups[i].position = SlotFor(f, i, spin);
         current = index;
     }
 
