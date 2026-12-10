@@ -557,6 +557,8 @@ public class StageBarrier : MonoBehaviour
             RememberFlying(key, velocity, release);
             Shatter(wall, position, velocity, radius);
             BreakCount++;
+            // 突破して外へ落ちる本人の画面を揺らす（物資・ほかの人の体・ボットなら何もしない。2026/12/10）
+            CameraShakeEvents.OnPlayerBrokeBarrier(key.gameObject);
             return true;
         }
 
