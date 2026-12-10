@@ -6165,6 +6165,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7679473451577398989, guid: 19eca6b037b938d41a455663049d74a5, type: 3}
+      propertyPath: m_AdditionalShaderChannelsFlag
+      value: 25
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -9663,6 +9667,79 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 90d350bd08944034980a29fa627733f1, type: 3}
   m_PrefabInstance: {fileID: 1935514337}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1951363336
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1951363338}
+  - component: {fileID: 1951363337}
+  m_Layer: 0
+  m_Name: StageEvents
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1951363337
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1951363336}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e59cf29a2bdbac54fae04d53663d51f8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StageEvents
+  events:
+    startSeconds: 20
+    pool:
+    - kind: 2
+      displayName: "\u671F\u9593\u9650\u5B9A\u9AD8\u4FA1\u5024\u30C7\u30D6\u30EA"
+      description: 
+      durationSeconds: 70
+      weight: 1
+    - kind: 1
+      displayName: "\u30BB\u30C3\u30C8\u30C7\u30D6\u30EA"
+      description: 
+      durationSeconds: 70
+      weight: 1
+    debugForceEvent: 0
+    debrisSetOrdered: 0
+    debrisSetMinSize: 3
+    debrisSetMaxSize: 3
+    debrisSetGoal: 3
+    debrisSetBonus: 10
+    highValueBonus: 2
+    heavyInitialCount: 1
+    heavyWeightMin: 2
+    heavyWeightMax: 2
+    heavyPoints: 10
+    heavyWeightBonus: 0
+    heavyBonusPerWeight: 10
+    heavyBaseScale: 1.6
+    heavyScalePerWeight: 0.3
+    heavyColor: {r: 0.35, g: 0.85, b: 1, a: 1}
+--- !u!4 &1951363338
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1951363336}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1965301248
 GameObject:
   m_ObjectHideFlags: 0
@@ -10950,3 +11027,4 @@ SceneRoots:
   - {fileID: 335614270}
   - {fileID: 1278910917}
   - {fileID: 1230662144}
+  - {fileID: 1951363338}

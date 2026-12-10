@@ -1,0 +1,70 @@
+using System.Reflection;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// 【一時的な道具。Assets に置いたままコミットしない】マップの一覧（SpaceJunkMapList）に入っているステージに、
+/// StageEvents を1つずつ置く（SpaceJunkSession.prefab の設定を写す）。すでにあるステージは飛ばす。
+/// 使い方：Unity.exe -batchmode -nographics -projectPath … -executeMethod TempPlaceStageEvents.Run -logFile …
+/// 確かめるだけ：-executeMethod TempPlaceStageEvents.Verify（置いた数と、値が共通の設定と同じかを出す）
+/// </summary>
+public static class TempPlaceStageEvents
+{
+    private const string ObjectName = "StageEvents";
+
+    public static void Run()
+    {
+        int placed = 0;
+        foreach (SpaceJunkMapList.Entry entry in LoadList().Maps)
+        {
+            if (!entry.IsValid) continue;
+            Scene scene = EditorSceneManager.OpenScene(entry.ScenePath, OpenSceneMode.Single);
+            if (Object.FindObjectsByType<StageEvents>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length > 0)
+            {
+                Debug.Log($"[PLACE] {entry.SceneName}：もう置いてあるので飛ばす");
+                continue;
+            }
+
+            var go = new GameObject(ObjectName);
+            SceneManager.MoveGameObjectToScene(go, scene);
+            StageEvents comp = go.AddComponent<StageEvents>();
+            typeof(StageEvents).GetMethod("CopyFromSessionPrefab", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(comp, null);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            placed++;
+            Debug.Log($"[PLACE] {entry.SceneName}：置いた");
+        }
+
+        Debug.Log($"[PLACE] finish 置いた数 {placed}");
+        EditorApplication.Exit(0);
+    }
+
+    public static void Verify()
+    {
+        SpaceJunkEventSettings session = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/System/SpaceJunkSession.prefab")
+            .GetComponent<SpaceJunkSession>().Events;
+        string expected = JsonUtility.ToJson(session);
+        int fails = 0;
+
+        foreach (SpaceJunkMapList.Entry entry in LoadList().Maps)
+        {
+            if (!entry.IsValid) continue;
+            EditorSceneManager.OpenScene(entry.ScenePath, OpenSceneMode.Single);
+            var found = Object.FindObjectsByType<StageEvents>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            bool ok = found.Length == 1 && JsonUtility.ToJson(found[0].Events) == expected && found[0].transform.parent == null;
+            if (!ok) fails++;
+            Debug.Log($"[PLACE] {(ok ? "PASS" : "FAIL")} {entry.SceneName}：部品 {found.Length} 個・共通の設定と同じ={(found.Length > 0 && JsonUtility.ToJson(found[0].Events) == expected)}");
+        }
+
+        Debug.Log($"[PLACE] verify finish FAIL {fails}");
+        EditorApplication.Exit(fails == 0 ? 0 : 1);
+    }
+
+    private static SpaceJunkMapList LoadList()
+    {
+        return AssetDatabase.LoadAssetAtPath<SpaceJunkMapList>("Assets/Scenes/SpaceJunkMapList.asset");
+    }
+}

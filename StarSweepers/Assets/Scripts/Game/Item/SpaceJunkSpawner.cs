@@ -215,6 +215,22 @@ public partial class SpaceJunkSpawner : MonoBehaviour
     }
 
     /// <summary>
+    /// 素材を1種類でも出すか。爆弾だけのスポナー（素材はほかの作りのスポナーで出すマップ）なら false で、
+    /// そのときは <see cref="SpaceJunkMaterials.IsUsed"/> が「実際に出てきた種類」で決める。
+    /// </summary>
+    public bool UsesAnyMaterial()
+    {
+        for (int i = 0; i < SpaceJunkMaterials.Count; i++)
+        {
+            if (UsesKind(SpaceJunkMaterials.FromIndex(i)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
     /// 流れ：Start Delay 秒待つ → Initial Spawn Count 個をまとめて出す → あとは Spawn Interval 秒ごとに Spawn Count Per Interval 個（初期値は1個）。
     /// 出す役目でないPC（参加者）や、結果が出たあとは何もしない。
     /// </summary>

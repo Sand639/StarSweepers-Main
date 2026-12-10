@@ -217,6 +217,12 @@
 
 > こういう手順でやったら失敗した、という記録。次に来たAIへの警告。
 
+### 画面なしの試合で、ロビーから試合が始まらない／イベントまでの秒数がずれる（2026/12/10）
+
+- ロビー（`MainLoop/Lobby`）に「乗り込んで出発」（`LobbyTestDeparture`）があると、道具から `ServerStartMatch()` を呼んでも**何も言わずに返る**。`LobbyTestDeparture.Current.enabled = false` にしてすぐ呼んだら、試合は始まらなかった。**`Object.DestroyImmediate(LobbyTestDeparture.Current)` で外し、ロビーのままなら数秒おきに `ServerStartMatch()` を呼び直す**と始まった（`調査の道具/ステージごとのイベントを試合で確かめる.cs.txt` の step 3）
+- `round.Phase == SpaceJunkRoundPhase.Playing` は**始まりの演出の間も Playing**。「動き出してから何秒」を測るときは `round.IsPlaying`（演出を除く）か、`NetworkManager.ServerTime.Time - round.PlayStartServerTime` を使う。Phase で数えたら、演出の約10秒ぶんずれた
+- ステージに一時的に部品を置いて試すときは、道具の中でシーンを開いて保存し、**終わったら `git checkout` でシーンを戻す**（今回は `STAGE_Simple`）
+
 ### プレハブの中の FBX も「プレハブの置き場所」として数えてしまう（2026/12/9）
 
 - シーンの中のプレハブ `ConveyorModel_〜` を `IsAnyPrefabInstanceRoot` と `GetCorrespondingObjectFromSource` で探したら、**中に入っている FBX（入れ子のプレハブ）も同じプレハブとして数え、数が倍（40 → 80）になった**。入れ子の子は親から外せないので、ほかのシーンへ動かすときに「Gameobject is not a root in a scene」で止まった
@@ -812,3 +818,4 @@
 | 2026/12/9 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「再生していないシーンを撮ると、まっすぐのベルトの矢印が見えない」を足した |
 | 2026/12/9 | Claude Code（依頼：大槻 海斗） | 同じ項目に「画面なしの Unity が IL Post Processor を待って止まったら、止めてやり直す」を足した |
 | 2026/12/9 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「プレハブの中の FBX も数えてしまう」（新しいファイルは Probe で作る、平たい矢印の見誤り）を足した |
+| 2026/12/10 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「画面なしの試合で、ロビーから試合が始まらない／イベントまでの秒数がずれる」を足した |

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// **宇宙船の素材の種類（5種類）。** 3〜4番目は 2026/10/6 に増やした（大槻さんの依頼。STAGE_Train 用）。
@@ -76,13 +77,45 @@ public static class SpaceJunkMaterials
     }
 
     /// <summary>
-    /// **いまのマップで出る種類か。** マップのスポナー（<see cref="SpaceJunkSpawner"/>）に入っているプレハブで決まる。
-    /// スポナーが無ければ、全部の種類を「出る」とみなす。
+    /// **いまのマップで出る種類か。** 次の順で決める（2026/12/10：スポナーから出ない種類がイベントで選ばれないように）。
+    /// 1. マップのスポナー（<see cref="SpaceJunkSpawner"/>）があれば、それに入っているプレハブの種類
+    /// 2. 無ければ（ほかの作りのスポナーで出しているマップなど）、**このマップに実際に出てきた**素材の種類
+    /// 3. どちらも無ければ、全部の種類を「出る」とみなす
     /// </summary>
     public static bool IsUsed(SpaceJunkMaterialKind kind)
     {
         SpaceJunkSpawner spawner = SpaceJunkSpawner.Current;
-        return spawner == null || spawner.UsesKind(kind);
+        if (spawner != null && spawner.UsesAnyMaterial())
+        {
+            return spawner.UsesKind(kind);
+        }
+
+        int seen = SeenMaskInActiveScene();
+        return seen == 0 || (seen & (1 << (int)kind)) != 0;
+    }
+
+    /// <summary>このマップに出てきた素材の種類（ビット）。<see cref="seenSceneHandle"/> のシーンのもの。</summary>
+    private static int seenMask;
+
+    /// <summary><see cref="seenMask"/> がどのシーンのものか（シーンが変わったら数え直す）。</summary>
+    private static int seenSceneHandle = -1;
+
+    /// <summary>素材が場に出たことを覚える（<see cref="SpaceJunkMaterial"/> が出たときに呼ぶ。ホストでも参加者でも）。</summary>
+    public static void NoteSeen(SpaceJunkMaterialKind kind, Scene scene)
+    {
+        if (scene.handle != seenSceneHandle)
+        {
+            seenSceneHandle = scene.handle;
+            seenMask = 0;
+        }
+
+        seenMask |= 1 << (int)kind;
+    }
+
+    /// <summary>いま遊んでいるシーンに出てきた素材の種類（ビット）。まだ何も出ていなければ 0。</summary>
+    private static int SeenMaskInActiveScene()
+    {
+        return SceneManager.GetActiveScene().handle == seenSceneHandle ? seenMask : 0;
     }
 
     /// <summary>
@@ -151,6 +184,9 @@ public class SpaceJunkMaterial : MonoBehaviour
     private void Start()
     {
         ApplyColor();
+
+        // このマップに出てきた種類として覚える（スポナーが無いマップで、イベントが出ない種類を選ばないように）
+        SpaceJunkMaterials.NoteSeen(kind, gameObject.scene);
 
         // 電気系の部品（回路基板など）なら、電気のデブリの能力と見た目を付ける（2026/11/21）
         ElectricDebris.AttachIfElectric(this);
