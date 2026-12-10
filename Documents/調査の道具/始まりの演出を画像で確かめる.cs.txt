@@ -1,0 +1,230 @@
+// 【道具の控え】ラウンドの始まりの演出を、ホスト＋ボット3人の2対2で動かし、1・2ラウンド目の途中を画像に撮る。2026/12/10・Claude Code
+// 使い方：Unity を閉じて Assets/Scripts/Game/Match/Editor/TempIntroProbe.cs として一時的に置き、下の「起動」の形で動かす。終わったら .cs と .meta を消す。
+
+// 【一時的な調査用。コミットしない】ラウンドの始まりの演出（ステージを見せる → 飛んでくる → 設置 → カウントダウン）を、
+// ホスト＋ボット3人の2対2で動かし、1ラウンド目と2ラウンド目の途中を画像に撮る。2026/12/10・Claude Code
+// 起動：Unity.exe -batchmode -projectPath … -executeMethod TempIntroProbe.Run -probeMap STAGE_Simple -probeOut <フォルダ> -logFile …
+using System.IO;
+using System.Linq;
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+[InitializeOnLoad]
+public static class TempIntroProbe
+{
+    private const string Flag = "TempIntroProbe.Active";
+    private const string MapKey = "TempIntroProbe.Map";
+    private const string OutKey = "TempIntroProbe.Out";
+    private const string StepKey = "TempIntroProbe.Step";
+    private const string TimeKey = "TempIntroProbe.T";
+    private const string StartKey = "TempIntroProbe.Start";
+    private const ushort Port = 17997;
+
+    // ① が始まる時刻（IntroStartServerTime）からの秒数で撮る。マイナスは ⓪⓪'（ステージを見せる間は -3〜0）
+    private static readonly float[] Shots = { -3.5f, -2.0f, -0.05f, 0.4f, 1.2f, 2.2f, 2.9f, 3.8f, 4.6f, 6.0f };
+    private static int shotIndex;
+    private static int roundNumber;
+    private static double lastPlayStart = -1d;
+    private static bool warmed;
+
+    static TempIntroProbe()
+    {
+        if (SessionState.GetBool(Flag, false))
+        {
+            EditorApplication.update += Tick;
+        }
+    }
+
+    public static void Run()
+    {
+        string[] args = System.Environment.GetCommandLineArgs();
+        string map = "STAGE_Simple";
+        string output = "D:/999_Tools/starsweepers_check/intro_stage";
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i] == "-probeMap") map = args[i + 1];
+            if (args[i] == "-probeOut") output = args[i + 1];
+        }
+
+        SessionState.SetBool(Flag, true);
+        SessionState.SetString(MapKey, map);
+        SessionState.SetString(OutKey, output);
+        SessionState.SetInt(StepKey, 0);
+        SessionState.SetFloat(TimeKey, 0f);
+        SessionState.SetFloat(StartKey, 0f);
+        EditorSceneManager.OpenScene("Assets/Scenes/MainLoop/StarSweepersTitle.unity");
+        EditorApplication.update += Tick;
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static float Now => (float)EditorApplication.timeSinceStartup;
+
+    private static void Next(int step)
+    {
+        SessionState.SetInt(StepKey, step);
+        SessionState.SetFloat(TimeKey, Now);
+        Debug.Log($"[INTRO] step -> {step}（シーン：{SceneManager.GetActiveScene().name}）");
+    }
+
+    private static void Tick()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            return;
+        }
+
+        Application.runInBackground = true;
+        AudioListener.volume = 0f; // 音を出さない（BGM が大きいため）
+        if (EditorApplication.isPaused) EditorApplication.isPaused = false;
+        EditorApplication.QueuePlayerLoopUpdate();
+
+        if (SessionState.GetFloat(TimeKey, 0f) <= 0f)
+        {
+            SessionState.SetFloat(TimeKey, Now);
+            SessionState.SetFloat(StartKey, Now);
+            return;
+        }
+
+        int step = SessionState.GetInt(StepKey, 0);
+        float waited = Now - SessionState.GetFloat(TimeKey, 0f);
+
+        if (Now - SessionState.GetFloat(StartKey, 0f) > 420f)
+        {
+            Debug.Log("[INTRO] 時間切れ");
+            Finish(3);
+            return;
+        }
+
+        try
+        {
+            TickHost(step, waited);
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError("[INTRO] 例外：" + e);
+            Finish(2);
+        }
+    }
+
+    private static void TickHost(int step, float waited)
+    {
+        switch (step)
+        {
+            case 0:
+                if (waited < 3f) return;
+                NetworkManager.Singleton.GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", Port, "127.0.0.1");
+                Debug.Log($"[INTRO] StartHost={NetworkManager.Singleton.StartHost()}");
+                Next(1);
+                break;
+
+            case 1:
+                if (waited < 5f || SpaceJunkSession.Current == null) return;
+                SpaceJunkSession.Current.ServerSetTeamCount(2);
+                SpaceJunkSession.Current.ServerSetFixedMap(SessionState.GetString(MapKey, "STAGE_Simple"), false);
+                SpaceJunkSession.Current.ServerSetBotCount(3);
+                SpaceJunkSession.Current.ServerSetRoundsToWin(3);
+                SpaceJunkSession.Current.ServerSetRoundSeconds(5f);
+                Next(2);
+                break;
+
+            case 2:
+                if (waited < 6f) return;
+                if (LobbyTestDeparture.Current != null) Object.DestroyImmediate(LobbyTestDeparture.Current);
+                SpaceJunkSession.Current.ServerStartMatch();
+                Next(3);
+                break;
+
+            case 3:
+                SpaceJunkRound round = SpaceJunkRound.Current;
+                if (round == null || !round.IsSpawned || round.PlayStartServerTime <= 0d)
+                {
+                    if (waited > 120f) { Debug.Log("[INTRO] 試合が始まらない"); Finish(4); }
+                    return;
+                }
+
+                float sinceIntro = (float)(round.ServerNow - round.IntroStartServerTime);
+                if (sinceIntro < -60f)
+                {
+                    // モニター演出の受け渡し待ち（1日先）。この間に1回描いて、シェーダーの準備を済ませておく（最初の描画で長く止まるため）
+                    if (!warmed) { warmed = true; Capture("warmup", sinceIntro); }
+                    return;
+                }
+
+                // 新しいラウンドの係（動き出す時刻が変わった）で、まだ ① の前なら、そのラウンドを撮り始める
+                if (round.PlayStartServerTime != lastPlayStart && sinceIntro < Shots[0])
+                {
+                    lastPlayStart = round.PlayStartServerTime;
+                    roundNumber++;
+                    shotIndex = 0;
+                    Debug.Log($"[INTRO] ラウンド {roundNumber}（係のラウンド {SpaceJunkSession.Current?.CurrentRound}） style={round.IntroStyle} stageShow={round.FlyInStageShowSeconds} " +
+                              $"start まで={(round.PlayStartServerTime - round.ServerNow):0.00}s introTotal={(round.PlayStartServerTime - round.IntroStartServerTime):0.00}s");
+                }
+                if (round.PlayStartServerTime != lastPlayStart) return;
+
+                // 撮る時刻を 0.4 秒以上過ぎていたら、その1枚は飛ばす（ずれた画像を撮らない）
+                while (shotIndex < Shots.Length && sinceIntro > Shots[shotIndex] + 0.4f)
+                {
+                    Debug.Log($"[INTRO] 飛ばした r{roundNumber}_{shotIndex:00} sinceIntro={sinceIntro:0.00}");
+                    shotIndex++;
+                }
+
+                if (shotIndex < Shots.Length && sinceIntro >= Shots[shotIndex])
+                {
+                    Capture($"r{roundNumber}_{shotIndex:00}_t{Shots[shotIndex]:+0.0;-0.0}", sinceIntro);
+                    shotIndex++;
+                }
+
+                if (shotIndex >= Shots.Length && roundNumber >= 2)
+                {
+                    Finish(0);
+                }
+                break;
+        }
+    }
+
+    private static void Capture(string name, float sinceIntro)
+    {
+        Camera view = SpaceJunkGoalFlyIntro.ViewCamera != null ? SpaceJunkGoalFlyIntro.ViewCamera
+            : SpaceJunkLandingIntro.ViewCamera != null ? SpaceJunkLandingIntro.ViewCamera
+            : Camera.main;
+        if (view == null)
+        {
+            Debug.Log($"[INTRO] {name} カメラ無し");
+            return;
+        }
+
+        const int w = 960, h = 540;
+        RenderTexture rt = new RenderTexture(w, h, 24);
+        RenderTexture previous = view.targetTexture;
+        view.targetTexture = rt;
+        view.Render();
+        view.targetTexture = previous;
+
+        RenderTexture.active = rt;
+        Texture2D tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+        tex.Apply();
+        RenderTexture.active = null;
+
+        string dir = SessionState.GetString(OutKey, "D:/999_Tools/starsweepers_check/intro_stage");
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
+        Object.DestroyImmediate(tex);
+        rt.Release();
+
+        string emphasized = string.Join(",", SweeperNetPlayer.All.Where(p => p != null && SpaceJunkGoalFlyIntro.NameEmphasisOf(p) > 1.01f)
+            .Select(p => $"{p.PlayerKey}x{SpaceJunkGoalFlyIntro.NameEmphasisOf(p):0.00}"));
+        Debug.Log($"[INTRO] 撮影 {name} sinceIntro={sinceIntro:0.00} camera={view.name} pos={view.transform.position:F1} rot={view.transform.eulerAngles:F0} 強調={emphasized}");
+    }
+
+    private static void Finish(int code)
+    {
+        SessionState.SetBool(Flag, false);
+        Debug.Log($"[INTRO] finish {code}");
+        EditorApplication.Exit(code);
+    }
+}

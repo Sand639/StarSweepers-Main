@@ -33,6 +33,9 @@ public partial class SpaceJunkRound
     /// <summary>① 名前のタグを強調するときの倍率。</summary>
     public float NameEmphasisScale => nameEmphasisScale;
 
+    /// <summary>⓪ のあと、ゴールエリアが飛んでくる前にステージを回って見せる秒数（0 で見せない）。</summary>
+    public float FlyInStageShowSeconds => flyInStageShowSeconds;
+
     // ↓ ゴールエリアと一緒に着地する演出の設定を、演出の部品 SpaceJunkLandingIntro が読むための窓口（中身は上の同じ名前の値）
 
     /// <summary>① カメラが回り、ゴールエリアがプレイヤーを乗せて飛んできて着地するまでの秒数。</summary>

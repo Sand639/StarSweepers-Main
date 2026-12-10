@@ -9,6 +9,9 @@ using UnityEngine.UI;
 /// | 順番 | 何が起きるか | 長さ（初期値） |
 /// | --- | --- | --- |
 /// | ⓪ 読み込み待ち | ゴールエリアは奥の飛び始めの位置で止まっている。マップの名前と「ラウンド ○」が出る | 1.5 秒 |
+/// | ⓪' ステージを見せる | **ステージの中心を狙ったカメラが、2ラウンド目からの演出（<see cref="SpaceJunkLandingIntro"/>）の ① と同じように回る**
+///   （2026/12/10・大槻さん「最初にステージを見せる」）。ゴールエリアとプレイヤーは、まだ奥の飛び始めの位置で待っている（画面の外）。
+///   マップの名前と「ラウンド ○」は出たまま。回り終えたら ① のカメラに切り替える。Fly In Stage Show Seconds が 0 なら、この場面は無い | 3 秒 |
 /// | ① 飛んでくる | 各チームのゴールエリアが、そのチームのプレイヤーを乗せ、横に並んで**マップの奥から手前へ**飛んでくる。
 ///   カメラはゴールエリアの手前の斜め上（45 度）から、ゴールエリア全部の中心を狙って一緒に下がる。
 ///   ゴールエリアより少しゆっくり下がるので、最初から乗っている人が映ったまま、だんだんこちらへ近づいて見える。
@@ -86,6 +89,12 @@ public class SpaceJunkGoalFlyIntro : MonoBehaviour
     /// <summary>演出のカメラの画角（ふだんのカメラから写した値。① の間は変えない）。</summary>
     private float baseFieldOfView = 60f;
 
+    /// <summary>⓪' マップの大きさを、もう求めたか（求めるのは1回だけ）。</summary>
+    private bool boundsReady;
+
+    /// <summary>⓪' マップの大きさ（中央からいちばん遠いゴールまでの水平の距離＋4m。メートル）。ステージを回るカメラの距離に使う。</summary>
+    private float radius = 20f;
+
     private void Awake()
     {
         round = GetComponent<SpaceJunkRound>();
@@ -135,9 +144,9 @@ public class SpaceJunkGoalFlyIntro : MonoBehaviour
         carrier.Update(sinceIntro, flyEnd, round.FlyInLandSeconds);
 
         UpdateEmphasis(sinceIntro, flyEnd);
-        UpdateCamera(sinceIntro, flyEnd, landEnd);
+        UpdateCamera(sinceIntro, flyEnd, landEnd, round.FlyInStageShowSeconds);
 
-        // 文字：⓪ はマップの名前 → ①② は何も出さない → 設置されたら 3・2・1 → START!
+        // 文字：⓪⓪' はマップの名前 → ①② は何も出さない → 設置されたら 3・2・1 → START!
         // 数字は START までの残り秒数を切り上げて出す（2.4 秒なら「3」）
         if (sinceIntro < 0f)
         {
@@ -231,10 +240,21 @@ public class SpaceJunkGoalFlyIntro : MonoBehaviour
     /// ② ① の終わりの見え方から、ふだんのカメラの位置へ移る（② のゴールエリアは追わない。カメラの真下や後ろへ回り込むので、
     /// 追うとカメラが振り返って、移る途中で斜めを向いてしまった）。設置し終えたら、重ねていたカメラを止める。
     /// </summary>
-    private void UpdateCamera(float sinceIntro, float flyEnd, float landEnd)
+    private void UpdateCamera(float sinceIntro, float flyEnd, float landEnd, float stageShowSeconds)
     {
         if (introCamera == null || !introCamera.enabled)
         {
+            return;
+        }
+
+        if (sinceIntro < 0f && stageShowSeconds > 0f)
+        {
+            // ⓪⓪' ステージを回って見せる（⓪ 読み込み待ちの間は回り始めの位置で止まっている）。
+            // ① が始まったら、下の ① のカメラにパッと切り替わる（2ラウンド目からの演出と同じく、別の場面へ切り替える）
+            PrepareBounds();
+            GetStageOrbitPose((sinceIntro + stageShowSeconds) / stageShowSeconds, out Vector3 orbitPosition, out Vector3 orbitTarget);
+            introCamera.transform.SetPositionAndRotation(orbitPosition, Quaternion.LookRotation(orbitTarget - orbitPosition, Vector3.up));
+            introCamera.fieldOfView = baseFieldOfView;
             return;
         }
 
@@ -286,6 +306,52 @@ public class SpaceJunkGoalFlyIntro : MonoBehaviour
 
         introCamera.transform.SetPositionAndRotation(position, rotation);
         introCamera.fieldOfView = fieldOfView;
+    }
+
+    /// <summary>
+    /// ⓪' ステージの中心を狙って回るカメラ（進み具合 0〜1。始めと終わりをゆっくりにする）。
+    /// 2ラウンド目からの演出（<see cref="SpaceJunkLandingIntro"/>）の ① と同じ回り方で、同じ設定（Landing Orbit Degrees など）を使う。
+    /// **ふだんのカメラと同じ南側の真ん中で止まる**ように、そこから Landing Orbit Degrees だけ戻った所から横に回り、
+    /// 見下ろす角度は Landing Start Pitch から Landing Orbit Rise Degrees だけ変わる。
+    /// </summary>
+    private void GetStageOrbitPose(float progress, out Vector3 position, out Vector3 target)
+    {
+        float eased = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress));
+        float yaw = (eased - 1f) * round.LandingOrbitDegrees;
+        float pitch = Mathf.Clamp(round.LandingStartPitch + round.LandingOrbitRiseDegrees * eased, 1f, 89f) * Mathf.Deg2Rad;
+
+        Vector3 outward = Quaternion.Euler(0f, yaw, 0f) * Vector3.back;
+        float distance = radius * round.LandingCameraDistanceScale;
+
+        target = Center;
+        position = Center + outward * (distance * Mathf.Cos(pitch)) + Vector3.up * (distance * Mathf.Sin(pitch));
+    }
+
+    /// <summary>
+    /// ⓪' マップの大きさ（中央からの半径）を決める。**このマップのゴールの位置**から求める（ゴールはマップの端にあるため）。
+    /// 8〜80m に収める（2ラウンド目からの演出と同じ求め方）。
+    /// </summary>
+    private void PrepareBounds()
+    {
+        if (boundsReady)
+        {
+            return;
+        }
+
+        boundsReady = true;
+        radius = 0f;
+
+        foreach (SpaceJunkGoal goal in SpaceJunkGoal.All)
+        {
+            if (goal != null && goal.gameObject.scene == gameObject.scene)
+            {
+                Vector3 offset = goal.transform.position - Center;
+                offset.y = 0f;
+                radius = Mathf.Max(radius, offset.magnitude);
+            }
+        }
+
+        radius = Mathf.Clamp(radius + 4f, 8f, 80f);
     }
 
     // ------------------------------------------------------------
