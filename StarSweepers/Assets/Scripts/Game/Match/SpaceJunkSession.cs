@@ -123,7 +123,8 @@ public partial class SpaceJunkSession : NetworkBehaviour
     public SpaceJunkWinRule WinRule => winRule;
 
     [Header("イベント（得点制のときだけ起きる）")]
-    [Tooltip("ラウンドの途中で起きるイベントの設定。何秒後に始めるか・候補の一覧・お題セットの個数とボーナス")]
+    [Tooltip("ラウンドの途中で起きるイベントの設定。何秒後に始めるか・候補の一覧・お題セットの個数とボーナス。\n" +
+             "**ステージに SpaceJunkStageEvents を置いたステージでは、そちらの設定が使われる**（ここは、置いていないステージ用）")]
     [SerializeField] private SpaceJunkEventSettings events = new SpaceJunkEventSettings();
 
     /// <summary>イベントの設定。**ホストの値が使われる**（<see cref="SpaceJunkRound"/> がホストで読む）。</summary>
