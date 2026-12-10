@@ -2,6 +2,7 @@
 // 2026/12/3：改2（9×9 マス・1チームにゴール3つ・爆弾なし）を STAGE_Diamond3 として足し、同じ日に回る版 STAGE_Diamond3Spin も足した。
 //            起動に -onlyMap を付けると、そのマップだけ作る。-spinOnly を付けると、動かない版は作り直さず回る版だけ作る。
 //            回る版のバリアの余白は、床の形から計算するようにした（前は 1m 決め打ち）。
+// 2026/12/10 の2回目：複製元のガラスの枠（Stage/GlassFrames）も消すようにした（改3 に枠が残っていた。大槻さんの指摘）。
 // 2026/12/10：改3（ゴールエリアが東西南北の4方向に3マスずつ・時間で入れ替わる）を STAGE_Diamond4 として足した（回る版は作らない）。
 //            水色（#21fffc）のマスもゴールとして読む。北・南にもゴールがあれば「4方向」にして、ゴールの場所を入れ替える係（SpaceJunkGoalRotation）を置く。
 //            改3 は説明の文字の分だけ設計図が横に広いので、**床とゴールの外まわりの四角の真ん中をステージの真ん中にする**ようにした（改2 までは、設計図の真ん中と同じ）。
@@ -253,7 +254,8 @@ public static class TempDiamondStageBuilder
 
         Transform stage = FindRoot(scene, "Stage").transform;
         // 前に作った北・南のゴール（4方向のとき）。作り直すたびに増えないように
-        foreach (string old in new[] { "Goal_North", "Goal_South" })
+        // GlassFrames：複製元（STAGE_GlassChecker）のガラスの枠。ガラスは消すので枠も消す（2026/12/9 に枠が足されてから、複製すると残っていた。2026/12/10）
+        foreach (string old in new[] { "Goal_North", "Goal_South", "GlassFrames" })
         {
             for (Transform t = stage.Find(old); t != null; t = stage.Find(old)) UnityEngine.Object.DestroyImmediate(t.gameObject);
         }
