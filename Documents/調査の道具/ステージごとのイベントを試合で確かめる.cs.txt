@@ -1,0 +1,258 @@
+using System.Collections.Generic;
+using System.Reflection;
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// 【一時的な確認用。Assets に置いたままコミットしない】ステージごとのイベントの設定（SpaceJunkStageEvents）と、
+/// イベントがスポナーから出る種類だけを選ぶかを、画面なしの Unity の本物の試合で確かめる。
+/// 使い方：このファイルを Assets/Scripts/Game/Match/Editor/TempStageEventsProbe.cs としてコピー →
+/// Unity.exe -batchmode -projectPath … -executeMethod TempStageEventsProbe.Run -logFile …（-quit・-nographics なし）
+/// ログの [SEPROBE] PASS/FAIL を見る。**STAGE_Simple.unity を書き換えて保存するので、終わったら git checkout で戻す。** .cs と .meta も消す。
+/// </summary>
+[InitializeOnLoad]
+public static class TempStageEventsProbe
+{
+    private const string Flag = "TempStageEventsProbe.Active";
+    private const string StepKey = "TempStageEventsProbe.Step";
+    private const string TimeKey = "TempStageEventsProbe.T";
+    private const string StartKey = "TempStageEventsProbe.Start";
+    private const string PlayKey = "TempStageEventsProbe.Play";
+    private const string FailKey = "TempStageEventsProbe.Fail";
+    private const string StageName = "ステージ専用セット";
+    private const ushort Port = 17995;
+
+    static TempStageEventsProbe()
+    {
+        if (SessionState.GetBool(Flag, false))
+        {
+            EditorApplication.update += Tick;
+        }
+    }
+
+    public static void Run()
+    {
+        SessionState.SetInt(FailKey, 0);
+
+        // STAGE_Simple に、ステージ専用の設定を置く（試したあと git checkout で戻す）
+        Scene stage = EditorSceneManager.OpenScene("Assets/Scenes/Stage/STAGE_Simple.unity");
+        var go = new GameObject("TempStageEvents");
+        SceneManager.MoveGameObjectToScene(go, stage);
+        SpaceJunkStageEvents comp = go.AddComponent<SpaceJunkStageEvents>();
+        typeof(SpaceJunkStageEvents).GetMethod("CopyFromSessionPrefab", BindingFlags.NonPublic | BindingFlags.Instance)
+            .Invoke(comp, null);
+
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/System/SpaceJunkSession.prefab");
+        SpaceJunkEventSettings session = prefab.GetComponent<SpaceJunkSession>().Events;
+        SpaceJunkEventSettings copied = comp.Events;
+        Check(copied != session, "写した設定は、プレハブとは別物");
+        Check(copied.pool.Count == session.pool.Count && copied.pool[0].durationSeconds == session.pool[0].durationSeconds &&
+              copied.heavyPoints == session.heavyPoints && copied.startSeconds == session.startSeconds,
+            $"付けたときに SpaceJunkSession.prefab の設定が写る（候補 {copied.pool.Count} 行・続く秒数 {copied.pool[0].durationSeconds}・重いデブリ {copied.heavyPoints} 点）");
+
+        copied.startSeconds = 5f;
+        copied.pool = new List<SpaceJunkEventEntry> { new SpaceJunkEventEntry(SpaceJunkEventKind.DebrisSet, StageName, 0f) };
+        EditorUtility.SetDirty(comp);
+        EditorSceneManager.SaveScene(stage);
+        Debug.Log("[SEPROBE] STAGE_Simple に、5秒後・デブリセットだけの設定を置いた");
+
+        SessionState.SetBool(Flag, true);
+        SessionState.SetInt(StepKey, 0);
+        SessionState.SetFloat(TimeKey, 0f);
+        SessionState.SetFloat(StartKey, 0f);
+        SessionState.SetFloat(PlayKey, 0f);
+        EditorSceneManager.OpenScene("Assets/Scenes/MainLoop/StarSweepersTitle.unity");
+        EditorApplication.update += Tick;
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static float Now => (float)EditorApplication.timeSinceStartup;
+
+    private static void Next(int step)
+    {
+        SessionState.SetInt(StepKey, step);
+        SessionState.SetFloat(TimeKey, Now);
+        Debug.Log($"[SEPROBE] step -> {step}（シーン：{SceneManager.GetActiveScene().name}）");
+    }
+
+    private static void Check(bool ok, string what)
+    {
+        Debug.Log($"[SEPROBE] {(ok ? "PASS" : "FAIL")} {what}");
+        if (!ok) SessionState.SetInt(FailKey, SessionState.GetInt(FailKey, 0) + 1);
+    }
+
+    private static void Tick()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            return;
+        }
+
+        AudioListener.volume = 0f;
+        Application.runInBackground = true;
+        if (EditorApplication.isPaused) EditorApplication.isPaused = false;
+        EditorApplication.QueuePlayerLoopUpdate();
+
+        if (SessionState.GetFloat(TimeKey, 0f) <= 0f)
+        {
+            SessionState.SetFloat(TimeKey, Now);
+            SessionState.SetFloat(StartKey, Now);
+            return;
+        }
+
+        int step = SessionState.GetInt(StepKey, 0);
+        float waited = Now - SessionState.GetFloat(TimeKey, 0f);
+
+        if (Now - SessionState.GetFloat(StartKey, 0f) > 240f)
+        {
+            Check(false, "時間内に終わらなかった");
+            Finish();
+            return;
+        }
+
+        try
+        {
+            TickHost(step, waited);
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError("[SEPROBE] 例外：" + e);
+            Check(false, "確認の道具の中で例外");
+            Finish();
+        }
+    }
+
+    private static void TickHost(int step, float waited)
+    {
+        SpaceJunkRound round = SpaceJunkRound.Current;
+        int teamCount = SpaceJunkSession.Current != null ? SpaceJunkSession.Current.TeamCount : 2;
+
+        switch (step)
+        {
+            case 0:
+                if (waited < 3f) return;
+                NetworkManager.Singleton.GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", Port, "127.0.0.1");
+                Debug.Log($"[SEPROBE] StartHost={NetworkManager.Singleton.StartHost()}");
+                Next(1);
+                break;
+
+            case 1:
+                if (waited < 5f || SpaceJunkSession.Current == null) return;
+                Check(SpaceJunkStageEvents.Current == null, "ロビーにはステージの設定が無い");
+                SpaceJunkSession.Current.ServerSetTeamCount(2);
+                SpaceJunkSession.Current.ServerSetFixedMap("STAGE_Simple", false);
+                SpaceJunkSession.Current.ServerSetBotCount(3);
+                Next(2);
+                break;
+
+            case 2:
+                if (waited < 6f) return;
+                // ロビーの「乗り込んで出発」があると、すぐには始められない。再生中だけ止める（保存しない）
+                if (LobbyTestDeparture.Current != null) Object.DestroyImmediate(LobbyTestDeparture.Current);
+                SpaceJunkSession.Current.ServerStartMatch();
+                Next(3);
+                break;
+
+            case 3: // 動き出すのを待つ
+                if (Mathf.FloorToInt(waited) / 5 != SessionState.GetInt("TempStageEventsProbe.Dump", -1))
+                {
+                    SessionState.SetInt("TempStageEventsProbe.Dump", Mathf.FloorToInt(waited) / 5);
+                    Debug.Log($"[SEPROBE] 待ち {waited:F0}秒 state={SpaceJunkSession.Current?.State} " +
+                              $"scene={SceneManager.GetActiveScene().name} round={(round != null ? round.Phase.ToString() : "null")} frame={Time.frameCount} departure={LobbyTestDeparture.Current != null}");
+                    if (SpaceJunkSession.Current != null && SpaceJunkSession.Current.State == SpaceJunkMatchState.Lobby)
+                    {
+                        if (LobbyTestDeparture.Current != null) Object.DestroyImmediate(LobbyTestDeparture.Current);
+                        SpaceJunkSession.Current.ServerStartMatch();
+                    }
+                }
+                if (round == null || round.Phase != SpaceJunkRoundPhase.Playing) return;
+                SessionState.SetFloat(PlayKey, Now);
+                Check(SpaceJunkStageEvents.Current != null, "ステージの設定が見つかる");
+                Check(SpaceJunkStageEvents.Resolve() == SpaceJunkStageEvents.Current.Events, "ステージの設定が使われる");
+                Next(4);
+                break;
+
+            case 4: // イベントを待つ
+                if (round.ActiveEvent == SpaceJunkEventKind.None || !round.IsEventRunning)
+                {
+                    if (waited > 40f) { Check(false, "イベントが始まらない"); Finish(); }
+                    return;
+                }
+                // START（始まりの演出の終わり）から数える。演出の間はイベントまでの時間に数えない
+                float sincePlay = (float)(NetworkManager.Singleton.ServerTime.Time - round.PlayStartServerTime);
+                Debug.Log($"[SEPROBE] イベント開始：{round.ActiveEvent}「{round.EventName}」START から {sincePlay:F1} 秒");
+                Check(round.ActiveEvent == SpaceJunkEventKind.DebrisSet && round.EventName == StageName,
+                    $"ステージの候補（{StageName}）が選ばれた（共通の設定の名前は「セットデブリ」）");
+                Check(sincePlay > 4f && sincePlay < 7f, $"START から、ステージの「5秒後」で始まった（共通の設定は20秒。実際 {sincePlay:F1} 秒）");
+
+                for (int k = 0; k < SpaceJunkMaterials.Count; k++)
+                {
+                    var kind = SpaceJunkMaterials.FromIndex(k);
+                    Debug.Log($"[SEPROBE] {SpaceJunkMaterials.Name(kind)} は出る={SpaceJunkMaterials.IsUsed(kind)}");
+                }
+                Check(!SpaceJunkMaterials.IsUsed(SpaceJunkMaterialKind.Antenna) && !SpaceJunkMaterials.IsUsed(SpaceJunkMaterialKind.Engine),
+                    "STAGE_Simple ではアンテナ・エンジンは「出ない」");
+
+                // お題を何度もそろえて引き直し、毎回スポナーの3種類だけから選ばれているかを見る
+                var seenInSets = new HashSet<int>();
+                bool allUsed = true;
+                for (int rep = 0; rep < 30; rep++)
+                {
+                    for (int team = 0; team < teamCount; team++)
+                    {
+                        for (int n = 0; n < round.SetSizeOf(team); n++)
+                        {
+                            int item = round.SetItemAt(team, n);
+                            seenInSets.Add(item);
+                            if (!SpaceJunkMaterials.IsUsed(SpaceJunkMaterials.FromIndex(item))) allUsed = false;
+                        }
+                        foreach (int need in NeedKinds(round, team))
+                        {
+                            round.ServerCollect(team, SpaceJunkMaterials.FromIndex(need));
+                        }
+                    }
+                }
+                Debug.Log($"[SEPROBE] お題に出た種類：{string.Join("・", seenInSets)}");
+                Check(allUsed, "お題 60 回ぶんが、全部スポナーの種類だけ");
+                Next(5);
+                break;
+
+            case 5: // しばらくボットに遊ばせて、例外が出ないかを見る
+                if (waited < 10f) return;
+                Finish();
+                break;
+        }
+    }
+
+    /// <summary>お題をそろえるのにまだ要る種類（左から）。</summary>
+    private static List<int> NeedKinds(SpaceJunkRound round, int team)
+    {
+        var need = new List<int>();
+        var taken = new Dictionary<int, int>();
+        for (int k = 0; k < SpaceJunkMaterials.Count; k++)
+        {
+            taken[k] = round.SetProgressOf(team, SpaceJunkMaterials.FromIndex(k));
+        }
+        for (int n = 0; n < round.SetSizeOf(team); n++)
+        {
+            int kind = round.SetItemAt(team, n);
+            if (round.SetOrdered ? n >= round.SetStepOf(team) : taken[kind]-- <= 0)
+            {
+                need.Add(kind);
+            }
+        }
+        return need;
+    }
+
+    private static void Finish()
+    {
+        int fails = SessionState.GetInt(FailKey, 0);
+        SessionState.SetBool(Flag, false);
+        Debug.Log($"[SEPROBE] finish（FAIL {fails} 件）");
+        EditorApplication.Exit(fails == 0 ? 0 : 1);
+    }
+}
