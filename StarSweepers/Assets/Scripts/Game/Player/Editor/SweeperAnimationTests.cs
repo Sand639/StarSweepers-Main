@@ -54,6 +54,16 @@ public class SweeperAnimationTests
         yield return new ExitPlayMode();
     }
 
+    /// <summary>左前の物資は右へ動くので Pull、右前の物資は左へ動くので PullReverse（2026/12/12）。</summary>
+    [UnityTest]
+    public IEnumerator PressBack_SidePicksPullOrReverse()
+    {
+        yield return new EnterPlayMode();
+        yield return RunPullSide(-3f, "Pull");
+        yield return RunPullSide(3f, "PullReverse");
+        yield return new ExitPlayMode();
+    }
+
     [Test]
     public void Muzzle_IsOnLeftHandGun()
     {
@@ -80,6 +90,100 @@ public class SweeperAnimationTests
         yield return new EnterPlayMode();
         yield return RunHoldIdle();
         yield return new ExitPlayMode();
+    }
+
+    /// <summary>
+    /// 引っ張るアニメーション2つ（AN_Pull・AN_Pull_Reverse）が、左右逆に引く動きか（2026/12/12）。
+    /// 「いちばん引く所」のあとの両手の真ん中が、初めより右へ寄るか左へ寄るかで見る。体の設定（Pull Swings Right）とも合っているかを見る。
+    /// あわせて、両手がいちばん速く動く時刻が、体の設定の「いちばん引く所」（Pull Peak Seconds・Pull Reverse Peak Seconds）の近くかも見る。
+    /// </summary>
+    [Test]
+    public void PullClips_SwingToOppositeSides()
+    {
+        GameObject player = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath), Vector3.zero, Quaternion.identity);
+        try
+        {
+            Transform model = player.GetComponentInChildren<Animator>().transform;
+            Transform left = FindBone(model, "JNT_Shoulder_L/JNT_Arm_L/JNT_Hand_L");
+            Transform right = FindBone(model, "JNT_Shoulder_L2/JNT_Arm_L/JNT_Hand_L");
+            Assert.That(left != null && right != null, "手の骨が見つからない");
+
+            var settings = new SerializedObject(player.GetComponent<SweeperAnimation>());
+            bool pullSwingsRight = settings.FindProperty("pullSwingsRight").boolValue;
+            float pullPeak = settings.FindProperty("pullPeakSeconds").floatValue;
+            float reversePeak = settings.FindProperty("pullReversePeakSeconds").floatValue;
+
+            float pullSide = HandsSideShift(player.transform, model, left, right, "AN_Pull.fbx", pullPeak, out float pullFastest);
+            float reverseSide = HandsSideShift(player.transform, model, left, right, "AN_Pull_Reverse.fbx", reversePeak, out float reverseFastest);
+            Debug.Log($"[SweeperAnimationTests] 両手の横の寄り Pull={pullSide:F2}m PullReverse={reverseSide:F2}m（右が正）／いちばん速い時刻 Pull={pullFastest:F2}秒 PullReverse={reverseFastest:F2}秒");
+
+            Assert.That(Mathf.Sign(pullSide), Is.Not.EqualTo(Mathf.Sign(reverseSide)), "Pull と PullReverse が同じ向きに引いている");
+            Assert.That(pullSide > 0f, Is.EqualTo(pullSwingsRight), "Pull の引く向きが、体の設定 Pull Swings Right と合っていない");
+            Assert.That(pullFastest, Is.EqualTo(pullPeak).Within(0.12f), "Pull の「いちばん引く所」の設定が、素材とずれている");
+            Assert.That(reverseFastest, Is.EqualTo(reversePeak).Within(0.12f), "PullReverse の「いちばん引く所」の設定が、素材とずれている");
+        }
+        finally
+        {
+            Object.DestroyImmediate(player);
+        }
+    }
+
+    /// <summary>
+    /// クリップを体に当てて、「いちばん引く所」から 0.4 秒の間の両手の真ん中が、初めより横へどれだけ寄るか（右が正）を返す。
+    /// <paramref name="fastest"/> は 0.5〜1.5 秒の間で両手がいちばん速く動く時刻。
+    /// </summary>
+    private static float HandsSideShift(Transform root, Transform model, Transform left, Transform right, string fbx, float peak, out float fastest)
+    {
+        AnimationClip clip = System.Linq.Enumerable.FirstOrDefault(
+            System.Linq.Enumerable.OfType<AnimationClip>(AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Animation/" + fbx)),
+            c => !c.name.StartsWith("__preview__"));
+        Assert.That(clip, Is.Not.Null, $"{fbx} にアニメーションが無い");
+
+        float HandsX(float time)
+        {
+            clip.SampleAnimation(model.gameObject, time);
+            return root.InverseTransformPoint((left.position + right.position) * 0.5f).x;
+        }
+
+        float start = HandsX(0f);
+        float sum = 0f;
+        const int Samples = 5;
+        for (int i = 0; i < Samples; i++)
+        {
+            sum += HandsX(peak + 0.1f * i);
+        }
+
+        fastest = 0f;
+        float best = -1f;
+        const float Step = 1f / 60f;
+        clip.SampleAnimation(model.gameObject, 0.5f);
+        Vector3 lastL = left.position;
+        Vector3 lastR = right.position;
+        for (float t = 0.5f + Step; t <= 1.5f; t += Step)
+        {
+            clip.SampleAnimation(model.gameObject, t);
+            float moved = Vector3.Distance(left.position, lastL) + Vector3.Distance(right.position, lastR);
+            if (moved > best)
+            {
+                best = moved;
+                fastest = t - Step * 0.5f;
+            }
+            lastL = left.position;
+            lastR = right.position;
+        }
+
+        return sum / Samples - start;
+    }
+
+    /// <summary>骨を「途中の骨/…/骨」のたどり方で探す（右腕も JNT_Arm_L・JNT_Hand_L という名前なので、肩から書く）。</summary>
+    private static Transform FindBone(Transform root, string path)
+    {
+        foreach (Transform node in root.GetComponentsInChildren<Transform>(true))
+        {
+            Transform found = node.Find(path);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     /// <summary>ロビーの出発：どの人数でも、左右の真ん中にそろい、床の中に収まり、4人までは横一列。</summary>
@@ -489,7 +593,58 @@ public class SweeperAnimationTests
         return ground;
     }
 
-    private static readonly string[] Names = { "Idle", "Walk", "AimWalk", "Shoot", "Pull", "Throw", "Drop", "DropLoot", "Fall", "Rise", "BilibiliStart", "BilibiliLoop", "BilibiliOver" };
+    /// <summary>
+    /// 体の正面から横へ <paramref name="sideX"/> m ずらした所の物資を引っ張って、<paramref name="expected"/> が流れるか。
+    /// 物資は体の真後ろあたりへ飛ぶので、左前（負）の物資は右へ、右前（正）の物資は左へ動く。
+    /// </summary>
+    private static IEnumerator RunPullSide(float sideX, string expected)
+    {
+        PlayerBehaviorPattern[] before = PlayerBehavior.CopySaved();
+        PlayerBehaviorPattern[] normal = PlayerBehavior.CopySaved();
+        PlayerBehavior.Assign(normal, PlayerBehaviorStep.Pull, PlayerBehaviorPattern.A);
+        PlayerBehavior.Save(normal);
+
+        GameObject ground = MakeGround();
+        GameObject player = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath), Vector3.zero, Quaternion.identity);
+        GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        try
+        {
+            player.GetComponent<SweeperMover>().enabled = false;
+            Animator animator = player.GetComponentInChildren<Animator>();
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            box.transform.position = new Vector3(sideX, 0.5f, 5f);
+            box.transform.localScale = Vector3.one * 0.5f;
+            box.AddComponent<Rigidbody>();
+            HookableObject hookable = box.AddComponent<HookableObject>();
+            yield return Wait(0.3f);
+
+            SweeperReel reel = player.GetComponent<SweeperReel>();
+            SweeperAnimation anim = player.GetComponent<SweeperAnimation>();
+            reel.Begin(hookable);
+            anim.PlayPull();
+            yield return Wait(0.2f);
+
+            reel.Press();
+            Assert.That(reel.IsActive, Is.False, "押したのに、後ろへ飛ばしていない");
+            Debug.Log($"[SweeperAnimationTests] 横 {sideX}m の物資：横へ動く距離={reel.LastPullSide:F2}m 結果={reel.LastResult}");
+            Assert.That(Mathf.Sign(reel.LastPullSide), Is.EqualTo(-Mathf.Sign(sideX)), "物資が思った向きへ動いていない");
+            anim.PlayIdle();
+            yield return WaitState(animator, expected, 0.3f);
+            Assert.That(anim.LastPullReversed, Is.EqualTo(expected == "PullReverse"), "配る値（LastPullReversed）が流したものと合っていない");
+
+            // 振り切ったら Idle に戻る
+            yield return WaitState(animator, "Idle", 2.5f);
+        }
+        finally
+        {
+            PlayerBehavior.Save(before);
+            Object.Destroy(player);
+            Object.Destroy(box);
+            Object.Destroy(ground);
+        }
+    }
+
+    private static readonly string[] Names = { "Idle", "Walk", "AimWalk", "Shoot", "Pull", "PullReverse", "Throw", "Drop", "DropLoot", "Fall", "Rise", "BilibiliStart", "BilibiliLoop", "BilibiliOver" };
 
     /// <summary>Animator がいまいる状態（移り変わり中なら行き先）。</summary>
     private static AnimatorStateInfo Info(Animator animator)
