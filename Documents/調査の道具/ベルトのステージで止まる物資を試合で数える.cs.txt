@@ -13,7 +13,7 @@ using UnityEngine;
 /// 注意：ボット0人の試合は1ラウンドが80秒より短いので、1回の測りは40秒にしてある。2回続けて測ると、2回目の途中でラウンドが終わって物資が全部消える（2026/12/12 に2回失敗した）。
 /// 比べたいときは StartPhase(0)（物資もバリアに当たる）と StartPhase(1)（物資はバリアを抜ける）を、別々に起動して測る。
 /// 一時的な道具（[CM] の行）：
-/// ① STAGE_Conveyor3 に目印 DebrisPassesBarrier が無ければ置いて保存する
+/// ①（2026/12/12 まで）目印 DebrisPassesBarrier を置いていた。今は全部のステージで物資がバリアを抜けるので、目印の手順は外した
 /// ② タイトルから試合を始め（ボット0人）、物資をベルトのマスに80個置いて60秒。止まった数・落ちた数を数える（前半＝物資もバリアに当たる、後半＝物資はバリアを抜ける）
 /// </summary>
 [InitializeOnLoad]
@@ -32,17 +32,6 @@ public static class TempCornerMatchProbe
 
     public static void Run()
     {
-        var scene = EditorSceneManager.OpenScene($"Assets/Scenes/Stage/{Map}.unity");
-        if (Object.FindObjectsByType<DebrisPassesBarrier>(FindObjectsSortMode.None).Length == 0)
-        {
-            GameObject marker = new GameObject("DebrisPassesBarrier");
-            marker.AddComponent<DebrisPassesBarrier>();
-            EditorSceneManager.MarkSceneDirty(scene);
-            EditorSceneManager.SaveScene(scene);
-            Debug.Log("[CM] 目印を置いて保存した");
-        }
-        else Debug.Log("[CM] 目印はもうある");
-
         SessionState.SetBool(Flag, true);
         SessionState.SetInt(StepKey, 0);
         SessionState.SetFloat(TimeKey, 0f);
@@ -127,9 +116,7 @@ public static class TempCornerMatchProbe
     {
         phase = p;
         StageBarrier barrier = Barrier();
-        FieldInfo field = typeof(StageBarrier).GetField("debrisPasses", BindingFlags.NonPublic | BindingFlags.Instance);
-        Debug.Log($"[CM] バリア={barrier != null} 目印から読んだ値={field.GetValue(barrier)}");
-        field.SetValue(barrier, p == 1);
+        Debug.Log($"[CM] バリア={barrier != null} 場所={barrier.gameObject.scene.name}");
 
         foreach (MonoBehaviour m in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
             if (m.GetType().Name.Contains("Spawner")) m.enabled = false;
