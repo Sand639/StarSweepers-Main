@@ -217,6 +217,15 @@
 
 > こういう手順でやったら失敗した、という記録。次に来たAIへの警告。
 
+### ビルドした exe で、ロビーの2キーの小窓（ボット・挙動・人数）を開くと落ちる（2026/12/12・調べた途中）
+
+- 大槻さんの報告：「ビルドでデバッグ画面（ボットとか出す画面）がクラッシュして開けない」。大槻さんの PC は **Intel Arc の内蔵 GPU**
+- 記録の場所：`%USERPROFILE%/AppData/LocalLow/DefaultCompany/StarSweepers/Player.log` と、`%LOCALAPPDATA%/Temp/DefaultCompany/StarSweepers/Crashes/Crash_～/crash.dmp`。Player.log には `Crash!!!` と、名前の無い番地の並びしか出ない（ゲームのスクリプトの例外は出ていない）
+- この PC にはデバッガーが無いので、`調査の道具/クラッシュの記録から落ちた流れを読む.py`（Python だけで crash.dmp を読む）で調べた。**ロビーで落ちた2回（ホストのときと参加者のとき）は、どちらも落ちた流れが `UnityGfxDeviceWorker`（絵を描く担当）で、番地も同じ**（UnityPlayer.dll の中。0 に近い番地 0x1014・0x8a9 を読もうとして落ちた）。もう1回はタイトルへ戻って終わるときの別の落ち方
+- ビルドは **Direct3D 12** で動いていた（Windows の描画の API の設定が自動＝Unity 6 では D3D12 が先）。**エディタは Direct3D 11** で動いているので、エディタでは落ちない。小窓は `OnGUI` の `GUILayout.Window`（`DraggableGuiPanel`）で描いている
+- 見立て：**D3D12 と Intel Arc のドライバーの組み合わせで、OnGUI の窓を描くと落ちる**。確かめ方：exe を `StarSweepers.exe -force-d3d11` で起動して2キーを押す。落ちなければ当たり。直すなら、Player Settings の Windows の Graphics APIs で自動をやめて Direct3D11 を先にする（`ProjectSettings.asset` の `m_BuildTargetGraphicsAPIs` に Windows の行が足される）。**全員のビルドに効く設定なので、大槻さんに確かめてから**
+- 0キー（通信の様子）・3キー（画面揺れ）の小窓も同じ部品なので、同じように落ちるかもしれない（確かめていない）
+
 ### ステージを直接開いて再生しても、試合の進行役がいないのでゴールが動かない／ベルトの角にデブリがたまる件の測り方（2026/12/10）
 
 - `STAGE_Conveyor3` だけを開いて再生したら、`SpaceJunkRound.Current` が無く、持ち主が入れ替わるゴール（`SpaceJunkGoalSwitcher`）は何もしなかった（持ち主 -1・白のまま）。**ゴールや点の動きを確かめるときは、`調査の道具/回るステージを試合で確かめる.cs.txt` でロビーから試合を始める**（`-probeMap STAGE_Conveyor3`。真ん中のゴールの点滅は `[SPIN] SWITCH` の行に出る）
@@ -839,3 +848,4 @@
 | 2026/12/10 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「始まりの演出を画面なしの Unity で撮ったら、時刻がずれた画像になった」（シェーダーの準備で止まる・ラウンドの見分け方）を足した |
 | 2026/12/10 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「ステージを直接開いて再生しても、試合の進行役がいないのでゴールが動かない／ベルトの角にデブリがたまる件の測り方」を足した |
 | 2026/12/12 | Claude Code（依頼：大槻 海斗） | ベルトの角の項目に、入れた直しと「ボット0人の試合は1ラウンドが80秒より短いので、測りは1回の起動で1つだけ」を足した |
+| 2026/12/12 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「ビルドした exe で、ロビーの2キーの小窓を開くと落ちる」（D3D12 と Intel Arc の見立て・crash.dmp の読み方）を足した |
