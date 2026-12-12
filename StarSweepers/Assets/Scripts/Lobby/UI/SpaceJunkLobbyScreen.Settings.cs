@@ -77,7 +77,7 @@ public partial class SpaceJunkLobbyScreen
 
         SetText(SpaceJunkLobbyPartRole.RuleText, session.WinRule == SpaceJunkWinRule.Score
             ? $"得点制：時間いっぱい宇宙ごみを集め、得点の高いチームがラウンドを取る（1個 {SpaceJunkRound.PointPerItem} 点）。" +
-              $"{session.Events.startSeconds:0} 秒たつとイベントが起きる。{session.RoundsToWin} 本先に取ったチームの勝ち"
+              $"{(EventDebugSettings.Enabled ? EventDebugSettings.Settings : session.Events).startSeconds:0} 秒たつとイベントが起きる。{session.RoundsToWin} 本先に取ったチームの勝ち"
             : $"3種類そろえたチームが出たら、その時点でラウンドを取る。{session.RoundsToWin} 本先に取ったチームの勝ち");
     }
 

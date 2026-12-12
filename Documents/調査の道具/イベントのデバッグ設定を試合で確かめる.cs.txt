@@ -1,0 +1,226 @@
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// 【一時的な確認用。Assets に置いたままコミットしない】イベントのデバッグ用の設定（4キーの小窓。EventDebugSettings）を、
+/// 画面なしの Unity の本物の試合で、**ラウンドの途中で**入れたり外したりして確かめる。（2026/12/12）
+/// 使い方：このファイルを Assets/Scripts/Game/Match/Editor/TempEventDebugProbe.cs としてコピー →
+/// Unity.exe -batchmode -projectPath … -executeMethod TempEventDebugProbe.Run -logFile …（-quit・-nographics なし）
+/// ログの [EDPROBE] PASS/FAIL を見る。シーンは書き換えない。終わったら .cs と .meta を消す。
+/// </summary>
+[InitializeOnLoad]
+public static class TempEventDebugProbe
+{
+    private const string Flag = "TempEventDebugProbe.Active";
+    private const string StepKey = "TempEventDebugProbe.Step";
+    private const string TimeKey = "TempEventDebugProbe.T";
+    private const string StartKey = "TempEventDebugProbe.Start";
+    private const string FailKey = "TempEventDebugProbe.Fail";
+    private const string DebugName = "デバッグのセット";
+    private const ushort Port = 17996;
+
+    static TempEventDebugProbe()
+    {
+        if (SessionState.GetBool(Flag, false))
+        {
+            EditorApplication.update += Tick;
+        }
+    }
+
+    public static void Run()
+    {
+        SessionState.SetInt(FailKey, 0);
+        SessionState.SetBool(Flag, true);
+        SessionState.SetInt(StepKey, 0);
+        SessionState.SetFloat(TimeKey, 0f);
+        SessionState.SetFloat(StartKey, 0f);
+        EditorSceneManager.OpenScene("Assets/Scenes/MainLoop/StarSweepersTitle.unity");
+        EditorApplication.update += Tick;
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static float Now => (float)EditorApplication.timeSinceStartup;
+
+    private static void Next(int step)
+    {
+        SessionState.SetInt(StepKey, step);
+        SessionState.SetFloat(TimeKey, Now);
+        Debug.Log($"[EDPROBE] step -> {step}（シーン：{SceneManager.GetActiveScene().name}）");
+    }
+
+    private static void Check(bool ok, string what)
+    {
+        Debug.Log($"[EDPROBE] {(ok ? "PASS" : "FAIL")} {what}");
+        if (!ok) SessionState.SetInt(FailKey, SessionState.GetInt(FailKey, 0) + 1);
+    }
+
+    private static void Tick()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            return;
+        }
+
+        AudioListener.volume = 0f;
+        Application.runInBackground = true;
+        if (EditorApplication.isPaused) EditorApplication.isPaused = false;
+        EditorApplication.QueuePlayerLoopUpdate();
+
+        if (SessionState.GetFloat(TimeKey, 0f) <= 0f)
+        {
+            SessionState.SetFloat(TimeKey, Now);
+            SessionState.SetFloat(StartKey, Now);
+            return;
+        }
+
+        int step = SessionState.GetInt(StepKey, 0);
+        float waited = Now - SessionState.GetFloat(TimeKey, 0f);
+
+        if (Now - SessionState.GetFloat(StartKey, 0f) > 240f)
+        {
+            Check(false, "時間内に終わらなかった");
+            Finish();
+            return;
+        }
+
+        try
+        {
+            TickHost(step, waited);
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError("[EDPROBE] 例外：" + e);
+            Check(false, "確認の道具の中で例外");
+            Finish();
+        }
+    }
+
+    private static float SincePlay(SpaceJunkRound round) =>
+        (float)(NetworkManager.Singleton.ServerTime.Time - round.PlayStartServerTime);
+
+    private static void TickHost(int step, float waited)
+    {
+        SpaceJunkRound round = SpaceJunkRound.Current;
+
+        switch (step)
+        {
+            case 0:
+                if (waited < 3f) return;
+                Check(Object.FindFirstObjectByType<EventDebugPanel>() != null, "4キーの小窓が自動で作られている");
+                Check(!EventDebugSettings.Enabled, "起動したときはチェックが外れている");
+                NetworkManager.Singleton.GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", Port, "127.0.0.1");
+                Debug.Log($"[EDPROBE] StartHost={NetworkManager.Singleton.StartHost()}");
+                Next(1);
+                break;
+
+            case 1:
+                if (waited < 5f || SpaceJunkSession.Current == null) return;
+                SpaceJunkSession.Current.ServerSetTeamCount(2);
+                SpaceJunkSession.Current.ServerSetFixedMap("STAGE_Simple", false);
+                SpaceJunkSession.Current.ServerSetBotCount(3);
+                Next(2);
+                break;
+
+            case 2:
+                if (waited < 6f) return;
+                if (LobbyTestDeparture.Current != null) Object.DestroyImmediate(LobbyTestDeparture.Current);
+                SpaceJunkSession.Current.ServerStartMatch();
+                Next(3);
+                break;
+
+            case 3: // 動き出すのを待つ
+                if (SpaceJunkSession.Current != null && SpaceJunkSession.Current.State == SpaceJunkMatchState.Lobby && waited > 10f)
+                {
+                    if (LobbyTestDeparture.Current != null) Object.DestroyImmediate(LobbyTestDeparture.Current);
+                    SpaceJunkSession.Current.ServerStartMatch();
+                    SessionState.SetFloat(TimeKey, Now);
+                    return;
+                }
+                if (round == null || round.Phase != SpaceJunkRoundPhase.Playing || round.IsIntro) return;
+
+                Check(StageEvents.Resolve() == StageEvents.ResolveStage(), "チェックが外れている間は、ステージ（共通）の設定が使われる");
+                float before = round.SecondsUntilEvent;
+                Debug.Log($"[EDPROBE] 置き換える前：これから {round.UpcomingEvent}・あと {before:F1} 秒（START から {SincePlay(round):F1} 秒）");
+
+                // ラウンドの途中でチェックを入れ、デブリセットに固定・名前を変える
+                EventDebugSettings.SetEnabled(true);
+                SpaceJunkEventSettings s = EventDebugSettings.Settings;
+                Check(s.startSeconds == EventDebugSettings.InitialStartSeconds, $"最初のデバッグ用の設定は、始まるまで10秒（{s.startSeconds}）");
+                s.debugForceEvent = SpaceJunkEventKind.DebrisSet;
+                foreach (SpaceJunkEventEntry e in s.pool)
+                {
+                    if (e.kind == SpaceJunkEventKind.DebrisSet) e.displayName = DebugName;
+                }
+                EventDebugSettings.MarkSelectionChanged();
+                Next(4);
+                break;
+
+            case 4: // 選び直しが当てはまったか
+                if (waited < 1f) return;
+                Check(StageEvents.Resolve() == EventDebugSettings.Settings, "チェックを入れると、デバッグ用の設定で置き換わる");
+                Check(round.UpcomingEvent == SpaceJunkEventKind.DebrisSet || round.ActiveEvent == SpaceJunkEventKind.DebrisSet,
+                    $"ラウンドの途中でも、固定したイベント（デブリセット）に選び直された（これから {round.UpcomingEvent}・最中 {round.ActiveEvent}）");
+                Next(5);
+                break;
+
+            case 5: // イベントが始まるのを待つ
+                if (round.ActiveEvent == SpaceJunkEventKind.None)
+                {
+                    if (waited > 20f) { Check(false, "イベントが始まらない"); Finish(); }
+                    return;
+                }
+                float sincePlay = SincePlay(round);
+                Debug.Log($"[EDPROBE] イベント開始：{round.ActiveEvent}「{round.EventName}」START から {sincePlay:F1} 秒・あと {round.EventRemainingSeconds:F1} 秒");
+                Check(round.EventName == DebugName, $"デバッグ用の設定の名前で始まった（{round.EventName}）");
+                Check(sincePlay > 9f, $"START から10秒より前には始まらない（{sincePlay:F1} 秒）");
+                Check(round.EventRemainingSeconds > 27f && round.EventRemainingSeconds <= 30.5f,
+                    $"続く秒数は30秒（あと {round.EventRemainingSeconds:F1} 秒。共通の設定は70秒）");
+
+                // 最中に、続く秒数を3秒に縮める
+                foreach (SpaceJunkEventEntry e in EventDebugSettings.Settings.pool)
+                {
+                    if (e.kind == SpaceJunkEventKind.DebrisSet) e.durationSeconds = 3f;
+                }
+                EventDebugSettings.MarkValueChanged();
+                Next(6);
+                break;
+
+            case 6:
+                if (waited < 0.5f) return;
+                Check(round.EventRemainingSeconds >= 0f && round.EventRemainingSeconds <= 3f,
+                    $"最中に続く秒数を変えると、終わる時刻がすぐ変わる（あと {round.EventRemainingSeconds:F1} 秒）");
+                Next(7);
+                break;
+
+            case 7: // 終わるのを待つ
+                if (round.IsEventRunning)
+                {
+                    if (waited > 6f) { Check(false, "縮めた時間で終わらない"); Finish(); }
+                    return;
+                }
+                Check(true, $"縮めた時間で終わった（{waited:F1} 秒待った）");
+                EventDebugSettings.SetEnabled(false);
+                Next(8);
+                break;
+
+            case 8:
+                if (waited < 3f) return;
+                Check(StageEvents.Resolve() == StageEvents.ResolveStage(), "チェックを外すと、ステージ（共通）の設定に戻る");
+                Check(!SpaceJunkLobbyScreen.IsTyping, "打ち込み中になっていない");
+                Finish();
+                break;
+        }
+    }
+
+    private static void Finish()
+    {
+        int fails = SessionState.GetInt(FailKey, 0);
+        SessionState.SetBool(Flag, false);
+        Debug.Log($"[EDPROBE] finish（FAIL {fails} 件）");
+        EditorApplication.Exit(fails == 0 ? 0 : 1);
+    }
+}
