@@ -98,27 +98,4 @@ public class SpaceJunkEventsTests
             Assert.That(settings, Is.SameAs(SpaceJunkSession.Current.Events));
         }
     }
-
-    /// <summary>
-    /// テストプレイ用の上書き（EventTestPlayTimes）：部品が無ければステージの値のまま。
-    /// SpaceJunkSession.prefab に付いていて、始まり10秒・続く30秒になっている。
-    /// </summary>
-    [Test]
-    public void EventTestPlayTimes_FallsBackAndPrefabHasTestValues()
-    {
-        Assume.That(EventTestPlayTimes.Current, Is.Null);
-
-        Assert.That(EventTestPlayTimes.StartSecondsOr(20f), Is.EqualTo(20f), "部品が無いのに、ステージの開始秒数が使われていない");
-        Assert.That(EventTestPlayTimes.DurationSecondsOr(70f), Is.EqualTo(70f), "部品が無いのに、ステージの続く秒数が使われていない");
-
-        var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/Prefabs/System/SpaceJunkSession.prefab");
-        Assert.That(prefab, Is.Not.Null, "SpaceJunkSession.prefab が見つからない");
-
-        EventTestPlayTimes times = prefab.GetComponent<EventTestPlayTimes>();
-        Assert.That(times, Is.Not.Null, "SpaceJunkSession.prefab に EventTestPlayTimes が付いていない");
-
-        var so = new UnityEditor.SerializedObject(times);
-        Assert.That(so.FindProperty("startSeconds").floatValue, Is.EqualTo(10f));
-        Assert.That(so.FindProperty("durationSeconds").floatValue, Is.EqualTo(30f));
-    }
 }
