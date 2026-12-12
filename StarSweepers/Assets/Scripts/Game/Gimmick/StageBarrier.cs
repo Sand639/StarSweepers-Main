@@ -510,6 +510,19 @@ public class StageBarrier : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// その物を瞬間移動させた（出てくる場所へ置き直した）ことを、全部のバリアに知らせる。前の位置の控えを捨て、次のフレームから測り直す。
+    /// 知らせないと、重いフレームでは瞬間移動が「速く走って壁にぶつかった」に見えて、壁が割れる
+    /// （ロビーに入った直後に、出現場所へ移されたプレイヤーが外へ落ちた。2026/12/12・大槻さんの報告）。
+    /// </summary>
+    public static void ForgetMovement(Transform key)
+    {
+        foreach (StageBarrier barrier in FindObjectsByType<StageBarrier>(FindObjectsSortMode.None))
+        {
+            barrier.lastPositions.Remove(key);
+        }
+    }
+
     /// <summary>前のフレームの位置から、速さを出す（はじめて見た物・瞬間移動した物は false）。</summary>
     private bool TryGetMovement(Transform key, Vector3 position, float dt, out Vector3 velocity)
     {
