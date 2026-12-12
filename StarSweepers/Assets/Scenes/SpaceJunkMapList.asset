@@ -20,6 +20,13 @@ MonoBehaviour:
     sceneName: STAGE_GlassChecker
     scenePath: Assets/Scenes/Stage/STAGE_GlassChecker.unity
     goalMask: 10
+  - scene: {fileID: 102900000, guid: 26607ef0dc4156445830cee163756f47, type: 3}
+    showInLobby: 1
+    displayName: "\u3055\u307F\u3060\u308C\u6D41\u661F\u7FA4"
+    thumbnail: {fileID: 0}
+    sceneName: STAGE_MeteorGlass
+    scenePath: Assets/Scenes/Stage/STAGE_MeteorGlass.unity
+    goalMask: 10
   - scene: {fileID: 102900000, guid: 6faa9be24b06b1f4fa993baf4a3abc49, type: 3}
     showInLobby: 1
     displayName: "023\u53F7\u5217\u8ECA\u99C5"
@@ -33,13 +40,6 @@ MonoBehaviour:
     thumbnail: {fileID: 0}
     sceneName: STAGE_TrainCross
     scenePath: Assets/Scenes/Stage/STAGE_TrainCross.unity
-    goalMask: 10
-  - scene: {fileID: 102900000, guid: ed78dcc94462e4d46b224fc1fbd13079, type: 3}
-    showInLobby: 0
-    displayName: "\u7D42\u7740\u70B9"
-    thumbnail: {fileID: 0}
-    sceneName: STAGE_Diamond3
-    scenePath: Assets/Scenes/Stage/STAGE_Diamond3.unity
     goalMask: 10
   - scene: {fileID: 102900000, guid: 1b973e0f86e5877489805042cebff0bf, type: 3}
     showInLobby: 1
@@ -55,20 +55,13 @@ MonoBehaviour:
     sceneName: STAGE_Conveyor3B
     scenePath: Assets/Scenes/Stage/STAGE_Conveyor3B.unity
     goalMask: 15
-  - scene: {fileID: 102900000, guid: 26607ef0dc4156445830cee163756f47, type: 3}
-    showInLobby: 1
-    displayName: "\u3055\u307F\u3060\u308C\u6D41\u661F\u7FA4"
-    thumbnail: {fileID: 0}
-    sceneName: STAGE_MeteorGlass
-    scenePath: Assets/Scenes/Stage/STAGE_MeteorGlass.unity
-    goalMask: 10
   - scene: {fileID: 102900000, guid: ed78dcc94462e4d46b224fc1fbd13079, type: 3}
-    showInLobby: 1
-    displayName: "\u30C0\u30A4\u30E4\u30E2\u30F3\u30C9\u30C0\u30B9\u30C8"
+    showInLobby: 0
+    displayName: "\u7D42\u7740\u70B9"
     thumbnail: {fileID: 0}
     sceneName: STAGE_Diamond3
     scenePath: Assets/Scenes/Stage/STAGE_Diamond3.unity
-    goalMask: 15
+    goalMask: 10
   - scene: {fileID: 102900000, guid: 032c64b6d592952408c0fe36a4f3229a, type: 3}
     showInLobby: 1
     displayName: "\u30EF\u30FC\u30D7\u30EB\u30FC\u30E0"
