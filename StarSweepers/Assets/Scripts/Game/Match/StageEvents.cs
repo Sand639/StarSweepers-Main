@@ -37,10 +37,19 @@ public class StageEvents : MonoBehaviour
     }
 
     /// <summary>
-    /// **いま使うイベントの設定。** ステージに <see cref="StageEvents"/> があればその設定、
-    /// 無ければ <see cref="SpaceJunkSession"/> の設定、どちらも無ければ初期値。
+    /// **いま使うイベントの設定。** デバッグ用の設定（4キーの小窓。<see cref="EventDebugSettings"/>）にチェックが入っていればそれ（2026/12/12）。
+    /// 無ければ <see cref="ResolveStage"/>（ステージの設定 → <see cref="SpaceJunkSession"/> の設定 → 初期値）。
     /// </summary>
     public static SpaceJunkEventSettings Resolve()
+    {
+        return EventDebugSettings.Enabled ? EventDebugSettings.Settings : ResolveStage();
+    }
+
+    /// <summary>
+    /// **デバッグ用の設定で置き換える前の設定。** ステージに <see cref="StageEvents"/> があればその設定、
+    /// 無ければ <see cref="SpaceJunkSession"/> の設定、どちらも無ければ初期値。
+    /// </summary>
+    public static SpaceJunkEventSettings ResolveStage()
     {
         if (Current != null)
         {
