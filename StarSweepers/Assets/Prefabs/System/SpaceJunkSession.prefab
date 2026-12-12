@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 4934441267420280236}
   - component: {fileID: 3330516895738359731}
   - component: {fileID: 1856025888152722295}
+  - component: {fileID: 8344059125890311857}
   m_Layer: 0
   m_Name: SpaceJunkSession
   m_TagString: Untagged
@@ -106,3 +107,17 @@ MonoBehaviour:
     heavyBaseScale: 1.6
     heavyScalePerWeight: 0.3
     heavyColor: {r: 0.35, g: 0.85, b: 1, a: 1}
+--- !u!114 &8344059125890311857
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1651896720171708508}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b6b878ff0a3847e683b3e42a8bbb84c1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EventTestPlayTimes
+  startSeconds: 10
+  durationSeconds: 30

@@ -13,6 +13,9 @@ using UnityEngine;
 /// 2. ラウンドが始まってから <see cref="SpaceJunkEventSettings.startSeconds"/> 秒（初期値20秒）たったら、選んでおいたイベントを始める
 /// 3. 候補ごとの「続く秒数」が過ぎたら終わる（0 ならラウンドの終わりまで続く）
 ///
+/// **テストプレイ用（2026/12/12）：** <c>SpaceJunkSession.prefab</c> の <see cref="EventTestPlayTimes"/> が有効なら、
+/// 2 の秒数と 3 の続く秒数は、ステージの設定ではなくそちらの値（初期値 10 秒・30 秒）になる。
+///
 /// 設定は <see cref="SpaceJunkSession"/>（プレハブ）の「イベント」の欄。**得点制（Score）のときだけ起きる。**
 /// 画面に出す名前と説明もそこで変えられ、**ホストの値が全員へ配られる**。
 ///
@@ -203,10 +206,19 @@ public partial class SpaceJunkRound
             return;
         }
 
-        // ラウンドが終わってから始まっても意味が無い
-        if (settings.startSeconds >= roundSeconds)
+        // テストプレイ用の上書き（EventTestPlayTimes。SpaceJunkSession.prefab に付いていて有効なら、全ステージ共通の時間にする。2026/12/12）
+        float startSeconds = EventTestPlayTimes.StartSecondsOr(settings.startSeconds);
+        if (EventTestPlayTimes.Current != null)
         {
-            Debug.Log($"[JUNK] イベントの開始（{settings.startSeconds} 秒後）がラウンドの時間（{roundSeconds} 秒）より遅いので、" +
+            Debug.LogWarning($"[JUNK] テストプレイ用の時間で、イベントを {startSeconds} 秒後に始め、" +
+                             $"{EventTestPlayTimes.DurationSecondsOr(0f)} 秒続けます（ステージの設定より優先）。" +
+                             "やめるときは SpaceJunkSession.prefab の EventTestPlayTimes のチェックを外してください。");
+        }
+
+        // ラウンドが終わってから始まっても意味が無い
+        if (startSeconds >= roundSeconds)
+        {
+            Debug.Log($"[JUNK] イベントの開始（{startSeconds} 秒後）がラウンドの時間（{roundSeconds} 秒）より遅いので、" +
                       "このラウンドではイベントは起きません。");
             return;
         }
@@ -225,7 +237,7 @@ public partial class SpaceJunkRound
 
         // 動き出してから数える（始まりの演出があれば、その終わりから。2026/10/7）
         double playStart = PlayStartServerTime > 0d ? PlayStartServerTime : NetworkManager.ServerTime.Time;
-        eventServerTime.Value = playStart + settings.startSeconds;
+        eventServerTime.Value = playStart + startSeconds;
     }
 
     /// <summary>
@@ -343,15 +355,17 @@ public partial class SpaceJunkRound
         descriptionText.CopyFromTruncated(entry.DescriptionOrDefault(settings));
 
         // 始まった時刻は「予定の時刻」ではなく「実際に始まった時刻」にそろえる（始まった合図の表示に使う）
+        // 続く秒数は、テストプレイ用の上書き（EventTestPlayTimes）が有効ならそちら
+        float durationSeconds = EventTestPlayTimes.DurationSecondsOr(entry.durationSeconds);
         double now = NetworkManager.ServerTime.Time;
         eventServerTime.Value = now;
-        eventEndServerTime.Value = entry.durationSeconds > 0f ? now + entry.durationSeconds : 0d;
+        eventEndServerTime.Value = durationSeconds > 0f ? now + durationSeconds : 0d;
         eventName.Value = nameText;
         eventDescription.Value = descriptionText;
         activeEvent.Value = entry.kind;
 
         Debug.Log($"[JUNK] イベント開始：{entry.NameOrDefault}" +
-                  (entry.durationSeconds > 0f ? $"（{entry.durationSeconds} 秒間）" : "（ラウンドの終わりまで）"));
+                  (durationSeconds > 0f ? $"（{durationSeconds} 秒間）" : "（ラウンドの終わりまで）"));
     }
 
     /// <summary>続く秒数が過ぎたときの片付け。</summary>
