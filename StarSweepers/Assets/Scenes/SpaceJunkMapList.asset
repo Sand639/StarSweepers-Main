@@ -13,79 +13,58 @@ MonoBehaviour:
   m_Name: SpaceJunkMapList
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkMapList
   maps:
-  - scene: {fileID: 102900000, guid: 7d8a551d15796014d8a9cd7380c1c1ca, type: 3}
-    showInLobby: 1
-    displayName: "\u30D9\u30EB\u30C8\u30B3\u30F3\u30D9\u30A2\u30FC2"
-    thumbnail: {fileID: 0}
-    sceneName: STAGE_Conveyor2
-    scenePath: Assets/Scenes/Stage/STAGE_Conveyor2.unity
-    goalMask: 10
   - scene: {fileID: 102900000, guid: a06d8819d5003f748b7a7d81262059e2, type: 3}
     showInLobby: 1
-    displayName: "\u30AC\u30E9\u30B9\u30DE\u30C3\u30D7"
+    displayName: "\u7D50\u6676\u518D\u751F\u5B9F\u9A13\u30A8\u30EA\u30A2"
     thumbnail: {fileID: 0}
     sceneName: STAGE_GlassChecker
     scenePath: Assets/Scenes/Stage/STAGE_GlassChecker.unity
     goalMask: 10
+  - scene: {fileID: 102900000, guid: 26607ef0dc4156445830cee163756f47, type: 3}
+    showInLobby: 1
+    displayName: "\u3055\u307F\u3060\u308C\u6D41\u661F\u7FA4"
+    thumbnail: {fileID: 0}
+    sceneName: STAGE_MeteorGlass
+    scenePath: Assets/Scenes/Stage/STAGE_MeteorGlass.unity
+    goalMask: 10
   - scene: {fileID: 102900000, guid: 6faa9be24b06b1f4fa993baf4a3abc49, type: 3}
     showInLobby: 1
-    displayName: "\u96FB\u8ECA\u30DE\u30C3\u30D7"
+    displayName: "023\u53F7\u5217\u8ECA\u99C5"
     thumbnail: {fileID: 0}
     sceneName: STAGE_Train2
     scenePath: Assets/Scenes/Stage/STAGE_Train2.unity
     goalMask: 3
   - scene: {fileID: 102900000, guid: 67d3de66c17517a4f942eacd7acd2674, type: 3}
     showInLobby: 1
-    displayName: "\u96FB\u8ECA\u306E\u4EA4\u5DEE\u70B9"
+    displayName: "\u30C8\u30EC\u30A4\u30F3\u30EC\u30A4\u30F3"
     thumbnail: {fileID: 0}
     sceneName: STAGE_TrainCross
     scenePath: Assets/Scenes/Stage/STAGE_TrainCross.unity
     goalMask: 10
-  - scene: {fileID: 102900000, guid: ed78dcc94462e4d46b224fc1fbd13079, type: 3}
-    showInLobby: 1
-    displayName: "\u3072\u3057\u5F62\u30B9\u30C6\u30FC\u30B8"
-    thumbnail: {fileID: 0}
-    sceneName: STAGE_Diamond3
-    scenePath: Assets/Scenes/Stage/STAGE_Diamond3.unity
-    goalMask: 10
-  - scene: {fileID: 102900000, guid: 96ee3312b7c50974d90b1d706cf0b8d8, type: 3}
-    showInLobby: 1
-    displayName: "\u3072\u3057\u5F62\u30B9\u30C6\u30FC\u30B8\u30FB\u56DE\u8EE2"
-    thumbnail: {fileID: 0}
-    sceneName: STAGE_Diamond3Spin
-    scenePath: Assets/Scenes/Stage/STAGE_Diamond3Spin.unity
-    goalMask: 10
   - scene: {fileID: 102900000, guid: 1b973e0f86e5877489805042cebff0bf, type: 3}
     showInLobby: 1
-    displayName: "\u30D9\u30EB\u30C8\u30B3\u30F3\u30D9\u30A2\u30DE\u30C3\u30D7\uFF08\u4EEE\uFF09"
+    displayName: "\u30C7\u30D6\u30EA\u56DE\u53CE\u70B9"
     thumbnail: {fileID: 0}
     sceneName: STAGE_Conveyor3
     scenePath: Assets/Scenes/Stage/STAGE_Conveyor3.unity
     goalMask: 10
-  - scene: {fileID: 102900000, guid: ce847c1aeeb0b2e438cfc5372ad0d9b1, type: 3}
-    showInLobby: 1
-    displayName: "\u56DE\u8EE2\u30DE\u30C3\u30D7\uFF08\u4EEE\uFF09"
-    thumbnail: {fileID: 0}
-    sceneName: STAGE_RotatingBridge
-    scenePath: Assets/Scenes/Stage/STAGE_RotatingBridge.unity
-    goalMask: 10
-  - scene: {fileID: 102900000, guid: 26607ef0dc4156445830cee163756f47, type: 3}
-    showInLobby: 1
-    displayName: "\u9695\u77F3\u30AC\u30E9\u30B9\u30DE\u30C3\u30D7\uFF08\u4EEE\uFF09"
-    thumbnail: {fileID: 0}
-    sceneName: STAGE_MeteorGlass
-    scenePath: Assets/Scenes/Stage/STAGE_MeteorGlass.unity
-    goalMask: 10
   - scene: {fileID: 102900000, guid: c66b55fba222d7841a8fd6710fc8f904, type: 3}
     showInLobby: 1
-    displayName: "\u30D9\u30EB\u30C8\u30B3\u30F3\u30D9\u30A2\u30DE\u30C3\u30D7\u65392\uFF08\u4EEE\uFF09"
+    displayName: "\u30C7\u30D6\u30EA\u6D41\u3057"
     thumbnail: {fileID: 0}
     sceneName: STAGE_Conveyor3B
     scenePath: Assets/Scenes/Stage/STAGE_Conveyor3B.unity
+    goalMask: 15
+  - scene: {fileID: 102900000, guid: ed78dcc94462e4d46b224fc1fbd13079, type: 3}
+    showInLobby: 0
+    displayName: "\u7D42\u7740\u70B9"
+    thumbnail: {fileID: 0}
+    sceneName: STAGE_Diamond3
+    scenePath: Assets/Scenes/Stage/STAGE_Diamond3.unity
     goalMask: 10
   - scene: {fileID: 102900000, guid: 032c64b6d592952408c0fe36a4f3229a, type: 3}
     showInLobby: 1
-    displayName: "\u3072\u3057\u5F62\u30B9\u30C6\u30FC\u30B84\u30FB\u30B4\u30FC\u30EB\u5165\u308C\u66FF\u3048\uFF08\u4EEE\uFF09"
+    displayName: "\u30EF\u30FC\u30D7\u30EB\u30FC\u30E0"
     thumbnail: {fileID: 0}
     sceneName: STAGE_Diamond4
     scenePath: Assets/Scenes/Stage/STAGE_Diamond4.unity
