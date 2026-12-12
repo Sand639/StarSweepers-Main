@@ -141,6 +141,15 @@ public class StageBarrier : MonoBehaviour
     private readonly Dictionary<Transform, float> lastRipple = new Dictionary<Transform, float>();
     private readonly Collider[] overlapBuffer = new Collider[64];
 
+    /// <summary>このステージでは、物資がバリアに当たらず場外へ落ちるか（シーンに <see cref="DebrisPassesBarrier"/> が置いてあるとき。2026/12/12）。</summary>
+    private bool debrisPasses;
+
+    /// <summary>物資ごとの当たり判定（毎フレーム探さないように控える）。</summary>
+    private readonly Dictionary<HookableObject, Collider[]> debrisColliders = new Dictionary<HookableObject, Collider[]>();
+
+    /// <summary>バリアと当たらないようにしてある物資の当たり判定。</summary>
+    private readonly HashSet<Collider> debrisIgnoring = new HashSet<Collider>();
+
     /// <summary>広がっている途中の波紋1つぶん。</summary>
     private struct Ripple
     {
@@ -187,6 +196,7 @@ public class StageBarrier : MonoBehaviour
         }
 
         BuildWalls(area, lowestTop, highestTop);
+        debrisPasses = DebrisPassesBarrier.IsIn(gameObject.scene);
     }
 
     /// <summary>このシーンの床を囲む四角と、上面のいちばん低い・高い高さを測る（collect に測った当たり判定を入れる）。</summary>
@@ -362,6 +372,11 @@ public class StageBarrier : MonoBehaviour
 
     private void Update()
     {
+        if (debrisPasses)
+        {
+            LetDebrisThroughWalls();
+        }
+
         LetItemsThroughGaps();
         if (breakable)
         {
@@ -385,7 +400,8 @@ public class StageBarrier : MonoBehaviour
 
         KeepItemsFlying();
 
-        if (IsQuiet())
+        // 物資がバリアを抜けるステージでは、物資は砕かない（そもそも当たらない）
+        if (IsQuiet() || debrisPasses)
         {
             return;
         }
@@ -476,7 +492,7 @@ public class StageBarrier : MonoBehaviour
 
         foreach (HookableObject item in HookableObject.All)
         {
-            if (item == null || item.IsVanished || item.Body == null || !item.Body.isKinematic)
+            if (debrisPasses || item == null || item.IsVanished || item.Body == null || !item.Body.isKinematic)
             {
                 continue;
             }
@@ -932,6 +948,69 @@ public class StageBarrier : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 物資を、バリアの壁（穴も）と当たらないようにする（物資がバリアを抜けるステージだけ）。プレイヤーはそのまま止まる。
+    /// 当たり判定が切れると「当たらない」の設定が消えることがあるので、切れている間は控えから外し、戻ったらかけ直す。
+    /// </summary>
+    private void LetDebrisThroughWalls()
+    {
+        foreach (HookableObject item in HookableObject.All)
+        {
+            if (item == null)
+            {
+                continue;
+            }
+
+            if (!debrisColliders.TryGetValue(item, out Collider[] colliders))
+            {
+                colliders = item.GetComponentsInChildren<Collider>(true);
+                debrisColliders[item] = colliders;
+            }
+
+            foreach (Collider c in colliders)
+            {
+                if (c == null || !c.enabled || !c.gameObject.activeInHierarchy)
+                {
+                    debrisIgnoring.Remove(c);
+                    continue;
+                }
+
+                if (!debrisIgnoring.Add(c))
+                {
+                    continue;
+                }
+
+                foreach (BoxCollider w in walls)
+                {
+                    Physics.IgnoreCollision(c, w, true);
+                }
+
+                foreach (BoxCollider g in gaps)
+                {
+                    Physics.IgnoreCollision(c, g, true);
+                }
+            }
+        }
+
+        // 消えた物資の控えを捨てる
+        if (debrisColliders.Count > 256)
+        {
+            List<HookableObject> gone = new List<HookableObject>();
+            foreach (HookableObject item in debrisColliders.Keys)
+            {
+                if (item == null)
+                {
+                    gone.Add(item);
+                }
+            }
+            foreach (HookableObject item in gone)
+            {
+                debrisColliders.Remove(item);
+            }
+            debrisIgnoring.RemoveWhere(c => c == null);
+        }
+    }
+
     /// <summary>壁に触れた物を探し、触れ始めた所に波紋を出す（位置で調べるので、どのPCでも同じように出る）。</summary>
     private void DetectTouches()
     {
@@ -959,9 +1038,10 @@ public class StageBarrier : MonoBehaviour
                     continue;
                 }
 
-                // 物資は Rigidbody、自分のプレイヤーは CharacterController で数える
+                // 物資は Rigidbody、自分のプレイヤーは CharacterController で数える（物資がバリアを抜けるステージでは、物資は数えない）
                 Transform key = other is CharacterController ? other.transform :
-                    other.attachedRigidbody != null && !isGap ? other.attachedRigidbody.transform : null;
+                    other.attachedRigidbody != null && !isGap && !(debrisPasses && other.attachedRigidbody.GetComponent<HookableObject>() != null)
+                        ? other.attachedRigidbody.transform : null;
                 if (key != null)
                 {
                     Touch(key, wall, other.bounds.center, quiet);

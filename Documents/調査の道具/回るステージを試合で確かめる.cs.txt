@@ -2,6 +2,7 @@
 // 使い方：Unity を閉じて Assets/Scripts/Game/Match/Editor/TempSpinProbe.cs として一時的に置き、下の「起動」の形で動かす。終わったら .cs と .meta を消す。
 // 音は出さない（AudioListener.volume = 0。BGM が大きいため、大槻さんの依頼）。
 // 2026/12/10：ゴールの場所が入れ替わるステージ（STAGE_Diamond4）用に、入れ替わりと点滅の色を「[SPIN] ROTATE」として書き出すようにした。
+// 2026/12/10：持ち主が入れ替わる真ん中のゴール（STAGE_Conveyor3）の点滅を「[SPIN] SWITCH」として書き出すようにした。
 
 using System.Collections.Generic;
 using System.Linq;
@@ -276,10 +277,30 @@ public static class TempSpinProbe
         Debug.Log($"[SPIN] ROTATE t={Time.time - playStart:0.00} {rotation.Turn}番目 点滅={rotation.IsBlinking} {owners} 東の床の色={(pad != null ? pad.material.color.ToString("F2") : "-")}{seen}");
     }
 
+    // ステージ案3（2026/12/10）：持ち主が入れ替わる真ん中のゴールの点滅。番が変わったときと、点滅が始まった・終わったときに書く
+    private static string lastSwitch = "";
+    private static readonly HashSet<string> switchColors = new HashSet<string>();
+
+    private static void SwitcherSample()
+    {
+        SpaceJunkGoalSwitcher sw = Object.FindFirstObjectByType<SpaceJunkGoalSwitcher>();
+        if (sw == null) return;
+        SpaceJunkGoal goal = sw.GetComponent<SpaceJunkGoal>();
+        Renderer pad = goal.IntroVisual != null ? goal.IntroVisual.GetComponent<Renderer>() : null;
+        if (sw.IsBlinking && pad != null) switchColors.Add(pad.material.color.ToString("F2"));
+        string key = $"{sw.Turn}/{sw.IsBlinking}";
+        if (key == lastSwitch) return;
+        lastSwitch = key;
+        string seen = !sw.IsBlinking && switchColors.Count > 0 ? $" 点滅中に床に出た色 {switchColors.Count} 種類：{string.Join(" ", switchColors)}" : "";
+        if (!sw.IsBlinking) switchColors.Clear();
+        Debug.Log($"[SPIN] SWITCH t={Time.time - playStart:0.00} {sw.Turn}回目 点滅={sw.IsBlinking} 持ち主=チーム{goal.OwnerTeam} 床の色={(pad != null ? pad.material.color.ToString("F2") : "（床の Renderer なし）")}{seen}");
+    }
+
     private static void TrainSample()
     {
         SpawnSample();
         RotationSample();
+        SwitcherSample();
         SweeperNetPlayer hostPlayer = HostPlayer();
         if (launched25 && hostPlayer != null) lowestHostY = Mathf.Min(lowestHostY, hostPlayer.transform.position.y);
 
