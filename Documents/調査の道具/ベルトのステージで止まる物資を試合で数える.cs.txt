@@ -1,0 +1,213 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+/// <summary>
+/// 【道具の控え・2026/12/12】Assets/Scripts/Game/Match/Editor/TempCornerMatchProbe.cs として一時的に置き（エディタは閉じるか写しで）、
+/// Unity.exe -batchmode -projectPath … -executeMethod TempCornerMatchProbe.Run -logFile … で動かす。[CM] の行を読む。終わったら .cs と .meta を消す。1回 10 分くらい。
+/// 注意：ボット0人の試合は1ラウンドが80秒より短いので、1回の測りは40秒にしてある。2回続けて測ると、2回目の途中でラウンドが終わって物資が全部消える（2026/12/12 に2回失敗した）。
+/// 比べたいときは StartPhase(0)（物資もバリアに当たる）と StartPhase(1)（物資はバリアを抜ける）を、別々に起動して測る。
+/// 一時的な道具（[CM] の行）：
+/// ① STAGE_Conveyor3 に目印 DebrisPassesBarrier が無ければ置いて保存する
+/// ② タイトルから試合を始め（ボット0人）、物資をベルトのマスに80個置いて60秒。止まった数・落ちた数を数える（前半＝物資もバリアに当たる、後半＝物資はバリアを抜ける）
+/// </summary>
+[InitializeOnLoad]
+public static class TempCornerMatchProbe
+{
+    private const string Flag = "TempCornerMatchProbe.Active";
+    private const string StepKey = "TempCornerMatchProbe.Step";
+    private const string TimeKey = "TempCornerMatchProbe.T";
+    private const string StartKey = "TempCornerMatchProbe.Start";
+    private const string Map = "STAGE_Conveyor3";
+
+    static TempCornerMatchProbe()
+    {
+        if (SessionState.GetBool(Flag, false)) EditorApplication.update += Tick;
+    }
+
+    public static void Run()
+    {
+        var scene = EditorSceneManager.OpenScene($"Assets/Scenes/Stage/{Map}.unity");
+        if (Object.FindObjectsByType<DebrisPassesBarrier>(FindObjectsSortMode.None).Length == 0)
+        {
+            GameObject marker = new GameObject("DebrisPassesBarrier");
+            marker.AddComponent<DebrisPassesBarrier>();
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Debug.Log("[CM] 目印を置いて保存した");
+        }
+        else Debug.Log("[CM] 目印はもうある");
+
+        SessionState.SetBool(Flag, true);
+        SessionState.SetInt(StepKey, 0);
+        SessionState.SetFloat(TimeKey, 0f);
+        SessionState.SetFloat(StartKey, 0f);
+        EditorSceneManager.OpenScene("Assets/Scenes/MainLoop/StarSweepersTitle.unity");
+        EditorApplication.update += Tick;
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static float Now => (float)EditorApplication.timeSinceStartup;
+    private static readonly List<Rigidbody> bodies = new List<Rigidbody>();
+    private static readonly Dictionary<Rigidbody, float> stillSince = new Dictionary<Rigidbody, float>();
+    private static float phaseStart;
+    private static int phase;
+    private static int roundId;
+
+    private static void Next(int step)
+    {
+        SessionState.SetInt(StepKey, step);
+        SessionState.SetFloat(TimeKey, Now);
+    }
+
+    private static void Tick()
+    {
+        if (!EditorApplication.isPlaying) return;
+        Application.runInBackground = true;
+        AudioListener.volume = 0f;
+        if (EditorApplication.isPaused) EditorApplication.isPaused = false;
+        EditorApplication.QueuePlayerLoopUpdate();
+
+        if (SessionState.GetFloat(TimeKey, 0f) <= 0f) { SessionState.SetFloat(TimeKey, Now); SessionState.SetFloat(StartKey, Now); return; }
+        int step = SessionState.GetInt(StepKey, 0);
+        float waited = Now - SessionState.GetFloat(TimeKey, 0f);
+        if (Now - SessionState.GetFloat(StartKey, 0f) > 420f) { Debug.Log("[CM] 時間切れ"); Finish(); return; }
+
+        try
+        {
+            switch (step)
+            {
+                case 0:
+                    if (waited < 3f) return;
+                    NetworkManager.Singleton.GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 17995, "127.0.0.1");
+                    Debug.Log($"[CM] StartHost={NetworkManager.Singleton.StartHost()}");
+                    Next(1);
+                    break;
+                case 1:
+                    if (waited < 5f || SpaceJunkSession.Current == null) return;
+                    SpaceJunkSession.Current.ServerSetTeamCount(2);
+                    SpaceJunkSession.Current.ServerSetFixedMap(Map, false);
+                    SpaceJunkSession.Current.ServerSetBotCount(0);
+                    Next(2);
+                    break;
+                case 2:
+                    if (waited < 6f) return;
+                    if (LobbyTestDeparture.Current != null) Object.DestroyImmediate(LobbyTestDeparture.Current);
+                    SpaceJunkSession.Current.ServerStartMatch();
+                    Next(3);
+                    break;
+                case 3:
+                    if (SpaceJunkRound.Current == null || !SpaceJunkRound.PlayAllowed) { if (waited > 90f) { Debug.Log("[CM] 試合が始まらない"); Finish(); } return; }
+                    StartPhase(1);
+                    Next(4);
+                    break;
+                case 4:
+                    CountStill();
+                    if (Time.time - phaseStart < 40f) return;
+                    Report();
+                    Finish();
+                    break;
+            }
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError("[CM] 例外：" + e);
+            Finish();
+        }
+    }
+
+    private static StageBarrier Barrier() => Object.FindFirstObjectByType<StageBarrier>();
+
+    private static void StartPhase(int p)
+    {
+        phase = p;
+        StageBarrier barrier = Barrier();
+        FieldInfo field = typeof(StageBarrier).GetField("debrisPasses", BindingFlags.NonPublic | BindingFlags.Instance);
+        Debug.Log($"[CM] バリア={barrier != null} 目印から読んだ値={field.GetValue(barrier)}");
+        field.SetValue(barrier, p == 1);
+
+        foreach (MonoBehaviour m in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+            if (m.GetType().Name.Contains("Spawner")) m.enabled = false;
+        foreach (HookableObject h in HookableObject.All.ToArray())
+        {
+            if (h == null) continue;
+            NetworkObject no = h.GetComponent<NetworkObject>();
+            if (no != null && no.IsSpawned) no.Despawn(true); else Object.Destroy(h.gameObject);
+        }
+        bodies.Clear();
+        stillSince.Clear();
+
+        List<GameObject> prefabs = new List<GameObject>();
+        foreach (string guid in AssetDatabase.FindAssets("t:Prefab SpaceJunk", new[] { "Assets/Prefabs/Item" }))
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(guid));
+            if (prefab != null && prefab.GetComponent<HookableObject>() != null && !prefab.name.Contains("Bomb")) prefabs.Add(prefab);
+        }
+
+        List<Vector3> cells = new List<Vector3>();
+        foreach (SpaceJunkConveyor b in Object.FindObjectsByType<SpaceJunkConveyor>(FindObjectsSortMode.None)) cells.Add(b.transform.position);
+        foreach (SpaceJunkConveyorCorner c in Object.FindObjectsByType<SpaceJunkConveyorCorner>(FindObjectsSortMode.None))
+            cells.Add(c.transform.position + c.transform.rotation * new Vector3(-1.5f, 0f, -1.5f));
+
+        Random.InitState(7);
+        int n = 0;
+        foreach (Vector3 cell in cells.OrderBy(c => c.x).ThenBy(c => c.z))
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                Vector3 pos = cell + new Vector3(Random.Range(-1.0f, 1.0f), 1.0f, Random.Range(-1.0f, 1.0f));
+                GameObject go = Object.Instantiate(prefabs[n % prefabs.Count], pos, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+                NetworkObject no = go.GetComponent<NetworkObject>();
+                if (no != null) no.Spawn(true);
+                Rigidbody body = go.GetComponent<Rigidbody>();
+                if (body != null) { body.isKinematic = false; bodies.Add(body); }
+                n++;
+            }
+        }
+        phaseStart = Time.time;
+        roundId = SpaceJunkRound.Current.GetInstanceID();
+        Debug.Log($"[CM] 第{p + 1}回（物資はバリアを{(p == 1 ? "抜ける" : "抜けない")}）物資を {n} 個置いた。砕けた回数={barrier.BreakCount} 波紋={barrier.RippleCount}");
+    }
+
+    private static void CountStill()
+    {
+        foreach (Rigidbody b in bodies)
+        {
+            if (b == null) continue;
+            Vector3 v = b.linearVelocity; v.y = 0f;
+            if (v.magnitude > 0.3f || b.isKinematic) stillSince.Remove(b);
+            else if (!stillSince.ContainsKey(b)) stillSince[b] = Time.time;
+        }
+    }
+
+    private static void Report()
+    {
+        StageBarrier barrier = Barrier();
+        int alive = 0, stuck = 0, fell = 0, nearWall = 0;
+        foreach (Rigidbody b in bodies)
+        {
+            if (b == null || b.position.y < -3f || !b.gameObject.activeInHierarchy || (b.GetComponent<HookableObject>()?.IsVanished ?? false)) { fell++; continue; }
+            alive++;
+            if (!(stillSince.TryGetValue(b, out float since) && Time.time - since > 3f)) continue;
+            stuck++;
+            Rect a = barrier.Area;
+            bool wall = b.position.x < a.xMin + 1f || b.position.x > a.xMax - 1f || b.position.z < a.yMin + 1f || b.position.z > a.yMax - 1f;
+            if (wall) nearWall++;
+            string under = Physics.Raycast(b.worldCenterOfMass + Vector3.up * 0.05f, Vector3.down, out RaycastHit hit, 3f, ~0, QueryTriggerInteraction.Ignore) ? hit.collider.name : "-";
+            Debug.Log($"[CM]   止まった {b.name} 位置={b.position:F2} 下={under}{(wall ? "（バリアのそば）" : "")}");
+        }
+        Debug.Log($"[CM] 第{phase + 1}回のまとめ（ラウンドは{(SpaceJunkRound.Current != null && SpaceJunkRound.Current.GetInstanceID() == roundId ? "同じ" : "入れ替わった")}）：残っている {alive} 個・止まっている {stuck} 個（うちバリアのそば {nearWall} 個）・落ちた/消えた {fell} 個・砕けた回数={barrier.BreakCount} 波紋={barrier.RippleCount} 囲み={barrier.Area}");
+    }
+
+    private static void Finish()
+    {
+        SessionState.SetBool(Flag, false);
+        Debug.Log("[CM] finish");
+        EditorApplication.Exit(0);
+    }
+}
