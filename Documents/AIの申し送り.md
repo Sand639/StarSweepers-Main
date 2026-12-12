@@ -225,6 +225,7 @@
 - ビルドは **Direct3D 12** で動いていた（Windows の描画の API の設定が自動＝Unity 6 では D3D12 が先）。**エディタは Direct3D 11** で動いているので、エディタでは落ちない。小窓は `OnGUI` の `GUILayout.Window`（`DraggableGuiPanel`）で描いている
 - 見立て：**D3D12 と Intel Arc のドライバーの組み合わせで、OnGUI の窓を描くと落ちる**。確かめ方：exe を `StarSweepers.exe -force-d3d11` で起動して2キーを押す。落ちなければ当たり。直すなら、Player Settings の Windows の Graphics APIs で自動をやめて Direct3D11 を先にする（`ProjectSettings.asset` の `m_BuildTargetGraphicsAPIs` に Windows の行が足される）。**全員のビルドに効く設定なので、大槻さんに確かめてから**
 - 0キー（通信の様子）・3キー（画面揺れ）の小窓も同じ部品なので、同じように落ちるかもしれない（確かめていない）
+- **2026/12/12 追記**：大槻さんの依頼で、Windows の描画の API を「Direct3D11 → Direct3D12」（自動をやめた）にして作り直した（ブランチ `feature/build-d3d11`）。設定は画面なしの Unity から `PlayerSettings.SetUseDefaultGraphicsAPIs(StandaloneWindows64, false)` と `SetGraphicsAPIs(…, { Direct3D11, Direct3D12 })` で変えた（`ProjectSettings.asset` に Windows の行が3行足されるだけ）。exe の Player.log が `Direct3D 11.0` になるのは確かめた。2キーで落ちないかは、人が押して確かめる
 
 ### ステージを直接開いて再生しても、試合の進行役がいないのでゴールが動かない／ベルトの角にデブリがたまる件の測り方（2026/12/10）
 
@@ -849,3 +850,4 @@
 | 2026/12/10 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「ステージを直接開いて再生しても、試合の進行役がいないのでゴールが動かない／ベルトの角にデブリがたまる件の測り方」を足した |
 | 2026/12/12 | Claude Code（依頼：大槻 海斗） | ベルトの角の項目に、入れた直しと「ボット0人の試合は1ラウンドが80秒より短いので、測りは1回の起動で1つだけ」を足した |
 | 2026/12/12 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「ビルドした exe で、ロビーの2キーの小窓を開くと落ちる」（D3D12 と Intel Arc の見立て・crash.dmp の読み方）を足した |
+| 2026/12/12 | Claude Code（依頼：大槻 海斗） | ビルドで2キーの小窓が落ちる件に、Direct3D 11 優先にして作り直したことを足した |
