@@ -22,6 +22,7 @@
 | `Update` → `LetItemsThroughGaps` | 穴を 2m 広げた箱で `Physics.OverlapBox` し、近づいた物資（Rigidbody の付いた物。プレイヤーは除く）を `Physics.IgnoreCollision` で**全部の穴と当たらないように**する。プレイヤー（CharacterController）は穴でも止まる |
 | `Update` → `LetDebrisThroughWalls` | **シーンに目印 `DebrisPassesBarrier` があるステージだけ**（`Start` で調べる）。全部の物資の当たり判定を、全部の壁・穴と `Physics.IgnoreCollision` で当たらないようにする。当たり判定が切れている間は控えから外し、戻ったらかけ直す（物資が消えて戻るときに、設定が消えることがあるため） |
 | `Update` → `DetectTouches` | 壁を Touch Distance だけ広げた箱で `Physics.OverlapBox` し、触れている物を集める（物資は Rigidbody、自分のプレイヤーは CharacterController）。ほかの人のプレイヤーは `SweeperNetPlayer.All` の位置と壁の距離で調べる。前のフレームに触れていなかった物だけ `Touch` で波紋を出す |
+| `ForgetMovement`（外から呼ぶ） | プレイヤーを出てくる場所へ置き直したとき（`SpaceJunkPlayerSetup.SetSpawnTransform`）に呼ばれ、全部のバリアの「前のフレームの位置」の控えからその物を消す。次のフレームから測り直すので、瞬間移動を速さとして数えない（2026/12/12。重いフレームでは瞬間移動が 18〜120m/秒に見えて壁が割れ、ロビーに入った直後に外へ落ちていた） |
 | `Update` → `DrawRipples` | 広がっている途中の波紋を、1m 四方の板として `Graphics.RenderMesh` で描く。進み具合は `MaterialPropertyBlock` の `_Progress`（0〜1） |
 
 ### 床として測る当たり判定（`IsStageCollider`）
@@ -51,3 +52,4 @@
 | 2026/11/12 | Claude Code | ベルトコンベアの所の穴（`CollectConveyorGaps`・`AddSide`・`LetItemsThroughGaps`）を足した |
 | 2026/11/24 | Claude Code（依頼：小野田 喬） | 名前を変えたスクリプト（`FishingNetSupply` → `NetSupply` など）に合わせて書き換えた |
 | 2026/12/12 | Claude Code（依頼：大槻 海斗） | 物資がバリアを抜けるステージ（目印 `DebrisPassesBarrier`・`LetDebrisThroughWalls`）を足した |
+| 2026/12/12 | Claude Code（依頼：大槻 海斗） | 瞬間移動を知らせる `ForgetMovement` を足した（ロビーに入った直後に割れて落ちた件） |
