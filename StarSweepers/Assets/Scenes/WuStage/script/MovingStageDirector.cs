@@ -124,7 +124,8 @@ public class MovingStageDirector : MonoBehaviour
     {
         paused = !playOnStart;
         current = 0;
-        SnapToFormation(current);
+        // continuous mode starts from wherever the groups are placed; alternating mode snaps to formation 0
+        if (!continuousSpin) SnapToFormation(current);
         phase = Phase.Dwell;
         phaseTime = 0f;
     }
