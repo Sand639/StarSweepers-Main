@@ -48,6 +48,9 @@ public class SpaceJunkConveyorCorner : MonoBehaviour
     private PhysicsMaterial slippery;
     private Mesh surfaceMesh;
 
+    /// <summary>いま動いている角。まっすぐのベルトが「この物資は角に任せる」と判断するのに使う。</summary>
+    private static readonly List<SpaceJunkConveyorCorner> active = new List<SpaceJunkConveyorCorner>();
+
     /// <summary>回る向き（Unity の Y 軸まわりの角度の符号。+1 で上から見て時計回り）。</summary>
     private float TurnSign => (turnRight ? 1f : -1f) * (speed >= 0f ? 1f : -1f);
 
@@ -65,6 +68,34 @@ public class SpaceJunkConveyorCorner : MonoBehaviour
         surface.sharedMesh = surfaceMesh;
         surface.convex = true;
         surface.sharedMaterial = slippery;
+    }
+
+    private void OnEnable()
+    {
+        active.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        active.Remove(this);
+    }
+
+    /// <summary>
+    /// その場所（物資の重心）が、どれかの角の範囲の中なら true。
+    /// 角に入った物資は角だけが運ぶ（となりのまっすぐのベルトが元の向きへ押し続けると、曲がりきれずに輪の外へはみ出すため。
+    /// 2026/12/12・大槻さん「ベルトコンベアのステージで角にデブリがたまる」）。
+    /// </summary>
+    public static bool IsOnAnyCorner(Vector3 worldPosition)
+    {
+        foreach (SpaceJunkConveyorCorner corner in active)
+        {
+            if (corner.TryGetRadial(worldPosition, out _, out _))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void OnDestroy()

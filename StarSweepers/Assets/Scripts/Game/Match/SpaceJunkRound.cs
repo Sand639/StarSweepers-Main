@@ -24,7 +24,10 @@ public enum SpaceJunkWinRule
 /// <summary>ラウンドの始まりの演出の種類。</summary>
 public enum SpaceJunkIntroStyle
 {
-    /// <summary>ゴールエリアがプレイヤーを乗せて飛んできて、元の位置に設置される（2026/10/27〜）</summary>
+    /// <summary>
+    /// ゴールエリアがプレイヤーを乗せて飛んできて、元の位置に設置される（2026/10/27〜）。
+    /// 2026/12/10 から、飛んでくる前にステージを回って見せる（Fly In Stage Show Seconds。0 で見せない）
+    /// </summary>
     GoalFlyIn,
 
     /// <summary>カメラがマップを回って見せる（2026/10/7〜10/26 の演出。また使うかもしれないので、切り替えて使えるように残してある）</summary>
@@ -91,12 +94,13 @@ public partial class SpaceJunkRound : NetworkBehaviour
     [SerializeField] private bool playIntro = true;
 
     [Tooltip("**ロビーから1ラウンド目に入るとき**の演出の種類（2026/10/29・大槻さん）。" +
-             "GoalFlyIn：ゴールエリアがプレイヤーを乗せて奥から飛んできて、カメラが追う／" +
+             "GoalFlyIn：ステージを回って見せたあと、ゴールエリアがプレイヤーを乗せて奥から飛んできて、カメラが追う／" +
              "LandingTour：ステージを回る間にゴールエリアと一緒に着地する／CameraTour：カメラがマップを回って見せる")]
     [SerializeField] private SpaceJunkIntroStyle firstRoundIntroStyle = SpaceJunkIntroStyle.GoalFlyIn;
 
-    [Tooltip("**2ラウンド目から（ラウンドの間）**の演出の種類（2026/10/29・大槻さん）。種類は上と同じ")]
-    [SerializeField] private SpaceJunkIntroStyle nextRoundIntroStyle = SpaceJunkIntroStyle.LandingTour;
+    [Tooltip("**2ラウンド目から（ラウンドの間）**の演出の種類（2026/10/29・大槻さん）。種類は上と同じ。" +
+             "2026/12/10 から GoalFlyIn（1ラウンド目と同じ。大槻さん「ステージを見せる → ゴールエリアが飛んでくる → 着地 → カウントダウン」）")]
+    [SerializeField] private SpaceJunkIntroStyle nextRoundIntroStyle = SpaceJunkIntroStyle.GoalFlyIn;
 
     [Tooltip("全員の読み込みを待つ秒数（演出の前）。遅いPCでも最初から見られるように。この間は ① の始めの位置で止まる")]
     [Min(0f)]
@@ -198,6 +202,13 @@ public partial class SpaceJunkRound : NetworkBehaviour
     [Tooltip("① 名前のタグを強調するときの倍率。自分の番の間はこの大きさになり、番が終わると元の大きさに戻る")]
     [Min(1f)]
     [SerializeField] private float nameEmphasisScale = 1.8f;
+
+    [Tooltip("⓪ 読み込み待ちのあと、ゴールエリアが飛んでくる前に、**ステージを回って見せる秒数**（2026/12/10・大槻さん）。" +
+             "カメラの回り方は 2ラウンド目からの演出（LandingTour）と同じで、下の Landing Orbit Degrees・Landing Start Pitch・" +
+             "Landing Orbit Rise Degrees・Landing Camera Distance Scale を使う。この間、ゴールエリアとプレイヤーは奥の飛び始めの位置で待っている。" +
+             "0 でステージを見せない（前の GoalFlyIn と同じ）")]
+    [Min(0f)]
+    [SerializeField] private float flyInStageShowSeconds = 3f;
 
     [Header("ゴールエリアと一緒に着地してチームを順に映す演出（Intro Style が LandingTour のとき。2026/10/28）")]
     [Tooltip("① ステージの中心を狙ってカメラが回る秒数。この間に、ゴールエリアがプレイヤーを乗せて飛んできて、終わりに着地（設置）する。" +
@@ -538,8 +549,11 @@ public partial class SpaceJunkRound : NetworkBehaviour
     {
         // 残り時間とイベントは、開幕演出が終わって動き出してから数える。
         double now = NetworkManager.ServerTime.Time;
+        // ゴールが飛んでくる演出の「ステージを見せる」秒数は、読み込み待ちのあとに足す（2026/12/10）。
+        // 演出の長さ（IntroTotalSeconds）には入れないので、① 飛んでくる時刻（IntroStartServerTime）から先の数え方は前と変わらない
+        float stageShow = IntroStyle == SpaceJunkIntroStyle.GoalFlyIn ? flyInStageShowSeconds : 0f;
         double playStart = playIntro
-            ? now + introLeadSeconds + IntroTotalSeconds
+            ? now + introLeadSeconds + stageShow + IntroTotalSeconds
             : afterMonitor ? now + 0.25d : 0d;
         playStartServerTime.Value = playStart;
 

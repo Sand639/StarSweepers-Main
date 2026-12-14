@@ -98,4 +98,40 @@ public class SpaceJunkEventsTests
             Assert.That(settings, Is.SameAs(SpaceJunkSession.Current.Events));
         }
     }
+
+    /// <summary>
+    /// デバッグ用の設定（4キーの小窓）：チェックを入れている間だけ置き換わり、外すとステージの設定に戻る。
+    /// 最初に作るときは、始まるまで10秒・続くのは全部30秒。
+    /// </summary>
+    [Test]
+    public void EventDebugSettings_ReplacesOnlyWhileEnabled()
+    {
+        Assume.That(EventDebugSettings.Enabled, Is.False);
+        Assume.That(StageEvents.Current, Is.Null);
+
+        // 画面なしのテストでは SpaceJunkSession が無いので、ステージの設定は毎回作られる初期値（同じ物かでは比べられない）
+        SpaceJunkEventSettings stage = StageEvents.ResolveStage();
+        Assert.That(StageEvents.Resolve(), Is.Not.SameAs(EventDebugSettings.Settings), "チェックが外れているのに、デバッグ用の設定が使われている");
+
+        int selection = EventDebugSettings.SelectionVersion;
+        try
+        {
+            EventDebugSettings.SetEnabled(true);
+
+            SpaceJunkEventSettings debug = StageEvents.Resolve();
+            Assert.That(debug, Is.SameAs(EventDebugSettings.Settings), "チェックを入れたのに、デバッグ用の設定に置き換わっていない");
+            Assert.That(debug, Is.Not.SameAs(stage), "ステージの設定をそのまま書き換えてしまう（写していない）");
+            Assert.That(EventDebugSettings.SelectionVersion, Is.GreaterThan(selection), "チェックを入れたことがラウンドの係に伝わらない");
+
+            EventDebugSettings.CopyFromStage();
+            Assert.That(EventDebugSettings.Settings.startSeconds, Is.EqualTo(stage.startSeconds), "今のステージの設定を写せていない");
+            Assert.That(EventDebugSettings.Settings.pool.Count, Is.EqualTo(stage.pool.Count));
+        }
+        finally
+        {
+            EventDebugSettings.SetEnabled(false);
+        }
+
+        Assert.That(StageEvents.Resolve(), Is.Not.SameAs(EventDebugSettings.Settings), "チェックを外しても、ステージの設定に戻らない");
+    }
 }

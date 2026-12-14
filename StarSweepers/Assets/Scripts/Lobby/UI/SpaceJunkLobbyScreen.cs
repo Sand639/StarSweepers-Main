@@ -63,8 +63,17 @@ public partial class SpaceJunkLobbyScreen : MonoBehaviour
 
     /// <summary>
     /// **ゲーム設定の入力欄に数字を打ち込んでいる最中か。** 打ち込み中は、E（設定端末）や Esc（閉じる）を読まない。
+    /// **イベントのデバッグの小窓（4 キー。<see cref="EventDebugPanel"/>）に打ち込んでいる最中も含む**（2026/12/12。
+    /// 打ち込んだ数字で、ほかの数字キーの小窓が開いたり閉じたりしないように）。
     /// </summary>
-    public static bool IsTyping { get; private set; }
+    public static bool IsTyping
+    {
+        get => lobbyTyping || EventDebugPanel.IsTyping;
+        private set => lobbyTyping = value;
+    }
+
+    /// <summary>ゲーム設定の入力欄に打ち込んでいる最中か（この画面のぶんだけ）。</summary>
+    private static bool lobbyTyping;
 
     /// <summary>前のフレームで打ち込み中だったか。入力欄を Esc で抜けたフレームに、画面まで閉じないようにするため。</summary>
     private static bool wasTyping;

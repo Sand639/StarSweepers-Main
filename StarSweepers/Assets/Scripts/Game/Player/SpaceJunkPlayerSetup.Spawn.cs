@@ -57,6 +57,9 @@ public partial class SpaceJunkPlayerSetup
         {
             transform.SetPositionAndRotation(position, rotation);
         }
+
+        // 瞬間移動を、バリアが「速くぶつかった」と取り違えて割らないように知らせる（2026/12/12）
+        StageBarrier.ForgetMovement(transform);
     }
 
     /// <summary>

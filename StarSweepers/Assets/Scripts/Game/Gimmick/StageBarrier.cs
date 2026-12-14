@@ -53,7 +53,7 @@ public class StageBarrier : MonoBehaviour
     [SerializeField] private float touchDistance = 0.15f;
 
     [Header("砕ける（2026/12/1・大槻さん）")]
-    [Tooltip("ON：壁に向かって Break Speed より速くぶつかった物資・プレイヤーは、壁が砕けて外へ抜け、そのまま落ちる")]
+    [Tooltip("ON：壁に向かって Break Speed より速くぶつかったプレイヤーは、壁が砕けて外へ抜け、そのまま落ちる（物資は壁に当たらず、そのまま抜ける）")]
     [SerializeField] private bool breakable = true;
 
     [Tooltip("壁に向かう速さ（m/s）がこれ以上なら砕ける。ふつうに投げた物（12m/s くらい）では砕けない")]
@@ -140,6 +140,12 @@ public class StageBarrier : MonoBehaviour
     private readonly HashSet<Transform> touchingNow = new HashSet<Transform>();
     private readonly Dictionary<Transform, float> lastRipple = new Dictionary<Transform, float>();
     private readonly Collider[] overlapBuffer = new Collider[64];
+
+    /// <summary>物資ごとの当たり判定（毎フレーム探さないように控える）。</summary>
+    private readonly Dictionary<HookableObject, Collider[]> debrisColliders = new Dictionary<HookableObject, Collider[]>();
+
+    /// <summary>バリアと当たらないようにしてある物資の当たり判定。</summary>
+    private readonly HashSet<Collider> debrisIgnoring = new HashSet<Collider>();
 
     /// <summary>広がっている途中の波紋1つぶん。</summary>
     private struct Ripple
@@ -362,6 +368,7 @@ public class StageBarrier : MonoBehaviour
 
     private void Update()
     {
+        LetDebrisThroughWalls();
         LetItemsThroughGaps();
         if (breakable)
         {
@@ -375,7 +382,7 @@ public class StageBarrier : MonoBehaviour
         DrawCracks();
     }
 
-    /// <summary>物理を回している（Is Kinematic でない）物資は、物理の更新の前に速さで調べる（ぶつかって跳ね返る前に、壁を抜けさせるため）。</summary>
+    /// <summary>壁を抜けた物（このPCで物理を回している物だけ）の横の速さを、物理の更新の前に保つ。物資は壁に当たらないので、ここでは砕かない。</summary>
     private void FixedUpdate()
     {
         if (!breakable || walls.Count == 0)
@@ -384,23 +391,6 @@ public class StageBarrier : MonoBehaviour
         }
 
         KeepItemsFlying();
-
-        if (IsQuiet())
-        {
-            return;
-        }
-
-        foreach (HookableObject item in HookableObject.All)
-        {
-            if (item == null || item.IsVanished || item.Body == null || item.Body.isKinematic)
-            {
-                continue;
-            }
-
-            Collider itemCollider = item.GetComponent<Collider>();
-            float radius = itemCollider != null ? Mathf.Max(itemCollider.bounds.extents.x, itemCollider.bounds.extents.z) : 0.3f;
-            TryBreak(item.transform, item.Body.worldCenterOfMass, item.Body.linearVelocity, radius, Time.fixedDeltaTime);
-        }
     }
 
     // ------------------------------------------------------------
@@ -451,7 +441,7 @@ public class StageBarrier : MonoBehaviour
     }
 
     /// <summary>
-    /// プレイヤー（全員）と、このPCでは物理を回していない物資は、前のフレームからの動きで速さを出して調べる。
+    /// プレイヤー（全員）は、前のフレームからの動きで速さを出して調べる（物資は壁に当たらないので調べない）。
     /// プレイヤーを動かしている本人のPCでは、ここで壁を抜けさせる（次のフレームの動きで外へ出る）。
     /// ほかのPCでは、通信で届いた動きから同じように砕けて見える。
     /// </summary>
@@ -474,23 +464,22 @@ public class StageBarrier : MonoBehaviour
             }
         }
 
-        foreach (HookableObject item in HookableObject.All)
-        {
-            if (item == null || item.IsVanished || item.Body == null || !item.Body.isKinematic)
-            {
-                continue;
-            }
-
-            Vector3 point = item.Body.worldCenterOfMass;
-            if (TryGetMovement(item.transform, point, dt, out Vector3 velocity) && !quiet)
-            {
-                TryBreak(item.transform, point, velocity, 0.3f, dt);
-            }
-        }
-
         if (lastPositions.Count > 256)
         {
             lastPositions.Clear();
+        }
+    }
+
+    /// <summary>
+    /// その物を瞬間移動させた（出てくる場所へ置き直した）ことを、全部のバリアに知らせる。前の位置の控えを捨て、次のフレームから測り直す。
+    /// 知らせないと、重いフレームでは瞬間移動が「速く走って壁にぶつかった」に見えて、壁が割れる
+    /// （ロビーに入った直後に、出現場所へ移されたプレイヤーが外へ落ちた。2026/12/12・大槻さんの報告）。
+    /// </summary>
+    public static void ForgetMovement(Transform key)
+    {
+        foreach (StageBarrier barrier in FindObjectsByType<StageBarrier>(FindObjectsSortMode.None))
+        {
+            barrier.lastPositions.Remove(key);
         }
     }
 
@@ -577,7 +566,8 @@ public class StageBarrier : MonoBehaviour
 
             foreach (Collider c in passThroughs[i].Colliders)
             {
-                if (c == null) continue;
+                // 物資（プレイヤーが持っている物も）は、ずっと壁に当たらないままにする
+                if (c == null || c.GetComponentInParent<HookableObject>() != null) continue;
                 foreach (BoxCollider w in walls)
                 {
                     Physics.IgnoreCollision(c, w, false);
@@ -932,6 +922,69 @@ public class StageBarrier : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 物資を、バリアの壁（穴も）と当たらないようにする（全部のステージ。2026/12/12・大槻さん）。プレイヤーはそのまま止まる。
+    /// 当たり判定が切れると「当たらない」の設定が消えることがあるので、切れている間は控えから外し、戻ったらかけ直す。
+    /// </summary>
+    private void LetDebrisThroughWalls()
+    {
+        foreach (HookableObject item in HookableObject.All)
+        {
+            if (item == null)
+            {
+                continue;
+            }
+
+            if (!debrisColliders.TryGetValue(item, out Collider[] colliders))
+            {
+                colliders = item.GetComponentsInChildren<Collider>(true);
+                debrisColliders[item] = colliders;
+            }
+
+            foreach (Collider c in colliders)
+            {
+                if (c == null || !c.enabled || !c.gameObject.activeInHierarchy)
+                {
+                    debrisIgnoring.Remove(c);
+                    continue;
+                }
+
+                if (!debrisIgnoring.Add(c))
+                {
+                    continue;
+                }
+
+                foreach (BoxCollider w in walls)
+                {
+                    Physics.IgnoreCollision(c, w, true);
+                }
+
+                foreach (BoxCollider g in gaps)
+                {
+                    Physics.IgnoreCollision(c, g, true);
+                }
+            }
+        }
+
+        // 消えた物資の控えを捨てる
+        if (debrisColliders.Count > 256)
+        {
+            List<HookableObject> gone = new List<HookableObject>();
+            foreach (HookableObject item in debrisColliders.Keys)
+            {
+                if (item == null)
+                {
+                    gone.Add(item);
+                }
+            }
+            foreach (HookableObject item in gone)
+            {
+                debrisColliders.Remove(item);
+            }
+            debrisIgnoring.RemoveWhere(c => c == null);
+        }
+    }
+
     /// <summary>壁に触れた物を探し、触れ始めた所に波紋を出す（位置で調べるので、どのPCでも同じように出る）。</summary>
     private void DetectTouches()
     {
@@ -959,9 +1012,10 @@ public class StageBarrier : MonoBehaviour
                     continue;
                 }
 
-                // 物資は Rigidbody、自分のプレイヤーは CharacterController で数える
+                // Rigidbody の付いた物と、自分のプレイヤー（CharacterController）を数える（物資は壁を抜けるので数えない）
                 Transform key = other is CharacterController ? other.transform :
-                    other.attachedRigidbody != null && !isGap ? other.attachedRigidbody.transform : null;
+                    other.attachedRigidbody != null && !isGap && other.attachedRigidbody.GetComponent<HookableObject>() == null
+                        ? other.attachedRigidbody.transform : null;
                 if (key != null)
                 {
                     Touch(key, wall, other.bounds.center, quiet);

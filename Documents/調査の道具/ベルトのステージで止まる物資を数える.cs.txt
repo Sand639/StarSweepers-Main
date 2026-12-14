@@ -1,0 +1,174 @@
+using System.Collections.Generic;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+/// <summary>
+/// 【道具の控え・2026/12/10】Assets/Scripts/Game/Match/Editor/TempCornerProbe.cs として一時的に置き（エディタは閉じるか写しで）、
+/// Unity.exe -batchmode -projectPath … -executeMethod TempCornerProbe.Run -logFile … で動かす（-probeScene Assets/Scenes/Stage/〜.unity で別のステージ）。
+/// [CORNER] の行を読む。終わったら .cs と .meta を消す。1回 5〜10 分。
+/// ベルトのマスに物資を2個ずつ（80個）置き、60秒たって3秒以上止まっている物資の場所と、その下にある物をログに出す（ベルトの角にデブリがたまる件）。
+/// 一時的な道具：STAGE_Conveyor3 を1人用で再生し、物資をベルトの上にばらまいて、止まった物資がどこにいるかをログに出す（[CORNER] の行）。
+/// </summary>
+[InitializeOnLoad]
+public static class TempCornerProbe
+{
+    private const string Flag = "TempCornerProbe.Active";
+    private const string TimeKey = "TempCornerProbe.T";
+    private const string StepKey = "TempCornerProbe.Step";
+
+    static TempCornerProbe()
+    {
+        if (SessionState.GetBool(Flag, false)) EditorApplication.update += Tick;
+    }
+
+    public static void Run()
+    {
+        SessionState.SetBool(Flag, true);
+        SessionState.SetInt(StepKey, 0);
+        SessionState.SetFloat(TimeKey, 0f);
+        string scene = "Assets/Scenes/Stage/STAGE_Conveyor3.unity";
+        string[] args = System.Environment.GetCommandLineArgs();
+        for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-probeScene") scene = args[i + 1];
+        EditorSceneManager.OpenScene(scene);
+        EditorApplication.update += Tick;
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static float Now => (float)EditorApplication.timeSinceStartup;
+    private static readonly List<Rigidbody> bodies = new List<Rigidbody>();
+    private static readonly Dictionary<Rigidbody, float> stillSince = new Dictionary<Rigidbody, float>();
+
+    private static void Tick()
+    {
+        if (!EditorApplication.isPlaying) return;
+        AudioListener.volume = 0f;
+        Application.runInBackground = true;
+        if (EditorApplication.isPaused) EditorApplication.isPaused = false;
+        EditorApplication.QueuePlayerLoopUpdate();
+
+        if (SessionState.GetFloat(TimeKey, 0f) <= 0f) { SessionState.SetFloat(TimeKey, Now); return; }
+        int step = SessionState.GetInt(StepKey, 0);
+        float waited = Now - SessionState.GetFloat(TimeKey, 0f);
+        if (waited > 300f) { Debug.Log("[CORNER] 時間切れ"); Finish(); return; }
+
+        try
+        {
+            if (step == 0)
+            {
+                if (waited < 3f) return;
+                Scatter();
+                SessionState.SetInt(StepKey, 1);
+                SessionState.SetFloat(TimeKey, Now);
+                return;
+            }
+
+            // 止まっている時間を数える（ゲーム内の時刻）
+            foreach (Rigidbody b in bodies)
+            {
+                if (b == null) continue;
+                Vector3 v = b.linearVelocity; v.y = 0f;
+                if (v.magnitude > 0.3f || b.isKinematic) stillSince.Remove(b);
+                else if (!stillSince.ContainsKey(b)) stillSince[b] = Time.time;
+            }
+
+            if (Time.timeSinceLevelLoad < 63f) return;
+            Report();
+            Finish();
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError("[CORNER] 例外：" + e);
+            Finish();
+        }
+    }
+
+    /// <summary>今ある物資は消し、物資のプレハブを、ベルトのマスの上にまんべんなく置く。</summary>
+    private static void Scatter()
+    {
+        foreach (HookableObject h in Object.FindObjectsByType<HookableObject>(FindObjectsSortMode.None)) Object.Destroy(h.gameObject);
+        foreach (MonoBehaviour m in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+        {
+            if (m.GetType().Name.Contains("Spawner")) m.enabled = false;
+        }
+
+        List<GameObject> prefabs = new List<GameObject>();
+        foreach (string guid in AssetDatabase.FindAssets("t:Prefab SpaceJunk", new[] { "Assets/Prefabs/Item" }))
+        {
+            GameObject p = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(guid));
+            if (p != null && p.GetComponent<HookableObject>() != null && !p.name.Contains("Bomb")) prefabs.Add(p);
+        }
+
+        List<Vector3> cells = new List<Vector3>();
+        foreach (SpaceJunkConveyor b in Object.FindObjectsByType<SpaceJunkConveyor>(FindObjectsSortMode.None)) cells.Add(b.transform.position);
+        foreach (SpaceJunkConveyorCorner c in Object.FindObjectsByType<SpaceJunkConveyorCorner>(FindObjectsSortMode.None))
+            cells.Add(c.transform.position + c.transform.rotation * new Vector3(-1.5f, 0f, -1.5f));
+
+        Random.InitState(7);
+        int n = 0;
+        foreach (Vector3 cell in cells)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                GameObject prefab = prefabs[n % prefabs.Count];
+                Vector3 p = cell + new Vector3(Random.Range(-1.3f, 1.3f), 1.0f, Random.Range(-1.3f, 1.3f));
+                GameObject go = Object.Instantiate(prefab, p, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+                Rigidbody body = go.GetComponent<Rigidbody>();
+                if (body != null) { body.isKinematic = false; bodies.Add(body); }
+                n++;
+            }
+        }
+        Debug.Log($"[CORNER] 物資を {n} 個置いた（プレハブ {prefabs.Count} 種・マス {cells.Count}）");
+    }
+
+    private static void Report()
+    {
+        SpaceJunkConveyorCorner[] corners = Object.FindObjectsByType<SpaceJunkConveyorCorner>(FindObjectsSortMode.None);
+        int alive = 0, stuck = 0, inDead = 0, fell = 0;
+        StringBuilder sb = new StringBuilder();
+        foreach (Rigidbody b in bodies)
+        {
+            if (b == null) { fell++; continue; }
+            if (b.position.y < -3f) { fell++; continue; }
+            alive++;
+            bool isStill = stillSince.TryGetValue(b, out float since) && Time.time - since > 3f;
+            if (!isStill) continue;
+            stuck++;
+
+            string where = "";
+            foreach (SpaceJunkConveyorCorner c in corners)
+            {
+                Vector3 local = Quaternion.Inverse(c.transform.rotation) * (b.worldCenterOfMass - c.transform.position);
+                if (local.x <= 0.05f && local.x >= -3.05f && local.z <= 0.05f && local.z >= -3.05f)
+                {
+                    float r = new Vector2(local.x, local.z).magnitude;
+                    where = $"角 {c.name} の中（中心から {r:F2}m{(r > 2.75f ? "・曲がるベルトの外＝ただの床" : "")}）";
+                    if (r > 2.75f) inDead++;
+                }
+            }
+
+            string under = "";
+            if (Physics.Raycast(b.worldCenterOfMass + Vector3.up * 0.05f, Vector3.down, out RaycastHit hit, 3f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                Transform t = hit.collider.transform;
+                while (t == b.transform || t.IsChildOf(b.transform))
+                {
+                    if (!Physics.Raycast(hit.point + Vector3.down * 0.01f, Vector3.down, out hit, 3f, ~0, QueryTriggerInteraction.Ignore)) break;
+                    t = hit.collider.transform;
+                }
+                under = $"{t.name}（高さ {hit.point.y:F2}）";
+            }
+            sb.AppendLine($"[CORNER] 止まった {b.name} 位置={b.position:F2} 下={under} {where}");
+        }
+        Debug.Log(sb.ToString());
+        Debug.Log($"[CORNER] まとめ：残っている {alive} 個・止まっている {stuck} 個（うち角の外側のただの床 {inDead} 個）・落ちた {fell} 個");
+    }
+
+    private static void Finish()
+    {
+        SessionState.SetBool(Flag, false);
+        Debug.Log("[CORNER] finish");
+        EditorApplication.Exit(0);
+    }
+}

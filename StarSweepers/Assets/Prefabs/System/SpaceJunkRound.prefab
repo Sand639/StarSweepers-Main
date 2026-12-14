@@ -79,7 +79,7 @@ MonoBehaviour:
   fallbackSeconds: 60
   playIntro: 1
   firstRoundIntroStyle: 0
-  nextRoundIntroStyle: 2
+  nextRoundIntroStyle: 0
   introLeadSeconds: 1.5
   introFlyoverSeconds: 3
   introLookCenter: {x: 0, y: 0, z: 0}
@@ -106,6 +106,7 @@ MonoBehaviour:
   flyInCameraStartScale: 1.8
   flyInLandSeconds: 1.5
   nameEmphasisScale: 1.8
+  flyInStageShowSeconds: 3
   landingSeconds: 3
   landingOrbitDegrees: -45
   landingStartPitch: 60

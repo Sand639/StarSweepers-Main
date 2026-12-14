@@ -65,6 +65,12 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
     /// <summary>この演出の物だけを写すための層。結果画面（RoundWinnerResultUI）の 30 とは分ける。</summary>
     private const int ShowcaseLayer = 29;
 
+    /// <summary>
+    /// 台の素材（`Assets/Resources` の中）。ビルドでは、実行中に作った円柱のもとの素材が使えず
+    /// ピンク（シェーダーのエラーの色）になるので、ビルドに必ず入る Resources の素材を写して色だけ変える。
+    /// </summary>
+    private const string PlatformMaterialName = "VictoryPlatform";
+
     /// <summary>台を作る場所。マップから十分に離す。</summary>
     private static readonly Vector3 StageOrigin = new Vector3(0f, 3000f, 0f);
 
@@ -584,7 +590,9 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
         shape.transform.localScale = scale;
 
         Renderer shapeRenderer = shape.GetComponent<Renderer>();
-        Material material = new Material(shapeRenderer.sharedMaterial) { color = color };
+        Material source = Resources.Load<Material>(PlatformMaterialName);
+        if (source == null) Debug.LogWarning($"[JUNK] 勝利演出の台の素材（Assets/Resources/{PlatformMaterialName}.mat）が見つかりません。ビルドでは台がピンクになります。");
+        Material material = new Material(source != null ? source : shapeRenderer.sharedMaterial) { color = color };
         ownedAssets.Add(material);
         shapeRenderer.sharedMaterial = material;
         shapeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

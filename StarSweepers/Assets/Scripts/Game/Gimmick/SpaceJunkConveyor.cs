@@ -276,6 +276,12 @@ public class SpaceJunkConveyor : MonoBehaviour
                 continue;
             }
 
+            // 重心がもう曲がる角の上にある物資は、角に任せる（ここでも押すと、元の向きへ押されて曲がりきれず、輪の外へはみ出す。2026/12/12）
+            if (SpaceJunkConveyorCorner.IsOnAnyCorner(body.worldCenterOfMass))
+            {
+                continue;
+            }
+
             // ベルトの面に沿った向きだけ、ベルトとの速さの差を縮める（上下の動き＝落ちる・跳ねるは物理に任せる）。
             // 重心に力をかけるので、回る勢いは変わらない
             Vector3 slip = Vector3.ProjectOnPlane(body.linearVelocity - beltVelocity, transform.up);

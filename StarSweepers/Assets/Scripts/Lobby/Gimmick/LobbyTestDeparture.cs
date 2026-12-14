@@ -163,18 +163,40 @@ public sealed class LobbyTestDeparture : MonoBehaviour
 
     private void ShowMark(SweeperNetPlayer player)
     {
-        if (marks.ContainsKey(player))
+        if (!marks.TryGetValue(player, out SweeperNameTag mark))
         {
-            return;
+            mark = CreateReadyMark();
+            marks.Add(player, mark);
         }
 
-        GameObject badge = new GameObject("ReadyMark");
-        badge.transform.SetParent(player.transform, false);
-        badge.transform.localPosition = Vector3.up * 0.65f;
-        SweeperNameTag mark = badge.AddComponent<SweeperNameTag>();
+        bool hidden = player.TryGetComponent(out SpaceJunkPlayerSetup setup) && setup.VisualsHidden;
+        FollowPlayer(mark, player.transform, hidden);
+    }
+
+    /// <summary>準備OKの印（緑の √）を作る。</summary>
+    /// <remarks>
+    /// 印はプレイヤーの体の子にしない。<see cref="SweeperPlayer"/> は名前や色が変わると、
+    /// 体の子にある <see cref="SweeperNameTag"/> を全部、名前とプレイヤーの色に書き換えるので、
+    /// 子にすると √ が名前に変わってしまう（2026/12/12・大槻さんの報告）。代わりに <see cref="FollowPlayer"/> で毎フレーム頭の上へ動かす。
+    /// </remarks>
+    public static SweeperNameTag CreateReadyMark()
+    {
+        SweeperNameTag mark = new GameObject("ReadyMark").AddComponent<SweeperNameTag>();
         mark.SetName("√");
         mark.SetColor(new Color(0.35f, 1f, 0.5f));
-        marks.Add(player, mark);
+        return mark;
+    }
+
+    /// <summary>印を、体の子だったときと同じ場所・大きさに置く（体を隠している間は印も隠す）。</summary>
+    public static void FollowPlayer(SweeperNameTag mark, Transform player, bool hidden)
+    {
+        Vector3 scale = player.lossyScale;
+        mark.transform.SetPositionAndRotation(player.position + Vector3.up * (0.65f * scale.y), Quaternion.identity);
+        mark.transform.localScale = scale;
+        if (mark.gameObject.activeSelf == hidden)
+        {
+            mark.gameObject.SetActive(!hidden);
+        }
     }
 
     private void RemoveUnusedMarks(SpaceJunkSession session)

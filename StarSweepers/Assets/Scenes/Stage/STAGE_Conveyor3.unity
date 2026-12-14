@@ -14240,6 +14240,8 @@ MonoBehaviour:
   intervalSeconds: 10
   goalIndexA: 1
   goalIndexB: 3
+  blinkSeconds: 3
+  blinksPerSecond: 3
 --- !u!114 &1842514968
 MonoBehaviour:
   m_ObjectHideFlags: 0

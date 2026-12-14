@@ -13,6 +13,12 @@ using UnityEngine;
 /// 2. ラウンドが始まってから <see cref="SpaceJunkEventSettings.startSeconds"/> 秒（初期値20秒）たったら、選んでおいたイベントを始める
 /// 3. 候補ごとの「続く秒数」が過ぎたら終わる（0 ならラウンドの終わりまで続く）
 ///
+/// **デバッグ用の設定（2026/12/12）：** 4 キーの小窓（<see cref="EventDebugPanel"/>）でチェックを入れると、
+/// 設定が丸ごと <see cref="EventDebugSettings"/> に置き換わる。小窓で変えた値は、ラウンドの途中でも次のように効く（<see cref="ServerApplyDebugChanges"/>）：
+/// - **イベントが始まる前** … 選び直し（候補・固定イベント・チェックを変えたとき）、または開始時刻の決め直し（秒数だけ変えたとき）
+/// - **イベントの最中** … 終わる時刻の決め直し（続く秒数）。ほかの値は次のラウンドから
+/// - **イベントが終わったあと** … 次のラウンドから
+///
 /// 設定は <see cref="SpaceJunkSession"/>（プレハブ）の「イベント」の欄。**得点制（Score）のときだけ起きる。**
 /// 画面に出す名前と説明もそこで変えられ、**ホストの値が全員へ配られる**。
 ///
@@ -80,6 +86,14 @@ public partial class SpaceJunkRound
 
     /// <summary>終わりの片付けをもう済ませたか（ホストだけが使う）。</summary>
     private bool serverEventFinished;
+
+    /// <summary>このラウンドの長さ（秒）と、イベントの秒数を数え始める時刻（ホストだけが使う。デバッグ用の設定を途中で変えたときの決め直しに使う）。</summary>
+    private float serverEventRoundSeconds;
+    private double serverEventPlayStart;
+
+    /// <summary>最後に当てはめたデバッグ用の設定の版（<see cref="EventDebugSettings"/>。ホストだけが使う）。</summary>
+    private int seenDebugSelectionVersion;
+    private int seenDebugValueVersion;
 
     /// <summary>いま起きている（起きた）イベント。起きていなければ None。</summary>
     public SpaceJunkEventKind ActiveEvent => activeEvent.Value;
@@ -158,7 +172,8 @@ public partial class SpaceJunkRound
     }
 
     /// <summary>
-    /// ホストの設定。**ステージに <see cref="StageEvents"/> があればその設定**（2026/12/10）、
+    /// ホストの設定。**デバッグ用の設定（4キーの小窓）にチェックが入っていればそれ**（2026/12/12）。
+    /// 無ければ、**ステージに <see cref="StageEvents"/> があればその設定**（2026/12/10）、
     /// 無ければ <see cref="SpaceJunkSession"/> の設定、どちらも無ければ初期値。
     /// </summary>
     private static SpaceJunkEventSettings EventSettings => StageEvents.Resolve();
@@ -186,13 +201,44 @@ public partial class SpaceJunkRound
         eventDescription.Value = default;
         serverEventFinished = false;
 
+        highValueKind.Value = -1;
+
         SpaceJunkEventSettings settings = EventSettings;
+        ServerCopyEventSettings(settings);
+
+        // 動き出してから数える（始まりの演出があれば、その終わりから。2026/10/7）
+        serverEventRoundSeconds = roundSeconds;
+        serverEventPlayStart = PlayStartServerTime > 0d ? PlayStartServerTime : NetworkManager.ServerTime.Time;
+        seenDebugSelectionVersion = EventDebugSettings.SelectionVersion;
+        seenDebugValueVersion = EventDebugSettings.ValueVersion;
+
+        if (EventDebugSettings.Enabled)
+        {
+            Debug.LogWarning("[JUNK] イベントは、デバッグ用の設定（4キーの小窓）で動いています。ステージの設定に戻すときは、小窓のチェックを外してください。");
+        }
+
+        ServerChooseUpcomingEvent(settings);
+    }
+
+    /// <summary>ホストの設定のうち、全員へ配る値（デブリセットの決まり・高価値や重いデブリの得点）を写す。</summary>
+    private void ServerCopyEventSettings(SpaceJunkEventSettings settings)
+    {
         setOrdered.Value = settings.debrisSetOrdered;
         setGoal.Value = Mathf.Max(1, settings.debrisSetGoal);
-        highValueKind.Value = -1;
         highValueBonus.Value = Mathf.Max(0, settings.highValueBonus);
         heavyPoints.Value = Mathf.Max(1, settings.heavyPoints);
         heavyBonusPerWeight.Value = settings.heavyWeightBonus ? Mathf.Max(0, settings.heavyBonusPerWeight) : 0;
+    }
+
+    /// <summary>
+    /// 得点制で候補があるときだけ、これから起きるイベントを1つ選び、開始時刻を決める。
+    /// 選べなかった（起きない）ときは、これから起きるイベントは空のまま。
+    /// </summary>
+    private void ServerChooseUpcomingEvent(SpaceJunkEventSettings settings)
+    {
+        upcomingEvent.Value = SpaceJunkEventKind.None;
+        serverUpcomingEntry = null;
+        eventServerTime.Value = 0d;
 
         // **得点制のときだけ。** 3種類ルールはその場で決着がつくので、ボーナスの意味が無い
         bool hasCandidate = (settings.pool != null && settings.pool.Count > 0) ||
@@ -204,9 +250,9 @@ public partial class SpaceJunkRound
         }
 
         // ラウンドが終わってから始まっても意味が無い
-        if (settings.startSeconds >= roundSeconds)
+        if (settings.startSeconds >= serverEventRoundSeconds)
         {
-            Debug.Log($"[JUNK] イベントの開始（{settings.startSeconds} 秒後）がラウンドの時間（{roundSeconds} 秒）より遅いので、" +
+            Debug.Log($"[JUNK] イベントの開始（{settings.startSeconds} 秒後）がラウンドの時間（{serverEventRoundSeconds} 秒）より遅いので、" +
                       "このラウンドではイベントは起きません。");
             return;
         }
@@ -222,10 +268,93 @@ public partial class SpaceJunkRound
 
         serverUpcomingEntry = picked;
         upcomingEvent.Value = picked.kind;
+        eventServerTime.Value = serverEventPlayStart + settings.startSeconds;
+    }
 
-        // 動き出してから数える（始まりの演出があれば、その終わりから。2026/10/7）
-        double playStart = PlayStartServerTime > 0d ? PlayStartServerTime : NetworkManager.ServerTime.Time;
-        eventServerTime.Value = playStart + settings.startSeconds;
+    /// <summary>
+    /// **デバッグ用の設定（4キーの小窓）を変えたら、今のラウンドに当てはめる。** <see cref="ServerUpdateEvents"/> から毎フレーム呼ぶ。
+    ///
+    /// - イベントが始まる前：全員へ配る値を写し直す。候補・固定イベント・チェックを変えたなら**選び直す**、
+    ///   秒数だけなら**開始時刻だけ決め直す**（もう過ぎた時刻になったら、すぐ始まる）
+    /// - イベントの最中：**終わる時刻を、続く秒数で決め直す**（もう過ぎていたら、すぐ終わる）
+    /// - イベントが終わったあと：何もしない（次のラウンドから効く）
+    /// </summary>
+    private void ServerApplyDebugChanges()
+    {
+        int selection = EventDebugSettings.SelectionVersion;
+        int value = EventDebugSettings.ValueVersion;
+        if (selection == seenDebugSelectionVersion && value == seenDebugValueVersion)
+        {
+            return;
+        }
+
+        bool selectionChanged = selection != seenDebugSelectionVersion;
+        seenDebugSelectionVersion = selection;
+        seenDebugValueVersion = value;
+
+        // チェックが外れている間に小窓の値を変えても、今の設定（ステージの設定）は変わらない。チェックの切り替えだけ当てはめる
+        if (!EventDebugSettings.Enabled && !selectionChanged)
+        {
+            return;
+        }
+
+        SpaceJunkEventSettings settings = EventSettings;
+
+        if (activeEvent.Value == SpaceJunkEventKind.None)
+        {
+            ServerCopyEventSettings(settings);
+
+            if (selectionChanged || serverUpcomingEntry == null)
+            {
+                ServerChooseUpcomingEvent(settings);
+            }
+            else if (settings.startSeconds >= serverEventRoundSeconds)
+            {
+                // 開始がラウンドの終わりより遅くなった：このラウンドでは起きない
+                ServerChooseUpcomingEvent(settings);
+            }
+            else
+            {
+                eventServerTime.Value = serverEventPlayStart + settings.startSeconds;
+            }
+
+            Debug.Log($"[JUNK] デバッグ用の設定を当てはめました：これから起きるイベント＝{SpaceJunkEvents.DefaultName(upcomingEvent.Value)}" +
+                      (eventServerTime.Value > 0d ? $"（動き出してから {settings.startSeconds} 秒後）" : ""));
+            return;
+        }
+
+        if (serverEventFinished)
+        {
+            return;
+        }
+
+        // 最中：同じ種類の候補の「続く秒数」で、終わる時刻を決め直す（固定イベントで候補に行が無ければ、そのまま）
+        SpaceJunkEventEntry entry = FindEntry(settings, activeEvent.Value);
+        if (entry != null)
+        {
+            eventEndServerTime.Value = entry.durationSeconds > 0f ? eventServerTime.Value + entry.durationSeconds : 0d;
+            Debug.Log($"[JUNK] デバッグ用の設定を当てはめました：今のイベントは" +
+                      (entry.durationSeconds > 0f ? $"始まってから {entry.durationSeconds} 秒で終わります。" : "ラウンドの終わりまで続きます。"));
+        }
+    }
+
+    /// <summary>候補の一覧から、その種類の行を探す（無ければ null）。</summary>
+    private static SpaceJunkEventEntry FindEntry(SpaceJunkEventSettings settings, SpaceJunkEventKind kind)
+    {
+        if (settings.pool == null)
+        {
+            return null;
+        }
+
+        foreach (SpaceJunkEventEntry entry in settings.pool)
+        {
+            if (entry != null && entry.kind == kind)
+            {
+                return entry;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -272,6 +401,9 @@ public partial class SpaceJunkRound
     {
         // ステージに置いた重いデブリは、イベントに関係なく、場外へ落ちて消えたら一覧から外す
         ServerPruneLost(stageHeavyIds, stageHeavyWeights);
+
+        // デバッグ用の設定（4キーの小窓）を変えていたら、今のラウンドに当てはめる
+        ServerApplyDebugChanges();
 
         // もう始まっている：続く秒数が過ぎていれば片付ける（1回だけ）。
         // 重いデブリのイベント中は、落ちて消えたぶんを一覧から外し続ける（「あと ○個」の表示のため）
