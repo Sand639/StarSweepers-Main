@@ -12,6 +12,7 @@ using UnityEngine;
 /// ・走る前に Warning Seconds（初期値1.5秒）、**列車が通る道を予告（AOE）がなぞる**：出てくる側から反対の端へ赤いマスが進み、
 ///   先頭のマスが一番濃く、うしろのマスほど薄くなって消える。なぞり終わると列車が走る
 /// ・走っている間に当たったプレイヤーと物資を弾き飛ばす（列車 <see cref="SpaceJunkTrain"/> と同じ強さ・同じやり方）
+/// ・**爆弾は弾き飛ばさず、その場ですぐ爆発する**（火がついていなくても。Bombs Explode On Hit で切れる。2026/12/15）
 /// ・**試合が動き出した時刻（START）から数え始める。** 始まりの演出の間は来ない
 /// ・Lane Groups を入れると、上の「何秒ごとに・何本」の代わりに、**グループごとに「最小〜最大秒のランダムな間隔」で1本ずつ**来る
 ///   （ステージ案4_改1：真ん中の太い線路は 8〜12 秒、左右は 3〜5 秒。2026/12/8）
@@ -88,6 +89,9 @@ public class SpaceJunkTrainWaves : MonoBehaviour
     [SerializeField] private float objectSideSpeed = 14f;
     [SerializeField] private float objectForwardSpeed = 10f;
     [SerializeField] private float objectLift = 6f;
+
+    [Tooltip("オンなら、列車に当たった爆弾は（火がついていなくても）その場ですぐ爆発する。オフなら今までどおり弾き飛ばすだけ")]
+    [SerializeField] private bool bombsExplodeOnHit = true;
 
     [Header("見た目")]
     [Tooltip("列車の材質（Art/Materials/SpaceJunkTrain）")]
@@ -627,6 +631,12 @@ public class SpaceJunkTrainWaves : MonoBehaviour
             HookableObject item = hit.GetComponentInParent<HookableObject>();
             if (item != null && !item.IsVanished && item.Body != null && lane.hitThisRun.Add(item.gameObject))
             {
+                // 爆弾なら、飛ばさずにその場で爆発させる（2026/12/15）
+                if (bombsExplodeOnHit && ExplosiveObject.DetonateByGimmick(item))
+                {
+                    continue;
+                }
+
                 KnockItem(item, KnockVelocity(body.position, item.Body.worldCenterOfMass, runDirection,
                     objectSideSpeed, objectForwardSpeed, objectLift));
             }
