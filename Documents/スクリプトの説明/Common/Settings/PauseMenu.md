@@ -6,7 +6,7 @@
 
 ## 何をするスクリプトか
 
-**Esc で開くポーズ画面。** ゲームをつづける・設定・ロビーに戻る・タイトルに戻る・ゲームをやめる。画面はコードで組み立てる（プレハブは使わない）。再生を始めたときに自分で生まれる。
+**Esc で開くポーズ画面。** ゲームをつづける・設定・ロビーに戻る・タイトルに戻る・ゲームをやめる。画面は `Assets/Resources/PauseMenu.prefab`。このスクリプトは、押したときの処理をつなぎ、場面に合わせて出し入れする。再生を始めたときに自分で生まれる。
 
 ## ファイルの分け方（2026/11/6 から）
 
@@ -16,15 +16,14 @@
 | ファイル | 中身 |
 | --- | --- |
 | `PauseMenu.cs` | **入口**（設定の値・状態・出入り・Unity から呼ばれる関数・共通の補助） |
-| `PauseMenu.Build.cs` | 画面を組み立てる（メイン・設定のページ） |
+| `PauseMenu.Settings.cs` | 設定の画面（タブ・行・適用・もどる） |
 | `PauseMenu.Confirm.cs` | 確かめる画面（ロビー・タイトルに戻る、ゲームをやめる） |
-| `PauseMenu.Widgets.cs` | 部品づくり（項目・ボタン・スライダー・文字・画像） |
 
-設定の項目の一覧と値の読み書きは、別のクラス `SettingValues.cs`（タイトル画面と共通）。**項目を足すときはそちらに足す。** 中で画面の大きさを調べるので、変数の初期値では作れない（`BuildSettingsPage` で作る）。
+設定の項目の一覧と値の読み書きは、別のクラス `SettingValues.cs`（タイトル画面と共通）。**項目を足すときはそちらに足し、プレハブの中で行（`PauseSettingRow`）を複製する。** 中で画面の大きさを調べるので、変数の初期値では作れない（`ConnectSettingsPage` で作る）。
 
 ## 変数の置き場所
 
-**設定の画面の変数・定数（`settingValues`・`settingGroups`・`settingTabLabels`・`settingRows`・`settingTab` と位置の数字）は `PauseMenu.Build.cs` にある。** それ以外は、すべて入口のファイル（`PauseMenu.cs`）にある。
+**設定の画面の変数は `PauseMenu.Settings.cs`、確かめる画面の部品は `PauseMenu.Confirm.cs` にある。** それ以外は、すべて入口のファイル（`PauseMenu.cs`）にある。
 
 ## 気をつけること
 
@@ -41,3 +40,5 @@
 | 2026/11/7 | Claude Code | 「変数の置き場所」を足し、ずれやすい行数の列を表から消した（大槻さんの依頼。AIが読んで気づいた弱点の修正） |
 | 2026/11/27 | Codex（依頼：ソウホイチョン） | 「タイトルに戻る」が StarSweepersTitle を開くように変更。直接開いたステージでも表示 |
 | 2026/12/15 | Claude Code（依頼：大槻 海斗） | 設定の画面をタイトルと共通のタブと項目にした。変数の置き場所を直した |
+| 2026/12/15 | Claude Code（依頼：大槻 海斗） | 枠とボタンを素材の画像で作るようにした（`PauseMenuArtwork`） |
+| 2026/12/15 | Claude Code（依頼：大槻 海斗） | 画面をプレハブにした。`PauseMenu.Build.cs` を `PauseMenu.Settings.cs` に変え、部品づくりの `PauseMenu.Widgets.cs` と `PauseMenuArtwork` を無くした |
