@@ -10,7 +10,7 @@ using UnityEngine;
 /// | 電気のデブリで痺れている | BilibiliStart（びりびりし始める）→ BilibiliLoop（びりびりしている間のくり返し）→ BilibiliOver（終わる瞬間）。**痺れが終わる瞬間に流し終わる**。短いと Start → Over にして速める。2026/12/8 |
 /// | スタンしている | Fall（倒れる。頭の構えの部分は飛ばす）→ 倒れたまま → Rise（起き上がる）。**スタンが終わる瞬間に起き上がり終わる**よう、スタンの長さから逆算する。短いスタンでは速める。2026/11/26 |
 /// | 物資を両手で持っている | Throw（持ち上げて前へ投げる。投げ終わるまで流し切る） |
-/// | 物資を後ろへ引っ張った | Pull（1回。いちばん引く所が、物資が飛び出す瞬間に来るよう、途中から流す。2026/11/26） |
+/// | 物資を後ろへ引っ張った | Pull（右へ引く）か PullReverse（左へ引く）を1回。物資が横へ動く向きで選ぶ（2026/12/12）。いちばん引く所が、物資が飛び出す瞬間に来るよう、途中から流す（2026/11/26） |
 /// | 光線を撃った | Shoot（構えたままの所は飛ばして、撃つ瞬間の少し前から流す。終わったら AimWalk へ戻る。2026/11/26） |
 /// | 押して狙っている・光線を振り回している・物資を巻き取っている | AimWalk（歩く速さで再生の速さが変わる。止まっていると止まったポーズ） |
 /// | それ以外 | Idle（Animator が Speed で Idle と Walk を切り替える） |
@@ -52,8 +52,11 @@ public class SweeperAnimation : MonoBehaviour
     [Tooltip("何もしていないときに戻す状態（Animator が Speed で Idle と Walk を切り替える）。空なら何もしない")]
     [SerializeField] private string idleState = "Idle";
 
-    [Tooltip("物資を後ろへ引っ張った瞬間に1回流す状態")]
+    [Tooltip("物資を後ろへ引っ張った瞬間に1回流す状態（AN_Pull。体の右へ引く）")]
     [SerializeField] private string pullState = "Pull";
+
+    [Tooltip("物資を左へ引っ張ったときに、Pull の代わりに流す状態（AN_Pull_Reverse。体の左へ引く。2026/12/12）。空・無ければいつも Pull")]
+    [SerializeField] private string pullReverseState = "PullReverse";
 
     [Tooltip("物資を両手で持って投げる状態")]
     [SerializeField] private string throwState = "Throw";
@@ -144,6 +147,18 @@ public class SweeperAnimation : MonoBehaviour
     [Min(0f)]
     [SerializeField] private float pullWalkCancelSeconds = 0.3f;
 
+    [Header("引っ張る向き（Pull ／ PullReverse。2026/12/12）")]
+    [Tooltip("PullReverse の「いちばん引く所」が、アニメーションの頭から何秒か。素材の中身で決まる値")]
+    [Min(0f)]
+    [SerializeField] private float pullReversePeakSeconds = 0.95f;
+
+    [Tooltip("Pull（AN_Pull）は体の右へ引く動きか。素材の中身で決まる値（2026/12/12 の AN_Pull は右へ引く）。素材の左右が入れ替わったら外す")]
+    [SerializeField] private bool pullSwingsRight = true;
+
+    [Tooltip("物資が横へこの距離（m）より動かないとき（ほぼ真後ろへ引っ張ったとき）は、向きで選ばず Pull を流す")]
+    [Min(0f)]
+    [SerializeField] private float pullSideDeadZone = 0.3f;
+
     [Header("落ちる（Drop）")]
     [Tooltip("最後に立っていた高さより、この距離（m）下へ落ちたら「落ちている」とする")]
     [Min(0f)]
@@ -196,6 +211,9 @@ public class SweeperAnimation : MonoBehaviour
     /// <summary>Pull の「いちばん引く所」に来る時刻（Time.time）。</summary>
     private float pullPeakTime;
 
+    /// <summary>次に流す・いま流している引っ張るが、PullReverse（左右逆）か。</summary>
+    private bool pullReversed;
+
     /// <summary>最後に <see cref="HoldIdle"/> が呼ばれたフレーム（まだ呼ばれていなければ負）。</summary>
     private int holdIdleFrame = -10;
 
@@ -210,6 +228,7 @@ public class SweeperAnimation : MonoBehaviour
     private int shootHash;
     private int throwHash;
     private int pullHash;
+    private int pullReverseHash;
     private int speedHash;
     private int aimSpeedHash;
     private bool hasSpeed;
@@ -247,6 +266,7 @@ public class SweeperAnimation : MonoBehaviour
         shootHash = Animator.StringToHash(shootState);
         throwHash = Animator.StringToHash(throwState);
         pullHash = Animator.StringToHash(pullState);
+        pullReverseHash = Animator.StringToHash(pullReverseState);
 
         if (animator != null)
         {
@@ -275,7 +295,7 @@ public class SweeperAnimation : MonoBehaviour
     {
         if (reel != null)
         {
-            reel.PulledBack += PlayPullRelease;
+            reel.PulledBack += OnPulledBack;
         }
     }
 
@@ -283,7 +303,7 @@ public class SweeperAnimation : MonoBehaviour
     {
         if (reel != null)
         {
-            reel.PulledBack -= PlayPullRelease;
+            reel.PulledBack -= OnPulledBack;
         }
     }
 
@@ -302,12 +322,58 @@ public class SweeperAnimation : MonoBehaviour
     /// <summary>
     /// 物資を後ろへ引っ張った（Pull を1回流す）。<paramref name="launchDelay"/> は物資が実際に飛び出すまでの秒数（クリティカルの一瞬止まる間）。
     /// 「いちばん引く所」が飛び出す瞬間に来るよう、Pull を途中から流す。
+    /// 右へ引くか左へ引くかは、ほかの人の体なら本人が配った向き（<see cref="SweeperNetSync.PullReversed"/>）、それ以外はいつもの Pull。
     /// </summary>
     public void PlayPullRelease(float launchDelay)
     {
+        PlayPullRelease(launchDelay, IsRemote && netSync != null && netSync.PullReversed);
+    }
+
+    /// <summary>
+    /// 物資を後ろへ引っ張った。<paramref name="reversed"/> が true なら Pull の代わりに PullReverse（左右逆の引っ張り）を流す（2026/12/12）。
+    /// Animator に PullReverse が無ければ Pull を流す。
+    /// </summary>
+    public void PlayPullRelease(float launchDelay, bool reversed)
+    {
+        pullReversed = reversed && HasPullReverse();
+        LastPullReversed = pullReversed;
+        float peak = PullPeakSeconds;
         float lead = Mathf.Max(pullLeadSeconds, Mathf.Max(0f, launchDelay));
-        pullOffset = Mathf.Clamp(pullPeakSeconds - lead, 0f, pullPeakSeconds);
+        pullOffset = Mathf.Clamp(peak - lead, 0f, peak);
         pullRequested = true;
+    }
+
+    /// <summary>
+    /// 物資が横へ動く距離（右が正。<see cref="SweeperReel.LastPullSide"/>）から、PullReverse を流すかを決める（2026/12/12）。
+    /// 右へ動くなら右へ引く動き、左へ動くなら左へ引く動き。ほぼ真後ろ（Pull Side Dead Zone 以内）なら Pull。
+    /// </summary>
+    public bool ShouldReversePull(float side)
+    {
+        if (Mathf.Abs(side) <= pullSideDeadZone)
+        {
+            return false;
+        }
+
+        bool toRight = side > 0f;
+        return toRight != pullSwingsRight;
+    }
+
+    /// <summary>最後に引っ張ったとき PullReverse を選んだか。<see cref="SweeperNetSync"/> がほかの人の画面へ配る。</summary>
+    public bool LastPullReversed { get; private set; }
+
+    /// <summary>自分の体で物資を後ろへ引っ張った（<see cref="SweeperReel.PulledBack"/>）。物資が横へ動く向きで Pull ／ PullReverse を選ぶ。</summary>
+    private void OnPulledBack(float launchDelay)
+    {
+        PlayPullRelease(launchDelay, reel != null && ShouldReversePull(reel.LastPullSide));
+    }
+
+    /// <summary>いま選んでいる引っ張るの「いちばん引く所」（秒）。</summary>
+    private float PullPeakSeconds => pullReversed ? pullReversePeakSeconds : pullPeakSeconds;
+
+    /// <summary>Animator に PullReverse の状態があるか。</summary>
+    private bool HasPullReverse()
+    {
+        return animator != null && !string.IsNullOrEmpty(pullReverseState) && animator.HasState(0, pullReverseHash);
     }
 
     /// <summary>
@@ -424,7 +490,7 @@ public class SweeperAnimation : MonoBehaviour
         Mode stunMode = shockStun ? (ending ? Mode.ShockOver : Mode.Shock) : (ending ? Mode.Rise : Mode.Stun);
         Mode want = falling ? Mode.Drop : stunned ? stunMode : ReadCarrying() ? Mode.Throw : shotMode;
 
-        // 引っ張った：Pull を1回流す（落ちている・スタン中・両手で投げている間は流さない）
+        // 引っ張った：Pull（左へ引くなら PullReverse）を1回流す（落ちている・スタン中・両手で投げている間は流さない）
         if (pullRequested)
         {
             pullRequested = false;
@@ -442,7 +508,7 @@ public class SweeperAnimation : MonoBehaviour
         }
 
         // 引っ張る動きも振り切るまで流す。ただし、いちばん引く所を過ぎてから歩き出したら歩きへ戻す（足が滑って見えないように）。次を撃ったら切り替える
-        if (current == Mode.Pull && want == Mode.Move && IsPlaying(pullHash))
+        if (current == Mode.Pull && want == Mode.Move && IsPlaying(pullReversed ? pullReverseHash : pullHash))
         {
             bool walking = speed > 0.1f;
             if (!walking || Time.time < pullPeakTime + pullWalkCancelSeconds)
@@ -504,8 +570,8 @@ public class SweeperAnimation : MonoBehaviour
             case Mode.ShockOver: Play(shockOverState); break;
             case Mode.Throw: Play(throwState); break;
             case Mode.Pull:
-                Play(pullState, pullOffset);
-                pullPeakTime = Time.time + (pullPeakSeconds - pullOffset);
+                Play(pullReversed ? pullReverseState : pullState, pullOffset);
+                pullPeakTime = Time.time + (PullPeakSeconds - pullOffset);
                 break;
             case Mode.Shoot: waitingShootEnd = Play(shootState, shootStartSeconds); break;
             case Mode.Aim: Play(aimState); break;

@@ -648,6 +648,12 @@ public class SweeperReel : MonoBehaviour
     public event System.Action<float> PulledBack;
 
     /// <summary>
+    /// 最後に後ろへ引っ張った物資が、プレイヤーから見て横へどれだけ動くか（m。右が正、左が負）。物資のいる所から着く所までの横の差（2026/12/12）。
+    /// <see cref="PulledBack"/> の前に書くので、受け取った側はすぐ読める。引っ張るアニメーションを右へ引く・左へ引くで選ぶのに使う。
+    /// </summary>
+    public float LastPullSide { get; private set; }
+
+    /// <summary>
     /// **当たってから、物資が「両手で持って投げる」距離（Near Throw Distance）に入るまでの秒数**（ボットが押す時刻に使う）。
     /// いつもの引き寄せは、距離が時間に比例して縮むので計算で出せる。初めからその距離にいれば 0。
     /// </summary>
@@ -2200,6 +2206,9 @@ public class SweeperReel : MonoBehaviour
 
         float apexY = Mathf.Max(transform.position.y + arcHeight, from.y + 0.5f);
         Vector3 velocity = BackThrowVelocity(from, landing, apexY) * strength;
+
+        // 物資が横へ動く向き（右が正）。引っ張るアニメーションの向きを選ぶのに使う（2026/12/12）
+        LastPullSide = Vector3.Dot(landing - from, Flat(transform.right));
 
         // クリティカルで投げた物は、飛んでいる間だれもつかめない（2026/11/24・小野田さんの指定）
         float protect = 0f;

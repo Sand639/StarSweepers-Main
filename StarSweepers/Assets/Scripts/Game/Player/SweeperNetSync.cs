@@ -76,6 +76,14 @@ public class SweeperNetSync : NetworkBehaviour
     private readonly NetworkVariable<byte> bodyMotion = new NetworkVariable<byte>(
         0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
+    /// <summary>
+    /// **最後に物資を引っ張ったとき、左右逆の引っ張るアニメーション（PullReverse）を選んだか（2026/12/12）。**
+    /// 本人のPCが選んで配る。ほかの人の画面は、光線の段階が「巻き取り → 何もしていない」に変わったときに、これを見て同じ向きで流す。
+    /// 段階より先か同じときに書くので、段階の変化が届いたときにはもう新しい値になっている。
+    /// </summary>
+    private readonly NetworkVariable<bool> pullReversed = new NetworkVariable<bool>(
+        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
     /// <summary>歩く速さを配る刻み（メートル／秒）。細かい変化のたびに送らないため。</summary>
     private const float WalkStep = 0.25f;
 
@@ -181,6 +189,9 @@ public class SweeperNetSync : NetworkBehaviour
 
     /// <summary>この体の人が、足場から落ちているか。</summary>
     public bool IsFalling => bodyMotion.Value == FallingMark;
+
+    /// <summary>この体の人が最後に引っ張ったとき、左右逆の引っ張るアニメーション（PullReverse）だったか（2026/12/12）。</summary>
+    public bool PullReversed => pullReversed.Value;
 
     /// <summary>参加番号 <paramref name="playerIndex"/> の人が、いま物資を両手で持っているか（ほかのPCの人でも分かる）。</summary>
     public static bool IsPlayerCarrying(int playerIndex)
@@ -484,6 +495,13 @@ public class SweeperNetSync : NetworkBehaviour
     /// <summary>自分の光線の様子を配る。何もしていない間は、段階だけ（ほかの値は送らない）。</summary>
     private void SendShot()
     {
+        // 引っ張るアニメーションの左右（2026/12/12）。段階が変わるのと同じか先に届くよう、段階より先に書く
+        bool reversed = body != null && body.LastPullReversed;
+        if (pullReversed.Value != reversed)
+        {
+            pullReversed.Value = reversed;
+        }
+
         SweeperShooter.ShotPhase phase = shooter.Phase;
         if (shotPhase.Value != (int)phase)
         {
