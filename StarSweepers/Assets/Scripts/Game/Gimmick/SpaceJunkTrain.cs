@@ -9,7 +9,8 @@ using UnityEngine;
 ///   何も回していなければ、**奥（＋Z）が北、手前（−Z）が南**
 /// ・Interval Seconds（初期値15秒）ごとに、線路の端（画面の外）に現れて、反対の端まで一直線に走る
 /// ・走る向きは Direction で選ぶ（北→南／南→北／交互／ランダム）。**Move Speed をマイナスにしても逆向きになる**
-/// ・走っている間に当たったプレイヤーと物資（素材・爆弾）を**弾き飛ばす**。1回の通過で、同じ相手には1回だけ
+/// ・走っている間に当たったプレイヤーと物資（素材・特殊デブリ）を**弾き飛ばす**。1回の通過で、同じ相手には1回だけ
+/// ・**爆弾は弾き飛ばさず、その場ですぐ爆発する**（火がついていなくても。Bombs Explode On Hit で切れる。2026/12/15）
 /// ・走っていないときは見えない（当たり判定も無い）
 ///
 /// 列車の見た目は子の「Body」。大きさは Train Size で変える（Body の Scale に反映される）。
@@ -90,6 +91,9 @@ public class SpaceJunkTrain : MonoBehaviour
 
     [Tooltip("物資を上へ飛ばす速さ（m/s）")]
     [SerializeField] private float objectLift = 6f;
+
+    [Tooltip("オンなら、列車に当たった爆弾は（火がついていなくても）その場ですぐ爆発する。オフなら今までどおり弾き飛ばすだけ")]
+    [SerializeField] private bool bombsExplodeOnHit = true;
 
     [Header("見た目")]
     [Tooltip("列車の見た目（子の Body）。空なら子の1つ目を使う")]
@@ -292,6 +296,12 @@ public class SpaceJunkTrain : MonoBehaviour
             HookableObject item = hit.GetComponentInParent<HookableObject>();
             if (item != null && !item.IsVanished && item.Body != null && hitThisRun.Add(item.gameObject))
             {
+                // 爆弾なら、飛ばさずにその場で爆発させる（2026/12/15）
+                if (bombsExplodeOnHit && ExplosiveObject.DetonateByGimmick(item))
+                {
+                    continue;
+                }
+
                 KnockItem(item, KnockVelocity(item.Body.worldCenterOfMass, runDirection,
                     objectSideSpeed, objectForwardSpeed, objectLift));
             }

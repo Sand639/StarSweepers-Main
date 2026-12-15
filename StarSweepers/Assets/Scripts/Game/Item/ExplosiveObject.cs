@@ -178,6 +178,32 @@ public class ExplosiveObject : MonoBehaviour
     }
 
     /// <summary>
+    /// **列車などの仕掛けに当たった物が爆弾なら、火がついていなくても、いますぐ爆発させる。**（2026/12/15）
+    /// 爆弾なら true を返す（呼ぶ側は、そのあと弾き飛ばさない）。
+    /// オンラインでは**ホストだけが決めて**全員の画面で爆発させる（<see cref="NetBomb.ServerDetonate"/>）。
+    /// 参加者のPCでは何もしないが、爆弾なので true を返す（ホストからの爆発を待つ）。
+    /// </summary>
+    public static bool DetonateByGimmick(HookableObject item)
+    {
+        ExplosiveObject bomb = item != null ? item.GetComponent<ExplosiveObject>() : null;
+        if (bomb == null)
+        {
+            return false;
+        }
+
+        NetBomb netBomb = item.GetComponent<NetBomb>();
+        if (netBomb != null && netBomb.IsSpawned)
+        {
+            netBomb.ServerDetonate();
+        }
+        else
+        {
+            bomb.ExplodeNow();
+        }
+        return true;
+    }
+
+    /// <summary>
     /// 爆発する。見た目を出す → 範囲内に効果を与える → 火を消して見た目を戻す → 消える、の順。
     /// オンラインでも**各PCが自分で導火線を数えて、自分の画面で爆発させる**
     /// （<see cref="NetBomb"/>。配っているのは「火がついた」ことだけ）。

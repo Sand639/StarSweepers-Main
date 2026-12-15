@@ -102,6 +102,22 @@ public class NetBomb : NetworkBehaviour
         DetonateClientRpc();
     }
 
+    /// <summary>
+    /// **ホストが、火がついていなくても、いますぐ全員の画面で爆発させる。**（2026/12/15）
+    /// 列車に当たったときに呼ばれる（<see cref="ExplosiveObject.DetonateByGimmick"/>）。参加者のPCでは何もしない。
+    /// 2本の列車に同時に当たって2回配っても、2回目は各PCの <see cref="ExplosiveObject.ExplodeNow"/> が「もう消えている」で止める。
+    /// </summary>
+    public void ServerDetonate()
+    {
+        if (!IsServer)
+        {
+            return;
+        }
+
+        lit.Value = false;
+        DetonateClientRpc();
+    }
+
     [ClientRpc]
     private void DetonateClientRpc()
     {
