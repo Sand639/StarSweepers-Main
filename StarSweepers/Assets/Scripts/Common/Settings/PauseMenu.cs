@@ -147,6 +147,7 @@ public partial class PauseMenu : MonoBehaviour
 
         Current = this;
 
+        ApplyBlackFont();
         EnsureEventSystem();
 
         continueButton.onClick.AddListener(Close);
@@ -156,6 +157,17 @@ public partial class PauseMenu : MonoBehaviour
         quitButton.onClick.AddListener(ConfirmQuit);
         confirmCancelButton.onClick.AddListener(Close);
         ConnectSettingsPage();
+    }
+
+    /// <summary>画面の文字を全部、太い HarmonyOS Sans SC Black にする（プレハブには Regular で入っている。太字の指定は外す）。</summary>
+    private void ApplyBlackFont()
+    {
+        Font black = UiFont.FindBlack(32);
+        foreach (Text text in GetComponentsInChildren<Text>(true))
+        {
+            text.font = black;
+            text.fontStyle = UiFont.WithoutBold(text.fontStyle);
+        }
     }
 
     private void OnDestroy()
