@@ -16,8 +16,8 @@ Unity に最初から入っている文字は日本語を持っていないの�
 
 | 関数 | 返すもの | 使っている所 |
 | --- | --- | --- |
-| `Find(size)` | **HarmonyOS Sans SC Regular**。無ければパソコンの日本語フォント（Yu Gothic UI など）、それも無ければ Unity の標準の文字 | タイトルの予備の画面（`TitleScreen` のプレハブ。タイトルのシーンでは使っていない）だけ。ポーズ画面はプレハブに Regular が直接入っている |
-| `FindBlack(size)` | **HarmonyOS Sans SC Black**（太い字）。無ければ `Find` と同じもの | **ロビーと試合の画面の文字ぜんぶ**：ロビーの画面・ラウンドの始まり／着地／ゴールへ飛ぶ演出の文字・名前の札（`SpaceJunkNameplate`）と名前タグ（`SweeperNameTag`）・リアクション・勝利演出・デブリセット・イベントの帯・「復活まで」と勝敗の表示・接続が切れたときの知らせ・ロビーコンソール |
+| `Find(size)` | **HarmonyOS Sans SC Regular**。無ければパソコンの日本語フォント（Yu Gothic UI など）、それも無ければ Unity の標準の文字 | タイトルの予備の画面（`TitleScreen` のプレハブ。タイトルのシーンでは使っていない）だけ |
+| `FindBlack(size)` | **HarmonyOS Sans SC Black**（太い字）。無ければ `Find` と同じもの | **ロビーと試合の画面の文字ぜんぶ**：ロビーの画面・ラウンドの始まり／着地／ゴールへ飛ぶ演出の文字・名前の札（`SpaceJunkNameplate`）と名前タグ（`SweeperNameTag`）・リアクション・勝利演出・デブリセット・イベントの帯・「復活まで」と勝敗の表示・接続が切れたときの知らせ・ロビーコンソール・ポーズ画面（`PauseMenu` が `Awake` でプレハブの文字を全部替える） |
 | `BlackTmp()` | Black から作った **TextMeshPro のフォント**（最初に呼ばれたときに作る） | `ApplyBlack` の中 |
 | `ApplyBlack(label)` | TextMeshPro の文字を Black にする。縁取りなどを付けたマテリアルなら、その見た目を写した Black 用のマテリアルを作って付ける | 「RED win!」（`RoundWinnerTransitionEffect`）・得点の数字（`TeamScoreBarUI`） |
 
@@ -43,3 +43,4 @@ Unity に最初から入っている文字は日本語を持っていないの�
 | --- | --- | --- |
 | 2026/12/15 | Claude Code（依頼：小野田 喬） | 新規作成（Black を使う `FindBlack`・`BlackTmp`・`ApplyBlack` と、置き場の `UiFontLibrary` を足したとき） |
 | 2026/12/15 | Claude Code（依頼：小野田 喬） | ロビーと試合の画面の文字を全部 Black にしたので、関数の表と太字の外し方（`WithoutBold`）を直した |
+| 2026/12/15 | Claude Code（依頼：小野田 喬） | ポーズ画面も Black にしたので表を直した |
