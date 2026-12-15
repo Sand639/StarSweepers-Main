@@ -1,0 +1,138 @@
+// 【一時的に置いて使う。コミットしない】Black にした文字（接続切れの知らせ・ロビーコンソール・得点バー・「RED win!」）を出して、画面を保存する。
+// 使い方：拡張子を .cs にして Assets/Scripts/Common/UI/Editor/ に置き、OutDir を自分の作業用フォルダに直して、
+//   Unity.exe -projectPath <StarSweepers> -executeMethod TempFontShot.Run -logFile <出力>\shot.log
+// を **画面ありで**（-batchmode を付けずに）動かす。OnGUI は画面なしでは描かれない。終わると Unity は自分で閉じる（2分ほど。ただし Start-Process -Wait は Unity の子のプロセスまで待つので、10分たっても戻らないことがある。ログの step -> 7 と画像ができたかで判断する）。
+// あとで .cs と .cs.meta を消すこと。ログの [FONTSHOT] の行に、得点の数字のフォントとマテリアルが出る。
+// 同じやり方で、ほかのフォントの確かめにも使える（2026/12/15・小野田さんの PC で使った）。
+using System.Reflection;
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+[InitializeOnLoad]
+public static class TempFontShot
+{
+    private const string Flag = "TempFontShot.Active";
+    private const string StepKey = "TempFontShot.Step";
+    private const string TimeKey = "TempFontShot.T";
+    private const string OutDir = "C:/（自分の作業用フォルダ）/";
+
+    static TempFontShot()
+    {
+        if (SessionState.GetBool(Flag, false)) EditorApplication.update += Tick;
+    }
+
+    public static void Run()
+    {
+        SessionState.SetBool(Flag, true);
+        SessionState.SetInt(StepKey, 0);
+        SessionState.SetFloat(TimeKey, 0f);
+        EditorSceneManager.OpenScene("Assets/Scenes/MainLoop/StarSweepersTitle.unity");
+        EditorApplication.update += Tick;
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static float Now => (float)EditorApplication.timeSinceStartup;
+
+    private static void Next(int step)
+    {
+        SessionState.SetInt(StepKey, step);
+        SessionState.SetFloat(TimeKey, Now);
+        Debug.Log($"[FONTSHOT] step -> {step}");
+    }
+
+    private static void SetField(object target, string name, object value)
+    {
+        target.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(target, value);
+    }
+
+    private static void Tick()
+    {
+        if (!EditorApplication.isPlaying) return;
+        AudioListener.volume = 0f;
+        Application.runInBackground = true;
+
+        if (SessionState.GetFloat(TimeKey, 0f) <= 0f) { SessionState.SetFloat(TimeKey, Now); return; }
+        int step = SessionState.GetInt(StepKey, 0);
+        float waited = Now - SessionState.GetFloat(TimeKey, 0f);
+
+        try
+        {
+            switch (step)
+            {
+                case 0:
+                    if (waited < 3f) return;
+                    NetworkManager.Singleton.GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 17997, "127.0.0.1");
+                    NetworkManager.Singleton.StartHost();
+                    Next(1);
+                    break;
+                case 1:
+                    // ロビーに入ったら、ロビーコンソールを出し、接続切れの知らせを出しっぱなしにする
+                    if (waited < 8f || SpaceJunkSession.Current == null) return;
+                    SetField(Object.FindFirstObjectByType<SpaceJunkLobbyUI>(), "consoleHiddenByKey", false);
+                    var watcher = new GameObject("TempWatcher").AddComponent<SpaceJunkDisconnectWatcher>();
+                    SetField(watcher, "message", "ホストがゲームを抜けたか、接続が切れたので、タイトルに戻りました");
+                    SetField(watcher, "messageUntil", 99999f);
+                    Debug.Log($"[FONTSHOT] black={UiFont.FindBlack(20)?.name}");
+                    Next(2);
+                    break;
+                case 2:
+                    if (waited < 3f) return;
+                    ScreenCapture.CaptureScreenshot(OutDir + "font_lobby.png");
+                    Next(3);
+                    break;
+                case 3:
+                    if (waited < 2f) return;
+                    NetworkManager.Singleton.Shutdown();
+                    EditorSceneManager.LoadSceneInPlayMode("Assets/Scenes/Test/TeamScoreBarUITest.unity", new LoadSceneParameters(LoadSceneMode.Single));
+                    Next(4);
+                    break;
+                case 4:
+                    if (waited < 5f) return;
+                    foreach (TeamScoreBarUI bar in Object.FindObjectsByType<TeamScoreBarUI>(FindObjectsSortMode.None))
+                    {
+                        for (int i = 0; i < 4; i++)
+                        {
+                            var t = bar.ScoreTextOfSlot(i);
+                            if (t != null) Debug.Log($"[FONTSHOT] score {i}: font={t.font?.name} mat={t.fontSharedMaterial?.name} outline={t.fontSharedMaterial?.IsKeywordEnabled("OUTLINE_ON")}");
+                        }
+                    }
+                    ScreenCapture.CaptureScreenshot(OutDir + "font_scorebar.png");
+                    Next(5);
+                    break;
+                case 5:
+                    // 試合の外なので「RED win!」になる
+                    if (waited < 2f) return;
+                    var canvasGo = new GameObject("TempCanvas", typeof(Canvas), typeof(CanvasScaler));
+                    var canvas = canvasGo.GetComponent<Canvas>();
+                    canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                    canvas.sortingOrder = 32000;
+                    var effect = new RoundWinnerTransitionEffect();
+                    effect.Build((RectTransform)canvasGo.transform, Color.black);
+                    effect.Apply(1f, false);
+                    Next(6);
+                    break;
+                case 6:
+                    if (waited < 2f) return;
+                    ScreenCapture.CaptureScreenshot(OutDir + "font_winner.png");
+                    Next(7);
+                    break;
+                case 7:
+                    if (waited < 3f) return;
+                    SessionState.SetBool(Flag, false);
+                    EditorApplication.Exit(0);
+                    break;
+            }
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError("[FONTSHOT] " + e);
+            SessionState.SetBool(Flag, false);
+            EditorApplication.Exit(1);
+        }
+    }
+}

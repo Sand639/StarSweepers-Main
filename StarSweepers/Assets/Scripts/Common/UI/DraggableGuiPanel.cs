@@ -72,6 +72,24 @@ public class DraggableGuiPanel
     /// </summary>
     private bool toggleRequested;
 
+    /// <summary>
+    /// 窓の中の文字（帯の名前・ボタン・ラベル）に使うフォント。null なら Unity の標準のまま（デバッグ用の小窓はこちら）。
+    /// </summary>
+    public Font Font
+    {
+        get => font;
+        set
+        {
+            font = value;
+            windowStyle = null;
+        }
+    }
+
+    private Font font;
+
+    /// <summary><see cref="Font"/> を入れた枠の見た目（帯の名前に使う）。最初の Draw で作る。</summary>
+    private GUIStyle windowStyle;
+
     /// <summary>折りたたまれているか。</summary>
     public bool Collapsed
     {
@@ -146,7 +164,12 @@ public class DraggableGuiPanel
             rect.height = 0f;
         }
         // 閉じているときも、帯と「＋」が押せる高さ（帯＋余白 6px）は必ず残す
-        rect = GUILayout.Window(windowId, rect, DrawWindow, title,
+        if (font != null && windowStyle == null)
+        {
+            windowStyle = new GUIStyle(GUI.skin.window) { font = font };
+        }
+
+        rect = GUILayout.Window(windowId, rect, DrawWindow, title, windowStyle ?? GUI.skin.window,
             GUILayout.Width(width), GUILayout.MinHeight(TitleBarHeight + 6f));
 
         // **帯が画面の外へ出てつかめなくならない**ところまで戻す
@@ -166,6 +189,33 @@ public class DraggableGuiPanel
 
     /// <summary>窓の中身を描く（IMGUI から呼ばれる）。帯の折りたたみボタン、中身、ドラッグできる範囲の順。</summary>
     private void DrawWindow(int id)
+    {
+        // フォントの指定があれば、この窓の中だけ標準の文字を差し替える（最後に必ず戻す。ほかの小窓に移らないように）
+        Font savedFont = GUI.skin.font;
+        if (font != null)
+        {
+            GUI.skin.font = font;
+        }
+
+        try
+        {
+            DrawWindowContents(id);
+        }
+        finally
+        {
+            if (font != null)
+            {
+                GUI.skin.font = savedFont;
+            }
+        }
+
+        // 帯の部分だけをつかめるようにする（全体にすると、ボタンや入力欄が押しにくくなる）。
+        // 右端の 28px は折りたたみボタンの場所なので、つかめる範囲から外す
+        GUI.DragWindow(new Rect(0f, 0f, width - 28f, TitleBarHeight));
+    }
+
+    /// <summary>帯の折りたたみボタンと、中身。</summary>
+    private void DrawWindowContents(int id)
     {
         // 帯の右端に、折りたたみのボタン（右端から 24px の所に、20px 幅・帯より上下 2px ずつ小さい）
         // ここでは切り替えない。印だけ付けて、次に並べ方を決めるときに切り替える
@@ -187,9 +237,5 @@ public class DraggableGuiPanel
             // **二度と開けない小さな楕円**だけが残る（2026/9/22・大槻さんの報告）
             GUILayoutUtility.GetRect(width - 20f, 2f);
         }
-
-        // 帯の部分だけをつかめるようにする（全体にすると、ボタンや入力欄が押しにくくなる）。
-        // 右端の 28px は折りたたみボタンの場所なので、つかめる範囲から外す
-        GUI.DragWindow(new Rect(0f, 0f, width - 28f, TitleBarHeight));
     }
 }

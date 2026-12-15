@@ -38,9 +38,10 @@ public class RoundWinnerTransitionEffect : SceneTransitionEffect
         labelRect.offsetMax = Vector2.zero;
 
         label = labelObject.AddComponent<TextMeshProUGUI>();
+        // 文字は太い HarmonyOS Sans SC Black（もう太いので、太字の指定はしない）
+        UiFont.ApplyBlack(label);
         label.text = winner >= 0 ? $"{WordOf(winner)} win!" : "DRAW";
         label.color = Color.white;
-        label.fontStyle = FontStyles.Bold;
         label.alignment = TextAlignmentOptions.Center;
         label.enableAutoSizing = true;
         label.fontSizeMin = 24f;

@@ -106,6 +106,7 @@ public class SpaceJunkDisconnectWatcher : MonoBehaviour
         {
             messageStyle = new GUIStyle(GUI.skin.box)
             {
+                font = UiFont.FindBlack(22),
                 fontSize = 22,
                 alignment = TextAnchor.MiddleCenter,
                 wordWrap = true,
