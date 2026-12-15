@@ -1055,12 +1055,13 @@ public sealed class DebrisSetUI : MonoBehaviour
 
     private void ApplyFont()
     {
-        Font font = titleFont != null ? titleFont : UiFont.Find(24);
+        Font font = titleFont != null ? titleFont : UiFont.FindBlack(24);
         foreach (PanelParts parts in panels)
         {
             if (parts != null && parts.title != null)
             {
                 parts.title.font = font;
+                parts.title.fontStyle = UiFont.WithoutBold(parts.title.fontStyle);
             }
         }
     }

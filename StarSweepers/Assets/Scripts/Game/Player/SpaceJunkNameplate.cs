@@ -7,7 +7,7 @@ using UnityEngine.UI;
 ///
 /// ・タイトル画面で入れた名前を出す（入れていなければ仮の名前）。名前はホストが全員に配っている
 ///   （<see cref="SpaceJunkSession.NameOf"/>）
-/// ・文字の色は**その人のチームの色**。黒い影を付けて、明るい床の上でも読めるようにしてある
+/// ・文字の色は**その人のチームの色**（影は付けない。2026/12/15・小野田さん）
 ///
 /// **2026/12/1 から、画面に重ねる文字（UI）で出している**（大槻さんの依頼）。
 /// 前は 3D の世界に浮かべた文字で、足もとから 2.6m 上に置いていた。斜めに見下ろす遠近のあるカメラでは、
@@ -15,7 +15,7 @@ using UnityEngine.UI;
 /// いまは毎フレーム、頭の位置が画面のどこに映るかを求め、そこから決まった量だけ上に文字を置く。
 /// だから画面のどこでも、頭のすぐ上に同じ大きさで出る。
 ///
-/// 見た目は **`Assets/Resources/PlayerNameplate.prefab`** のインスペクターで変えられる（頭の高さ・すき間・文字の大きさ・影・自分の名前も出すか）。
+/// 見た目は **`Assets/Resources/PlayerNameplate.prefab`** のインスペクターで変えられる（頭の高さ・すき間・文字の大きさ・自分の名前も出すか）。
 /// 全員のプレイヤーに、<see cref="SpaceJunkPlayerSetup"/> がこのプレハブを付ける。
 /// 文字は、全員のタグで共有する画面（Canvas）に作る。この部品が消えると、その文字も消す。
 /// </summary>
@@ -38,12 +38,6 @@ public class SpaceJunkNameplate : MonoBehaviour
 
     [Tooltip("Use Team Color が OFF のときの文字の色")]
     [SerializeField] private Color fixedColor = Color.white;
-
-    [Tooltip("文字の影の色")]
-    [SerializeField] private Color shadowColor = new Color(0f, 0f, 0f, 0.85f);
-
-    [Tooltip("影をずらす量（1920×1080 の画面での大きさ）")]
-    [SerializeField] private float shadowOffset = 2f;
 
     [Tooltip("自分の頭の上にも出すか")]
     [SerializeField] private bool showOwnName = true;
@@ -193,7 +187,7 @@ public class SpaceJunkNameplate : MonoBehaviour
     /// <summary>名前の文字を1つ作る。左下を基準に置き、文字の下の真ん中を頭の上の点に合わせる。</summary>
     private Text CreateText()
     {
-        GameObject textObject = new GameObject("Nameplate", typeof(RectTransform), typeof(Text), typeof(Shadow));
+        GameObject textObject = new GameObject("Nameplate", typeof(RectTransform), typeof(Text));
         textObject.transform.SetParent(SharedCanvas().transform, false);
 
         RectTransform rect = (RectTransform)textObject.transform;
@@ -203,17 +197,13 @@ public class SpaceJunkNameplate : MonoBehaviour
         rect.sizeDelta = new Vector2(600f, fontSize * 1.5f);
 
         Text label = textObject.GetComponent<Text>();
-        label.font = UiFont.Find(fontSize);
+        label.font = UiFont.FindBlack(fontSize);
         label.fontSize = fontSize;
         label.alignment = TextAnchor.LowerCenter;
         label.horizontalOverflow = HorizontalWrapMode.Overflow;
         label.verticalOverflow = VerticalWrapMode.Overflow;
         label.raycastTarget = false; // 名前の上でもクリックやポインターを邪魔しない
         label.color = fixedColor;
-
-        Shadow labelShadow = textObject.GetComponent<Shadow>();
-        labelShadow.effectColor = shadowColor;
-        labelShadow.effectDistance = new Vector2(shadowOffset, -shadowOffset);
 
         return label;
     }
@@ -277,7 +267,7 @@ public class SpaceJunkNameplate : MonoBehaviour
             text.text = label;
         }
 
-        // チームや色はロビーで変わることがあるので、色は毎フレーム合わせる（影の色は変えない）。
+        // チームや色はロビーで変わることがあるので、色は毎フレーム合わせる。
         // 2026/12/8 から、チームの色ではなく体と同じプレイヤーの色（体が無ければチームの色）
         text.color = !useTeamColor ? fixedColor
             : ownerBody != null ? ownerBody.PlayerColor

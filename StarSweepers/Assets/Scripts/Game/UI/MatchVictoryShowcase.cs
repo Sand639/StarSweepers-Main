@@ -700,7 +700,7 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
         view.texture = renderTexture;
         view.raycastTarget = false;
 
-        Font font = UiFont.Find(64);
+        Font font = UiFont.FindBlack(64);
 
         // 名前の帯（左下からすべり込む）
         card = NewRect("NameCard", root);
@@ -733,7 +733,7 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
         winText = NewText("WinText", win, font, 230, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero);
         Stretch(winText.rectTransform);
         winText.text = "WIN!";
-        winText.fontStyle = FontStyle.BoldAndItalic;
+        winText.fontStyle = FontStyle.Italic;
         AddOutline(winText, Color.Lerp(teamColor, Color.black, 0.2f), 10f);
         AddOutline(winText, Color.Lerp(teamColor, Color.black, 0.65f), 16f);
 
