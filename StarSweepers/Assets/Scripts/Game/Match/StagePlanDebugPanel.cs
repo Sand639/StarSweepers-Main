@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 ///
 /// - いちばん上のチェックを入れると、ここで決めた試合だけ、そのステージ・そのイベントになる（<see cref="StagePlanDebugSettings"/>）
 /// - 試合（ラウンド）の数は「いちばん多くて何試合か」まで並べる（2チーム・2本先取なら 3）
-/// - ステージは ◀ ▶ で、ロビーの「使うマップ」の候補（いまのチーム数で遊べる物）から選ぶ。イベントはボタンを押すたびに切り替わる
+/// - ステージとイベントは**プルダウン**で選ぶ（押すと一覧が開き、選ぶと閉じる）。ステージの一覧は、ロビーの「使うマップ」の候補（いまのチーム数で遊べる物）
 /// - 打ち込む欄は無い（ボタンだけ）ので、ほかの数字キーの小窓とぶつからない
 /// - ロビーでも試合中でも出せる（タイトル画面の間だけは出さない）。シーンに置かなくてよい（ゲームの開始時に自動で作る）
 /// - 効くのはホストのPCで決めたときだけ。ステージは次の試合から、イベントは次の試合の始まりで効く
@@ -27,10 +27,20 @@ public class StagePlanDebugPanel : MonoBehaviour
     private bool hiddenByKey = true;
 
     private Vector2 scroll;
+
+    /// <summary>いま開いているプルダウン（"stage3"・"event1" など）。null なら全部閉じている。</summary>
+    private string openDropdown;
+
+    /// <summary>
+    /// プルダウンを開く・閉じる・選ぶなど、**欄の数が変わる操作は、次の並べ直しのときに行う**
+    /// （描いている途中で数が変わると IMGUI が失敗するため。<see cref="DraggableGuiPanel"/> の説明と同じ理由）。
+    /// </summary>
+    private System.Action pending;
     private GUIStyle labelStyle;
     private GUIStyle headerStyle;
+    private GUIStyle optionStyle;
 
-    /// <summary>イベントの欄で、押すたびに切り替える順（いつもどおり → なし → デブリセット → 高価値 → 特殊 → いつもどおり…）。</summary>
+    /// <summary>イベントのプルダウンに並べる順（いつもどおり → なし → デブリセット → 高価値 → 特殊）。</summary>
     private static readonly int[] EventChoices =
     {
         StagePlanDebugSettings.EventRandom,
@@ -89,6 +99,14 @@ public class StagePlanDebugPanel : MonoBehaviour
         {
             labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, wordWrap = true };
             headerStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold };
+            optionStyle = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft };
+        }
+
+        if (Event.current.type == EventType.Layout && pending != null)
+        {
+            System.Action action = pending;
+            pending = null;
+            action();
         }
 
         panel.Draw(1f, _ => DrawContents());
@@ -126,7 +144,10 @@ public class StagePlanDebugPanel : MonoBehaviour
         List<KeyValuePair<string, string>> maps = AvailableMaps(teams);
 
         GUILayout.Space(4f);
-        scroll = GUILayout.BeginScrollView(scroll, GUILayout.Height(Mathf.Min(420f, 84f * maxRounds + 8f)));
+        // 開いているプルダウンの一覧のぶんだけ、枠を伸ばす（画面に収まる高さまで）
+        int openCount = openDropdown == null ? 0 : openDropdown.StartsWith("stage") ? maps.Count + 1 : EventChoices.Length;
+        float listHeight = 84f * maxRounds + 8f + (openCount > 0 ? 28f * openCount + 12f : 0f);
+        scroll = GUILayout.BeginScrollView(scroll, GUILayout.Height(Mathf.Min(700f, listHeight)));
         for (int round = 1; round <= maxRounds; round++)
         {
             DrawRound(round, maps, session.CurrentRound == round);
@@ -136,7 +157,11 @@ public class StagePlanDebugPanel : MonoBehaviour
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("全部いつもどおりに戻す", GUILayout.Width(200f)))
         {
-            StagePlanDebugSettings.Clear();
+            pending = () =>
+            {
+                StagePlanDebugSettings.Clear();
+                openDropdown = null;
+            };
         }
         GUILayout.EndHorizontal();
 
@@ -144,7 +169,7 @@ public class StagePlanDebugPanel : MonoBehaviour
                         "引き分けで試合数がこれより増えたときは、増えたぶんはいつもどおりに選ぶ。", labelStyle);
     }
 
-    /// <summary>1試合ぶんの行（ステージの ◀ ▶ と、イベントのボタン）。</summary>
+    /// <summary>1試合ぶんの行（ステージとイベントのプルダウン）。</summary>
     private void DrawRound(int round, List<KeyValuePair<string, string>> maps, bool isCurrent)
     {
         StagePlanDebugSettings.RoundPlan plan = StagePlanDebugSettings.Get(round);
@@ -152,31 +177,67 @@ public class StagePlanDebugPanel : MonoBehaviour
         GUILayout.BeginVertical(GUI.skin.box);
         GUILayout.Label($"{round} 試合目" + (isCurrent ? "（いま）" : ""), headerStyle);
 
-        // ---- ステージ ----
-        GUILayout.BeginHorizontal();
-        GUILayout.Label("ステージ", labelStyle, GUILayout.Width(80f));
-        if (GUILayout.Button("◀", GUILayout.Width(32f)))
+        // ---- ステージ ----（一覧の先頭は「いつもどおり」）
+        List<KeyValuePair<string, string>> stageOptions = new List<KeyValuePair<string, string>>
         {
-            plan.stage = StepStage(maps, plan.stage, -1);
-        }
-        GUILayout.Label(StageLabel(maps, plan.stage), labelStyle, GUILayout.Width(300f));
-        if (GUILayout.Button("▶", GUILayout.Width(32f)))
-        {
-            plan.stage = StepStage(maps, plan.stage, +1);
-        }
-        GUILayout.EndHorizontal();
+            new KeyValuePair<string, string>(string.Empty, StageLabel(maps, string.Empty)),
+        };
+        stageOptions.AddRange(maps);
+        DrawDropdown($"stage{round}", "ステージ", StageLabel(maps, plan.stage), stageOptions, plan.stage,
+            value => plan.stage = value);
 
         // ---- イベント ----
-        GUILayout.BeginHorizontal();
-        GUILayout.Label("イベント", labelStyle, GUILayout.Width(80f));
-        if (GUILayout.Button(EventLabel(plan.eventKind), GUILayout.Width(300f)))
+        List<KeyValuePair<string, string>> eventOptions = new List<KeyValuePair<string, string>>();
+        foreach (int choice in EventChoices)
         {
-            int at = System.Array.IndexOf(EventChoices, plan.eventKind);
-            plan.eventKind = EventChoices[(at + 1) % EventChoices.Length];
+            eventOptions.Add(new KeyValuePair<string, string>(choice.ToString(), EventLabel(choice)));
+        }
+        DrawDropdown($"event{round}", "イベント", EventLabel(plan.eventKind), eventOptions, plan.eventKind.ToString(),
+            value => plan.eventKind = int.Parse(value));
+
+        GUILayout.EndVertical();
+    }
+
+    /// <summary>
+    /// プルダウン1つ。ボタン（いまの値 ▼）を押すと、その下に一覧が開く。一覧の1つを押すと、その値にして閉じる。
+    /// <paramref name="options"/> は Key＝値、Value＝出す名前。
+    /// </summary>
+    private void DrawDropdown(string key, string label, string currentLabel,
+        List<KeyValuePair<string, string>> options, string currentValue, System.Action<string> onSelect)
+    {
+        bool open = openDropdown == key;
+
+        GUILayout.BeginHorizontal();
+        GUILayout.Label(label, labelStyle, GUILayout.Width(80f));
+        if (GUILayout.Button(currentLabel + (open ? "　▲" : "　▼"), GUILayout.Width(380f)))
+        {
+            pending = () => openDropdown = open ? null : key;
         }
         GUILayout.EndHorizontal();
 
+        if (!open)
+        {
+            return;
+        }
+
+        GUILayout.BeginHorizontal();
+        GUILayout.Space(84f);
+        GUILayout.BeginVertical(GUI.skin.box, GUILayout.Width(376f));
+        foreach (KeyValuePair<string, string> option in options)
+        {
+            string text = (option.Key == currentValue ? "● " : "　 ") + option.Value;
+            if (GUILayout.Button(text, optionStyle))
+            {
+                string value = option.Key;
+                pending = () =>
+                {
+                    onSelect(value);
+                    openDropdown = null;
+                };
+            }
+        }
         GUILayout.EndVertical();
+        GUILayout.EndHorizontal();
     }
 
     /// <summary>ロビーの「使うマップ」の候補（いまのチーム数で遊べる物）。Key＝シーン名、Value＝出す名前。</summary>
@@ -186,25 +247,6 @@ public class StagePlanDebugPanel : MonoBehaviour
         return lobby != null
             ? lobby.GetAvailableMaps(teams, out _)
             : new List<KeyValuePair<string, string>>();
-    }
-
-    /// <summary>「いつもどおり」→ 候補の1つ目 → … → 最後 → 「いつもどおり」と、<paramref name="step"/> の向きに1つ進める。</summary>
-    private static string StepStage(List<KeyValuePair<string, string>> maps, string current, int step)
-    {
-        // 0＝いつもどおり、1〜＝候補の何番目か
-        int count = maps.Count + 1;
-        int at = 0;
-        for (int i = 0; i < maps.Count; i++)
-        {
-            if (maps[i].Key == current)
-            {
-                at = i + 1;
-                break;
-            }
-        }
-
-        int next = ((at + step) % count + count) % count;
-        return next == 0 ? string.Empty : maps[next - 1].Key;
     }
 
     private static string StageLabel(List<KeyValuePair<string, string>> maps, string stage)
