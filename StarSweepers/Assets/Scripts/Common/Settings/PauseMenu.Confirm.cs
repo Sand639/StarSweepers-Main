@@ -12,56 +12,40 @@ public partial class PauseMenu
     // 確かめる画面（ロビーに戻る・ゲームをやめる）
     // ------------------------------------------------------------
 
+    [Header("確かめる画面の部品（プレハブの中の物）")]
+    [SerializeField] private Text confirmMessage;
+    [SerializeField] private Text confirmNote;
+
+    [Tooltip("右の「つづける」のボタンと、その文字")]
+    [SerializeField] private Button confirmCancelButton;
+    [SerializeField] private Text confirmCancelLabel;
+
+    [Tooltip("左の、実行するボタンと、その文字")]
+    [SerializeField] private Button confirmOkButton;
+    [SerializeField] private Text confirmOkLabel;
+
     /// <summary>
     /// **本当にいいか確かめる画面を出す。**
     /// 右の項目（<paramref name="cancelLabel"/>）は閉じて遊びに戻る、左の項目（<paramref name="okLabel"/>）で実行する。
-    /// コントローラーでは**右の「つづける」側を選んだ状態**で開く（うっかり抜けないように。先に作った物が選ばれる）。
+    /// コントローラーでは**右の「つづける」側を選んだ状態**で開く（うっかり抜けないように。プレハブの中で先に並んでいる物が選ばれる）。
     /// </summary>
     private void ShowConfirm(string message, string note, string cancelLabel, string okLabel,
         UnityEngine.Events.UnityAction onOk)
     {
-        CloseConfirm();
+        confirmMessage.text = message;
+        confirmNote.text = note;
+        confirmCancelLabel.text = cancelLabel;
+        confirmOkLabel.text = okLabel;
+
+        // 何を実行するかは出すたびに違うので、前の処理を外してからつなぐ
+        confirmOkButton.onClick.RemoveAllListeners();
+        confirmOkButton.onClick.AddListener(onOk);
 
         mainPage.SetActive(false);
         settingsPage.SetActive(false);
-
-        confirmPage = new GameObject("ConfirmPage", typeof(RectTransform));
-        confirmPage.transform.SetParent(root.transform, false);
-        Stretch(confirmPage.GetComponent<RectTransform>());
-
-        CreatePanel(confirmPage.transform, PanelWidth, 360f);
-
-        GameObject messageObject = CreateText("Message", confirmPage.transform, message, fontSize + 4);
-        PlaceText(messageObject, 90f, 56f);
-
-        GameObject noteObject = CreateText("Note", confirmPage.transform, note, fontSize - 8);
-        PlaceText(noteObject, 36f, 36f);
-
-        Vector2 size = new Vector2(300f, 76f);
-        CreateButton(confirmPage.transform, cancelLabel, new Vector2(165f, -75f), size, Close);
-        CreateButton(confirmPage.transform, okLabel, new Vector2(-165f, -75f), size, onOk);
+        confirmPage.SetActive(true);
 
         SelectFirstForGamepad(confirmPage);
-    }
-
-    /// <summary>確かめる画面を消す（出ていなければ何もしない）。</summary>
-    private void CloseConfirm()
-    {
-        if (confirmPage != null)
-        {
-            Destroy(confirmPage);
-            confirmPage = null;
-        }
-    }
-
-    /// <summary>画面の真ん中の、高さ <paramref name="y"/> に横長の文字を置く。</summary>
-    private static void PlaceText(GameObject textObject, float y, float height)
-    {
-        RectTransform rect = textObject.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.sizeDelta = new Vector2(1200f, height);
-        rect.anchoredPosition = new Vector2(0f, y);
     }
 
     /// <summary>「ロビーに戻る」を押したとき。確かめてから戻る。</summary>

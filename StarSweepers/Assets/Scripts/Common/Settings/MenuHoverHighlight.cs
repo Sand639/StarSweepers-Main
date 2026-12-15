@@ -100,12 +100,4 @@ public class MenuHoverHighlight : MonoBehaviour, IPointerEnterHandler, IPointerE
             background.sprite = IsHovered || KeepSelected ? selectedSprite : normalSprite;
         }
     }
-
-    /// <summary>作るときに、外から中身を渡す。</summary>
-    public void Setup(Image target, Sprite normal, Sprite selected)
-    {
-        background = target;
-        normalSprite = normal;
-        selectedSprite = selected;
-    }
 }
