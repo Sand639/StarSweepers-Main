@@ -81,6 +81,7 @@ public enum TitleButtonAction
     SetPlayerLimit4 = 60,
     SetPlayerLimit6 = 61,
     SetPlayerLimit8 = 62,
+    OpenCredits = 63,
 }
 
 /// <summary>

@@ -51,6 +51,7 @@ TitleScreen ─┬→ TitleCreateRoom ──┐
 ```
 メイン ─┬─ マルチプレイ ─┬─ 部屋を探す
         │               └─ 部屋を作る
+        ├─ クレジット
         └─ 設定
 ```
 
@@ -60,9 +61,10 @@ TitleScreen ─┬→ TitleCreateRoom ──┐
 | マルチプレイ | `MultiMenu` | `PageMultiMenu` | `TitleScreen`（クイックマッチは `TitleQuickPlay`） |
 | 部屋を探す | `FindRoom` | `PageMulti`（名前は昔のまま） | `TitleRoomList` |
 | 部屋を作る | `Create` | `PageCreate` | `TitleCreateRoom` |
+| クレジット | `Credits` | `PageCredits` | `TitleScreen` |
 | 設定 | `Settings` | `PageSettings` | `TitleSettingsPage` |
 
-- マルチプレイ・部屋を探す・部屋を作るは、**右から出てくるタブレットの中**に出し、後ろにメインを出したままにする。
+- マルチプレイ・部屋を探す・部屋を作る・クレジットは、**右から出てくるタブレットの中**に出し、後ろにメインを出したままにする。クレジットを閉じると `CloseCredits` がメインを表示し、コントローラーの選択を `CreditsButton` に戻す。
 - **戻る**（Esc／コントローラーの B）は、上の木を1つ上へ戻る（`GoBack`）。参加の確認の窓が開いていれば、窓を閉じるだけ。
 
 ## 流れ
@@ -149,3 +151,4 @@ TitleScreen ─┬→ TitleCreateRoom ──┐
 | 2026/11/27 | Codex（依頼：ソウホイチョン） | 部屋作成の接続方法と人数の選択を、金色の下地が滑る表示にした。C# コンパイル確認済み、再生確認は未実施。シーン・プレハブの変更なし |
 | 2026/11/27 | Codex（依頼：ソウホイチョン） | 現在の起動・検証先を新しい StarSweepersTitle に更新 |
 | 2026/12/15 | Codex（依頼：ソウホイチョン） | 入力機器別の操作案内と、部屋を作る画面の専用画像の設定方法を追加 |
+| 2026/12/15 | Codex（依頼：ソウホイチョン） | クレジット画面と、閉じた後にメニューの選択を戻す処理を追記 |

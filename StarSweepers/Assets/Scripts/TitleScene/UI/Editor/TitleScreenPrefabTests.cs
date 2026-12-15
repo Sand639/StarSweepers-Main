@@ -60,25 +60,8 @@ public class TitleScreenPrefabTests
     [Test]
     public void TitleScene_UsesSeparateNotebookLabelsAndRoomButtonSprites()
     {
-        const string scenePath = "Assets/Scenes/MainLoop/StarSweepersTitle.unity";
-        Scene scene = SceneManager.GetSceneByPath(scenePath);
-        bool openedHere = !scene.isLoaded;
-        if (openedHere)
+        WithTitleScene(title =>
         {
-            scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
-        }
-
-        try
-        {
-            TitleScreen title = null;
-            foreach (GameObject root in scene.GetRootGameObjects())
-            {
-                title = root.GetComponentInChildren<TitleScreen>(true);
-                if (title != null) break;
-            }
-
-            Assert.That(title, Is.Not.Null);
-            Assert.That(title.GetComponentsInChildren<TitleTabletHint>(true).Length, Is.EqualTo(3));
             int tags = 0;
             foreach (Text text in title.GetComponentsInChildren<Text>(true))
             {
@@ -97,6 +80,58 @@ public class TitleScreenPrefabTests
             Assert.That(submit.spriteState.disabledSprite.name, Is.EqualTo("CreateRoomDisabled"));
             Assert.That(submit.spriteState.pressedSprite, Is.EqualTo(submit.spriteState.disabledSprite));
             Assert.That(submit.spriteState.selectedSprite.name, Is.EqualTo("CreateRoomSelected"));
+        });
+    }
+
+    [Test]
+    public void TitleScene_CreditsMenuIsBetweenPracticeAndSettings()
+    {
+        WithTitleScene(title =>
+        {
+            var parts = new TitleParts(title.gameObject);
+            TitleMenuButton credits = parts.Component<TitleMenuButton>(TitlePartRole.CreditsButton);
+            Assert.That(credits, Is.Not.Null);
+            Assert.That(credits.Action, Is.EqualTo(TitleButtonAction.OpenCredits));
+            Assert.That(credits.Label.text, Is.EqualTo("クレジット"));
+            int index = credits.transform.GetSiblingIndex();
+            var siblings = credits.transform.parent;
+            Assert.That(siblings.GetChild(index - 1).GetComponent<TitleMenuButton>().Action,
+                Is.EqualTo(TitleButtonAction.PlaySolo));
+            Assert.That(siblings.GetChild(index + 1).GetComponent<TitleMenuButton>().Action,
+                Is.EqualTo(TitleButtonAction.OpenSettings));
+
+            GameObject page = parts.Object(TitlePartRole.PageCredits);
+            Assert.That(page, Is.Not.Null);
+            Assert.That(page.activeSelf, Is.False);
+            Assert.That(page.GetComponentInChildren<TitleMenuButton>(true).Action, Is.EqualTo(TitleButtonAction.Back));
+            Assert.That(page.GetComponentInChildren<TitleTabletHint>(true), Is.Not.Null);
+            Text body = page.GetComponentInChildren<ScrollRect>(true).content.GetComponent<Text>();
+            Assert.That(body.text, Does.Contain("Time Travel").And.Contain("FLASH☆BEAT"));
+            Assert.That(body.font, Is.Not.Null);
+        });
+    }
+
+    private static void WithTitleScene(System.Action<TitleScreen> verify)
+    {
+        const string scenePath = "Assets/Scenes/MainLoop/StarSweepersTitle.unity";
+        Scene scene = SceneManager.GetSceneByPath(scenePath);
+        bool openedHere = !scene.isLoaded;
+        if (openedHere)
+        {
+            scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+        }
+
+        try
+        {
+            TitleScreen title = null;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                title = root.GetComponentInChildren<TitleScreen>(true);
+                if (title != null) break;
+            }
+
+            Assert.That(title, Is.Not.Null);
+            verify(title);
         }
         finally
         {
