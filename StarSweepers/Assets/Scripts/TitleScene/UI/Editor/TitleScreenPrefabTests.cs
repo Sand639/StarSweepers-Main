@@ -111,6 +111,37 @@ public class TitleScreenPrefabTests
         });
     }
 
+    [Test]
+    public void TitleScene_CreditsListScrollsToTheLastAttribution()
+    {
+        WithTitleScene(title =>
+        {
+            var parts = new TitleParts(title.gameObject);
+            var page = Object.Instantiate(parts.Object(TitlePartRole.PageCredits));
+            try
+            {
+                page.SetActive(true);
+                ScrollRect scroll = page.GetComponentInChildren<ScrollRect>();
+                Text body = scroll.content.GetComponent<Text>();
+                Assert.That(body.text, Does.Contain("se/277 「パワーアップ」ミルアージュ")
+                    .And.Contain("ビープ音4（beep4.mp3）")
+                    .And.EndWith("Copyright 2021 Huawei Device Co., Ltd."));
+
+                LayoutRebuilder.ForceRebuildLayoutImmediate(scroll.content);
+                Assert.That(scroll.content.rect.height, Is.GreaterThan(scroll.viewport.rect.height));
+                scroll.verticalNormalizedPosition = 1f;
+                float top = scroll.content.anchoredPosition.y;
+                scroll.verticalNormalizedPosition = 0f;
+                Assert.That(scroll.content.anchoredPosition.y, Is.GreaterThan(top));
+                Assert.That(scroll.verticalNormalizedPosition, Is.EqualTo(0f).Within(0.001f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(page);
+            }
+        });
+    }
+
     private static void WithTitleScene(System.Action<TitleScreen> verify)
     {
         const string scenePath = "Assets/Scenes/MainLoop/StarSweepersTitle.unity";
