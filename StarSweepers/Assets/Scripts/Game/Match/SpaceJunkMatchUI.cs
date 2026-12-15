@@ -90,12 +90,13 @@ public class SpaceJunkMatchUI : MonoBehaviour
 
     private void PrepareStyles()
     {
+        // 文字は太い HarmonyOS Sans SC Black（もう太いので、太字の指定はしない）
         if (timerStyle == null)
         {
             timerStyle = new GUIStyle(GUI.skin.label)
             {
+                font = UiFont.FindBlack(30),
                 fontSize = 30,
-                fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.UpperCenter
             };
         }
@@ -104,8 +105,8 @@ public class SpaceJunkMatchUI : MonoBehaviour
         {
             resultStyle = new GUIStyle(GUI.skin.label)
             {
+                font = UiFont.FindBlack(26),
                 fontSize = 26,
-                fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
                 wordWrap = true
             };

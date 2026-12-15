@@ -155,6 +155,19 @@ public sealed class TeamScoreBarUI : MonoBehaviour
     // 前のフレームで表示していたか（出し始めの1回目は、なめらかにせずにすぐ合わせる）
     private bool wasVisible;
 
+    private void Awake()
+    {
+        // 得点の数字は太い HarmonyOS Sans SC Black（縁取りはそのまま。もう太いので、太字の指定は外す）
+        foreach (TMP_Text label in scoreTexts)
+        {
+            if (label != null)
+            {
+                UiFont.ApplyBlack(label);
+                label.fontStyle &= ~FontStyles.Bold;
+            }
+        }
+    }
+
     private void OnEnable()
     {
         testRemaining = testRoundSeconds;

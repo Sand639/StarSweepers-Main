@@ -10,6 +10,10 @@ TrueTypeFontImporter:
   includeFontData: 1
   fontNames:
   - HarmonyOS Sans SC
+  - Yu Gothic UI
+  - Meiryo UI
+  - Meiryo
+  - MS UI Gothic
   fallbackFontReferences: []
   customCharacters: 
   fontRenderingMode: 0
