@@ -7,7 +7,9 @@ using UnityEngine.UI;
 /// <summary>
 /// **試合に勝ったチームの「メンバー紹介」の演出。**（2026/11/25 試作）
 ///
-/// 遠くに3Dの台を作り、勝ったチームのメンバーの体の写しを並べる。
+/// 台・画面の文字・紙吹雪の紙は `Resources/MatchVictoryShowcase.prefab` にある。このスクリプトは、チームの色を塗り、動かすだけ。
+///
+/// 遠くに置いた3Dの台に、勝ったチームのメンバーの体の写しを並べる。
 /// カメラが1人ずつ寄って名前の帯を出し（その人がジャンプして一回転）、最後は引きの画で全員が跳ねて「WIN!」と紙吹雪。
 /// 3Dの絵はテクスチャに描いて、いちばん手前の画面に貼る（試合中の表示の上に出すため）。
 /// **Enter を押すと飛ばせる**（最後の画まで進めて、すぐ終わったことにする）。
@@ -50,6 +52,53 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
     [Tooltip("紹介のときのジャンプの高さ（m）")]
     [SerializeField] private float hopHeight = 0.55f;
 
+    [Header("3Dの台（プレハブの中の部品）")]
+    [Tooltip("台・カメラ・明かりの入れ物。マップから十分に離して置く。メンバーの体もこの下に並べる")]
+    [SerializeField] private Transform stage;
+
+    [SerializeField] private Camera showcaseCamera;
+
+    [Tooltip("台。横幅は人数に合わせて変え、チームの色を混ぜて塗る")]
+    [SerializeField] private Renderer platform;
+
+    [Tooltip("台のふち")]
+    [SerializeField] private Renderer platformRim;
+
+    [Tooltip("後ろでゆっくり回る板。放射状のしま模様は、チームの色で再生中に作る")]
+    [SerializeField] private Renderer backdrop;
+
+    [Tooltip("チームの色を混ぜる明かり")]
+    [SerializeField] private Light fillLight;
+
+    [Header("画面（プレハブの中の部品）")]
+    [SerializeField] private Canvas canvas;
+
+    [Tooltip("3Dの台の絵を貼る所")]
+    [SerializeField] private RawImage view;
+
+    [Tooltip("画面を覆う色（始まりと「WIN!」の瞬間）")]
+    [SerializeField] private Image flash;
+
+    [Tooltip("名前の帯。プレハブで置いた位置が、すべり込んで止まる位置")]
+    [SerializeField] private RectTransform card;
+
+    [SerializeField] private Image cardBand;
+    [SerializeField] private Text cardLabel;
+    [SerializeField] private Text cardName;
+
+    [Tooltip("「WIN!」の入れ物")]
+    [SerializeField] private RectTransform win;
+
+    [SerializeField] private Text winText;
+
+    [Tooltip("「〇チームの勝利！」の入れ物。プレハブで置いた位置が、止まる位置")]
+    [SerializeField] private RectTransform sub;
+
+    [SerializeField] private Text subText;
+
+    [Tooltip("紙吹雪の紙1枚の見本。再生中にこれを写して増やす（大きさと色は変える）")]
+    [SerializeField] private RectTransform confettiPiece;
+
     /// <summary>演出が終わった（最後の画で止まっている）か。</summary>
     public bool IsFinished { get; private set; }
 
@@ -65,14 +114,8 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
     /// <summary>この演出の物だけを写すための層。結果画面（RoundWinnerResultUI）の 30 とは分ける。</summary>
     private const int ShowcaseLayer = 29;
 
-    /// <summary>
-    /// 台の素材（`Assets/Resources` の中）。ビルドでは、実行中に作った円柱のもとの素材が使えず
-    /// ピンク（シェーダーのエラーの色）になるので、ビルドに必ず入る Resources の素材を写して色だけ変える。
-    /// </summary>
-    private const string PlatformMaterialName = "VictoryPlatform";
-
-    /// <summary>台を作る場所。マップから十分に離す。</summary>
-    private static readonly Vector3 StageOrigin = new Vector3(0f, 3000f, 0f);
+    /// <summary>演出のプレハブ（Resources フォルダ）。</summary>
+    public const string PrefabResourcePath = "MatchVictoryShowcase";
 
     private static readonly Color Gold = new Color(1f, 0.82f, 0.28f);
     private const int ConfettiCount = 80;
@@ -88,20 +131,9 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
     private double startTime;
     private double finishedAt = -1;
 
-    private Transform stage;
-    private Transform backdrop;
-    private Camera showcaseCamera;
     private RenderTexture renderTexture;
-    private Canvas canvas;
-    private RawImage view;
-    private Image flash;
-    private RectTransform card;
-    private Text cardLabel;
-    private Text cardName;
-    private RectTransform win;
-    private Text winText;
-    private RectTransform sub;
-    private Text subText;
+    private Vector2 cardHome;
+    private Vector2 subHome;
     private readonly RectTransform[] confetti = new RectTransform[ConfettiCount];
     private readonly Vector4[] confettiParams = new Vector4[ConfettiCount];
     private readonly Vector2[] confettiSway = new Vector2[ConfettiCount];
@@ -111,13 +143,13 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
     // ------------------------------------------------------------
 
     /// <summary>
-    /// **演出を新しく作って始める。** いまのシーンに作るので、シーンが切り替わると一緒に消える。
+    /// **演出をプレハブから作って始める。** いまのシーンに作るので、シーンが切り替わると一緒に消える。
     /// 終わったら <paramref name="onFinished"/> を1回だけ呼ぶ（最後の画は消さずに残す）。
     /// </summary>
     public static MatchVictoryShowcase PlayNew(int winnerTeam, IList<Member> members, Action onFinished)
     {
-        GameObject host = new GameObject("MatchVictoryShowcase");
-        MatchVictoryShowcase showcase = host.AddComponent<MatchVictoryShowcase>();
+        MatchVictoryShowcase showcase = Instantiate(Resources.Load<MatchVictoryShowcase>(PrefabResourcePath));
+        showcase.name = "MatchVictoryShowcase";
         showcase.Play(winnerTeam, members, onFinished);
         return showcase;
     }
@@ -165,29 +197,29 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
         return net != null && net.PlayerIndex >= 0 ? net.PlayerIndex : int.MaxValue;
     }
 
-    /// <summary>演出を始める（作り直してから最初から）。</summary>
-    public void Play(int team, IList<Member> members, Action onFinished)
+    private void Play(int team, IList<Member> members, Action onFinished)
     {
         winnerTeam = Mathf.Max(0, team);
         teamColor = SpaceJunkTeams.TeamColor(winnerTeam);
         finished = onFinished;
         finishedAt = -1;
-        IsFinished = false;
-        WasSkipped = false;
+        cardHome = card.anchoredPosition;
+        subHome = sub.anchoredPosition;
 
-        Build(members);
+        Setup(members);
         startTime = Time.unscaledTimeAsDouble;
         DrawAt(0f);
     }
 
     private void Update()
     {
-        if (stage == null)
+        // PlayNew を通さずに、プレハブをそのまま置いたとき
+        if (renderTexture == null)
         {
             return;
         }
 
-        if (renderTexture != null && (renderTexture.width != ScreenWidth || renderTexture.height != ScreenHeight))
+        if (renderTexture.width != ScreenWidth || renderTexture.height != ScreenHeight)
         {
             CreateRenderTexture(ScreenWidth, ScreenHeight);
         }
@@ -219,7 +251,6 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (stage != null) DestroySafe(stage.gameObject);
         if (renderTexture != null) renderTexture.Release();
         foreach (UnityEngine.Object asset in ownedAssets)
         {
@@ -248,7 +279,7 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
 
         DrawCamera(t, current, u);
         DrawMembers(current, u, finale);
-        backdrop.localRotation = Quaternion.Euler(0f, 0f, t * 10f);
+        backdrop.transform.localRotation = Quaternion.Euler(0f, 0f, t * 10f);
 
         // 始まりはチームの色で覆った画面が晴れていく。最後の「WIN!」の瞬間は白く光る
         if (t < 0.7f)
@@ -390,7 +421,7 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
 
         float slideIn = EaseOutBack(Mathf.Clamp01((u - 0.2f) / 0.25f));
         float slideOut = EaseInCubic(Mathf.Clamp01((u - 0.85f) / 0.15f));
-        card.anchoredPosition = new Vector2(Mathf.LerpUnclamped(-1100f, 70f, slideIn) - 1300f * slideOut, 110f);
+        card.anchoredPosition = new Vector2(Mathf.LerpUnclamped(-1100f, cardHome.x, slideIn) - 1300f * slideOut, cardHome.y);
         cardLabel.text = $"MEMBER  {current + 1} / {slots.Count}";
         cardName.text = names[current];
     }
@@ -411,7 +442,7 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
         winText.color = WithAlpha(Color.white, Mathf.Clamp01(finale / 0.12f));
 
         float subT = EaseOutCubic(Mathf.Clamp01((finale - 0.25f) / 0.35f));
-        sub.anchoredPosition = new Vector2(0f, 175f + 40f * (1f - subT));
+        sub.anchoredPosition = subHome + new Vector2(0f, 40f * (1f - subT));
         subText.color = WithAlpha(Color.white, subT);
     }
 
@@ -436,23 +467,18 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
     }
 
     // ------------------------------------------------------------
-    // 作る
+    // 用意する
     // ------------------------------------------------------------
 
     private static int ScreenWidth => Screen.width >= 64 ? Screen.width : 1920;
     private static int ScreenHeight => Screen.height >= 64 ? Screen.height : 1080;
 
-    private void Build(IList<Member> members)
+    /// <summary>プレハブの部品にチームの色を塗り、メンバーの体を並べる。</summary>
+    private void Setup(IList<Member> members)
     {
-        Clear();
-
-        stage = new GameObject("VictoryStage").transform;
-        stage.position = StageOrigin;
-
-        BuildCamera();
-        BuildPlatform(members.Count);
-        BuildBackdrop();
-        BuildLights();
+        CreateRenderTexture(ScreenWidth, ScreenHeight);
+        SetupStage(members.Count);
+        SetupOverlay();
 
         float firstX = -(members.Count - 1) * memberSpacing * 0.5f;
         for (int i = 0; i < members.Count; i++)
@@ -465,19 +491,8 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
             slotHomes.Add(home);
             names.Add(string.IsNullOrEmpty(members[i].Name) ? $"プレイヤー{i + 1}" : members[i].Name);
             CopyBody(members[i], slot);
+            SetLayer(slot, ShowcaseLayer);
         }
-
-        SetLayer(stage, ShowcaseLayer);
-        BuildOverlay();
-    }
-
-    private void Clear()
-    {
-        if (stage != null) DestroySafe(stage.gameObject);
-        if (canvas != null) DestroySafe(canvas.gameObject);
-        slots.Clear();
-        slotHomes.Clear();
-        names.Clear();
     }
 
     /// <summary>
@@ -541,19 +556,6 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
         return found;
     }
 
-    private void BuildCamera()
-    {
-        showcaseCamera = new GameObject("VictoryCamera").AddComponent<Camera>();
-        showcaseCamera.transform.SetParent(stage, false);
-        showcaseCamera.fieldOfView = 30f;
-        showcaseCamera.nearClipPlane = 0.1f;
-        showcaseCamera.farClipPlane = 100f;
-        showcaseCamera.clearFlags = CameraClearFlags.SolidColor;
-        showcaseCamera.backgroundColor = Color.Lerp(teamColor, Color.black, 0.6f);
-        showcaseCamera.cullingMask = 1 << ShowcaseLayer;
-        CreateRenderTexture(ScreenWidth, ScreenHeight);
-    }
-
     private void CreateRenderTexture(int width, int height)
     {
         if (renderTexture != null)
@@ -567,58 +569,40 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
         ownedAssets.Add(renderTexture);
         showcaseCamera.targetTexture = renderTexture;
         showcaseCamera.aspect = (float)width / height;
-        if (view != null) view.texture = renderTexture;
+        view.texture = renderTexture;
     }
 
-    private void BuildPlatform(int memberCount)
+    /// <summary>台・背景・明かりにチームの色を塗り、台の横幅を人数に合わせる。</summary>
+    private void SetupStage(int memberCount)
     {
+        showcaseCamera.backgroundColor = Color.Lerp(teamColor, Color.black, 0.6f);
+        fillLight.color = Color.Lerp(teamColor, Color.white, 0.7f);
+
         float width = Mathf.Max(2.4f, memberCount * memberSpacing + 0.8f);
-        Shape(PrimitiveType.Cylinder, "Platform", new Vector3(0f, -0.12f, 0f),
-            new Vector3(width, 0.12f, 2.6f), Color.Lerp(teamColor, Color.white, 0.75f));
-        Shape(PrimitiveType.Cylinder, "PlatformRim", new Vector3(0f, -0.3f, 0f),
-            new Vector3(width + 0.5f, 0.2f, 3.1f), Color.Lerp(teamColor, Color.black, 0.25f));
-    }
-
-    private void Shape(PrimitiveType type, string objectName, Vector3 position, Vector3 scale, Color color)
-    {
-        GameObject shape = GameObject.CreatePrimitive(type);
-        shape.name = objectName;
-        Collider shapeCollider = shape.GetComponent<Collider>();
-        if (shapeCollider != null) DestroySafe(shapeCollider);
-        shape.transform.SetParent(stage, false);
-        shape.transform.localPosition = position;
-        shape.transform.localScale = scale;
-
-        Renderer shapeRenderer = shape.GetComponent<Renderer>();
-        Material source = Resources.Load<Material>(PlatformMaterialName);
-        if (source == null) Debug.LogWarning($"[JUNK] 勝利演出の台の素材（Assets/Resources/{PlatformMaterialName}.mat）が見つかりません。ビルドでは台がピンクになります。");
-        Material material = new Material(source != null ? source : shapeRenderer.sharedMaterial) { color = color };
-        ownedAssets.Add(material);
-        shapeRenderer.sharedMaterial = material;
-        shapeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-    }
-
-    /// <summary>後ろでゆっくり回る、チームの色の放射状のしま模様。</summary>
-    private void BuildBackdrop()
-    {
-        GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        quad.name = "Backdrop";
-        Collider quadCollider = quad.GetComponent<Collider>();
-        if (quadCollider != null) DestroySafe(quadCollider);
-        backdrop = quad.transform;
-        backdrop.SetParent(stage, false);
-        backdrop.localPosition = new Vector3(0f, 1.5f, 9f);
-        backdrop.localScale = Vector3.one * 60f;
+        SetWidth(platform.transform, width);
+        SetWidth(platformRim.transform, width + 0.5f);
+        OwnMaterial(platform).color = Color.Lerp(teamColor, Color.white, 0.75f);
+        OwnMaterial(platformRim).color = Color.Lerp(teamColor, Color.black, 0.25f);
 
         Texture2D texture = SunburstTexture(Color.Lerp(teamColor, Color.white, 0.1f), Color.Lerp(teamColor, Color.black, 0.35f));
         ownedAssets.Add(texture);
+        OwnMaterial(backdrop).mainTexture = texture;
+    }
 
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-        Material material = new Material(shader) { mainTexture = texture, color = Color.white };
+    private static void SetWidth(Transform target, float width)
+    {
+        Vector3 scale = target.localScale;
+        scale.x = width;
+        target.localScale = scale;
+    }
+
+    /// <summary>元の素材を書き換えないよう、この演出だけの写しに替えて返す。</summary>
+    private Material OwnMaterial(Renderer target)
+    {
+        Material material = new Material(target.sharedMaterial);
         ownedAssets.Add(material);
-        Renderer quadRenderer = quad.GetComponent<Renderer>();
-        quadRenderer.sharedMaterial = material;
-        quadRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        target.sharedMaterial = material;
+        return material;
     }
 
     private static Texture2D SunburstTexture(Color light, Color dark)
@@ -657,115 +641,33 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
         return texture;
     }
 
-    /// <summary>台の上を照らす明かり。この演出の層だけを照らす。</summary>
-    private void BuildLights()
+    /// <summary>画面の帯・文字のふちにチームの色を塗り、紙吹雪を用意する。</summary>
+    private void SetupOverlay()
     {
-        Light spot = new GameObject("VictorySpot").AddComponent<Light>();
-        spot.transform.SetParent(stage, false);
-        spot.transform.localPosition = new Vector3(0f, 6f, -4.5f);
-        spot.transform.LookAt(stage.position + Vector3.up * 0.8f);
-        spot.type = LightType.Spot;
-        spot.range = 25f;
-        spot.spotAngle = 70f;
-        spot.intensity = 45f;
-        spot.cullingMask = 1 << ShowcaseLayer;
+        cardBand.color = teamColor;
+        cardName.GetComponent<Outline>().effectColor = Color.Lerp(teamColor, Color.black, 0.55f);
 
-        Light fill = new GameObject("VictoryFill").AddComponent<Light>();
-        fill.transform.SetParent(stage, false);
-        fill.transform.localPosition = new Vector3(0f, 1.8f, -3.5f);
-        fill.type = LightType.Point;
-        fill.range = 15f;
-        fill.intensity = 12f;
-        fill.color = Color.Lerp(teamColor, Color.white, 0.7f);
-        fill.cullingMask = 1 << ShowcaseLayer;
-    }
+        // 「WIN!」のふちは2重（内側は明るめ、外側は暗め）
+        Outline[] winOutlines = winText.GetComponents<Outline>();
+        winOutlines[0].effectColor = Color.Lerp(teamColor, Color.black, 0.2f);
+        winOutlines[1].effectColor = Color.Lerp(teamColor, Color.black, 0.65f);
 
-    private void BuildOverlay()
-    {
-        GameObject canvasObject = new GameObject("VictoryCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
-        canvasObject.transform.SetParent(transform, false);
-        canvasObject.layer = 5; // UI
-        canvas = canvasObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        // 結果画面の色帯（30000）より手前、場面の切り替え（SceneTransition）より奥
-        canvas.sortingOrder = 30001;
-        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
-        Transform root = canvasObject.transform;
-
-        view = NewRect("View", root).gameObject.AddComponent<RawImage>();
-        Stretch(view.rectTransform);
-        view.texture = renderTexture;
-        view.raycastTarget = false;
-
-        Font font = UiFont.FindBlack(64);
-
-        // 名前の帯（左下からすべり込む）
-        card = NewRect("NameCard", root);
-        card.anchorMin = card.anchorMax = card.pivot = Vector2.zero;
-        card.sizeDelta = new Vector2(980f, 190f);
-        card.localRotation = Quaternion.Euler(0f, 0f, 4f);
-        Image band = card.gameObject.AddComponent<Image>();
-        band.color = teamColor;
-        band.raycastTarget = false;
-        RectTransform stripe = NewRect("Stripe", card);
-        stripe.anchorMin = new Vector2(0f, 0f);
-        stripe.anchorMax = new Vector2(0f, 1f);
-        stripe.pivot = new Vector2(0f, 0.5f);
-        stripe.sizeDelta = new Vector2(26f, 0f);
-        Image stripeImage = stripe.gameObject.AddComponent<Image>();
-        stripeImage.color = Gold;
-        stripeImage.raycastTarget = false;
-        cardLabel = NewText("Label", card, font, 34, TextAnchor.UpperLeft, new Vector2(60f, -18f), new Vector2(900f, 50f));
-        cardLabel.color = Color.Lerp(Color.white, Gold, 0.6f);
-        cardName = NewText("Name", card, font, 84, TextAnchor.LowerLeft, new Vector2(60f, -62f), new Vector2(900f, 110f));
-        cardName.color = Color.white;
-        AddOutline(cardName, Color.Lerp(teamColor, Color.black, 0.55f), 4f);
-
-        // 「WIN!」とチーム名
-        win = NewRect("Win", root);
-        win.anchorMin = win.anchorMax = new Vector2(0.5f, 0.5f);
-        win.anchoredPosition = new Vector2(0f, 330f);
-        win.sizeDelta = new Vector2(1400f, 300f);
-        win.localRotation = Quaternion.Euler(0f, 0f, 5f);
-        winText = NewText("WinText", win, font, 230, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero);
-        Stretch(winText.rectTransform);
-        winText.text = "WIN!";
-        winText.fontStyle = FontStyle.Italic;
-        AddOutline(winText, Color.Lerp(teamColor, Color.black, 0.2f), 10f);
-        AddOutline(winText, Color.Lerp(teamColor, Color.black, 0.65f), 16f);
-
-        sub = NewRect("TeamName", root);
-        sub.anchorMin = sub.anchorMax = new Vector2(0.5f, 0.5f);
-        sub.sizeDelta = new Vector2(1400f, 110f);
-        subText = NewText("TeamNameText", sub, font, 80, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero);
-        Stretch(subText.rectTransform);
         subText.text = $"{SpaceJunkTeams.TeamName(winnerTeam)}の勝利！";
-        AddOutline(subText, Color.Lerp(teamColor, Color.black, 0.6f), 6f);
+        subText.GetComponent<Outline>().effectColor = Color.Lerp(teamColor, Color.black, 0.6f);
 
-        BuildConfetti(root);
-
-        flash = NewRect("Flash", root).gameObject.AddComponent<Image>();
-        Stretch(flash.rectTransform);
-        flash.raycastTarget = false;
+        CreateConfetti();
     }
 
-    private void BuildConfetti(Transform root)
+    private void CreateConfetti()
     {
-        RectTransform layer = NewRect("Confetti", root);
-        layer.anchorMin = layer.anchorMax = new Vector2(0.5f, 0.5f);
         Color[] palette = { teamColor, Color.white, Gold, Color.Lerp(teamColor, Color.white, 0.5f) };
         System.Random random = new System.Random(20261125);
 
         for (int i = 0; i < ConfettiCount; i++)
         {
-            RectTransform piece = NewRect("Piece", layer);
+            RectTransform piece = Instantiate(confettiPiece, confettiPiece.parent);
             piece.sizeDelta = new Vector2(Range(random, 12f, 20f), Range(random, 22f, 34f));
-            Image image = piece.gameObject.AddComponent<Image>();
-            image.color = palette[i % palette.Length];
-            image.raycastTarget = false;
+            piece.GetComponent<Image>().color = palette[i % palette.Length];
             confetti[i] = piece;
             confettiParams[i] = new Vector4(Range(random, -1000f, 1000f), Range(random, 0f, 1.4f),
                 Range(random, 380f, 720f), Range(random, -420f, 420f));
@@ -787,46 +689,6 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
     private static float Range(System.Random random, float min, float max)
     {
         return min + (float)random.NextDouble() * (max - min);
-    }
-
-    private static RectTransform NewRect(string objectName, Transform parent)
-    {
-        GameObject child = new GameObject(objectName, typeof(RectTransform));
-        child.layer = 5;
-        child.transform.SetParent(parent, false);
-        return child.GetComponent<RectTransform>();
-    }
-
-    private static void Stretch(RectTransform rect)
-    {
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = rect.offsetMax = Vector2.zero;
-    }
-
-    private static Text NewText(string objectName, Transform parent, Font font, int size, TextAnchor anchor,
-        Vector2 position, Vector2 boxSize)
-    {
-        RectTransform rect = NewRect(objectName, parent);
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = boxSize;
-        Text text = rect.gameObject.AddComponent<Text>();
-        text.font = font;
-        text.fontSize = size;
-        text.alignment = anchor;
-        text.horizontalOverflow = HorizontalWrapMode.Overflow;
-        text.verticalOverflow = VerticalWrapMode.Overflow;
-        text.raycastTarget = false;
-        text.color = Color.white;
-        return text;
-    }
-
-    private static void AddOutline(Text text, Color color, float distance)
-    {
-        Outline outline = text.gameObject.AddComponent<Outline>();
-        outline.effectColor = color;
-        outline.effectDistance = new Vector2(distance, -distance);
     }
 
     private static void SetLayer(Transform root, int layer)

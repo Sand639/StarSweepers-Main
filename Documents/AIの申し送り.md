@@ -215,6 +215,14 @@
 
 ## 失敗したこと・気をつけること
 
+### 再生中にコードで組み立てていた画面を、プレハブに移すときの確かめ方（2026/12/15）
+
+- 勝利演出・リアクション・画面のポインターをプレハブにした。**直す前の版で先に画像を撮り、直した後に同じ道具で撮って、画素で比べる**と、位置や色のずれを見落とさない（今回は全部 0 だった）。
+- **同じフレームの中で、消してすぐ次を作って撮らない。** `Destroy` はフレームの終わりまで残るので、勝利演出の青と赤を続けて撮ったら、赤の画像に青の体が写り込み、「直す前と後で違う」ように見えた。1つずつ別に撮ったら一致した。
+- 画面なしの Unity が再生に入ったまま進まなかった。前からの注意（下の「ホスト役と参加者役の Unity…」の Error Pause）と同じ原因で、`EditorApplication.update` で毎回 `EditorApplication.isPaused = false` にしたら進んだ。
+- 大槻さんの PC の Unity は、いまは `D:/011_Unity/Editor/6000.3.14f1/Editor/Unity.exe`（`C:/Program Files/Unity/Hub/…` には無い）。
+- まだコードで組み立てている画面：ラウンドの始まりの文字（`SpaceJunkRoundIntro`・`SpaceJunkGoalFlyIntro`・`SpaceJunkLandingIntro` の `BuildOverlay`。Kyo さんも触ったファイル。**2026/12/15 に大槻さんに確認し、「今はしない」と決まった**ので、頼まれるまで触らない）。
+
 ### 画面ありのエディタを起動したら、マップの一覧に「ワープルーム」（STAGE_Diamond4）の行が勝手に1つ増えた（2026/12/15）
 
 - 5キーの小窓の画面を撮るため、画面ありの Unity エディタを `-executeMethod` で起動した（`調査の道具/5キーの小窓の画面を撮る.cs.txt`。OnGUI の小窓は画面なし（-batchmode）では描かれないので、画面ありで起動して `ScreenCapture.CaptureScreenshot` で撮った。起動から終わりまで2分ほど）
@@ -627,6 +635,9 @@
 
 ### 📌 ロビー・試合・ポーズ画面の文字は Black にした。`feature/code-built-ui-prefabs` をマージするときに注意（2026/12/15・小野田さんの依頼）
 
+> ※ **マージ済み・解決済み（2026/12/15・大槻さんの確認）。** 勝利演出とリアクションのプレハブの文字を Black に替え、太字の指定も外した。マージの前の develop と画像を画素で比べて一致した。
+> **この2つの文字のフォントは、コードではなくプレハブで決まる**（`UiFont.FindBlack` は通らない）。フォントを変えるときは `Resources/MatchVictoryShowcase.prefab`・`Prefabs/UI/ReactionSystem.prefab`・`ReactionCard.prefab`・`ReactionBubble.prefab` を直す。
+
 - develop では、ロビーと試合とポーズ画面の文字を **HarmonyOS Sans SC Black**（`UiFont.FindBlack`）にした。太字の指定は `UiFont.WithoutBold` で外す。頭の上の名前の影もやめた（`制作ログ.md` の 12/15）
 - 大槻さんのまだマージしていないブランチ `feature/code-built-ui-prefabs`（勝利演出・リアクション・ポインターのプレハブ化）は、**`MatchVictoryShowcase.cs` を作り直し、`ReactionUi.cs` を消している**。develop ではこの2つの文字を Black に変えたので、マージするとぶつかる
 - ぶつかったら自分で直さず、大槻さんに見せる。直すときは、**プレハブに保存した文字のフォントが Regular だと、勝利演出とリアクションだけ Regular に戻る**ので、Black（`Assets/Art/Title/HarmonyOS_Sans_SC_Black.ttf`）にするか、起動時に `UiFont.FindBlack` で入れ替える（`PauseMenu.ApplyBlackFont` と同じやり方）
@@ -902,3 +913,5 @@
 | 2026/12/15 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「画面ありのエディタを起動したら、マップの一覧にワープルームの行が勝手に増えた」を足した |
 | 2026/12/15 | Claude Code（依頼：小野田 喬） | 「うまくいったやり方」の先頭に「フォントが反映されていない所の探し方」を足した |
 | 2026/12/15 | Claude Code（依頼：小野田 喬） | 「次のAIへの伝言」の先頭に、文字を Black にしたことと `feature/code-built-ui-prefabs` をマージするときの注意を足した |
+| 2026/12/15 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「コードで組み立てていた画面を、プレハブに移すときの確かめ方」を足した |
+| 2026/12/15 | Claude Code（依頼：大槻 海斗） | 「Black にした」の注意書きに、マージが済んで解決したことと、勝利演出とリアクションのフォントはプレハブで決まることを足した |

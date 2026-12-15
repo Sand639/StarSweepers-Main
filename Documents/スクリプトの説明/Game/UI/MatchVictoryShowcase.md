@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | スクリプト | `StarSweepers/Assets/Scripts/Game/UI/MatchVictoryShowcase.cs`（演出）・`StarSweepers/Assets/Scripts/Game/UI/MatchVictoryShowcaseTester.cs`（検証シーン用） |
-| 付いている場所 | どこにも置いていない。試合では `SpaceJunkSession.VictoryShowcase.cs` が `PlayNew` で、検証シーン `Scenes/Test/MatchVictoryShowcaseTest.unity` では `MatchVictoryShowcaseTester` が作る |
+| 付いている場所 | プレハブ `Resources/MatchVictoryShowcase.prefab`。シーンには置いていない。試合では `SpaceJunkSession.VictoryShowcase.cs` が `PlayNew` で出し、検証シーン `Scenes/Test/MatchVictoryShowcaseTest.unity` では `MatchVictoryShowcaseTester` が出す |
 | 関係するドキュメント | `機能ドキュメント/勝利演出（メンバー紹介）.md`・`スクリプトの説明/Game/Match/SpaceJunkSession.md` |
 
 ## 何をするスクリプトか
@@ -14,9 +14,9 @@
 
 | 関数 | すること |
 | --- | --- |
-| `PlayNew(チーム, メンバー, 終わったとき)` | いまのシーンに新しく作って始める。シーンが切り替わると一緒に消える |
+| `PlayNew(チーム, メンバー, 終わったとき)` | プレハブを `Resources` から読み込み、いまのシーンに出して始める。シーンが切り替わると一緒に消える |
 | `CollectTeam(チーム)` | シーンにいる `SweeperPlayer` から、そのチームの人を参加番号の順に集める（ボットも入る） |
-| `Build` | 台・背景・明かり・カメラ・画面（名前の帯・WIN!・紙吹雪）を作り、体を写す（`CopyBody`） |
+| `Setup` | プレハブの部品を、チームの色・名前・人数に合わせる（台とカメラは `SetupStage`、画面は `SetupOverlay`、紙吹雪は `CreateConfetti`）。体もここで写す（`CopyBody`） |
 | `DrawAt(秒)` | **その時刻の見た目を全部決める。** `Update` はこれを呼ぶだけ。カメラ（`DrawCamera`）・体のジャンプ（`DrawMembers`）・名前の帯（`DrawCard`）・WIN!（`DrawWin`）・紙吹雪（`DrawConfetti`） |
 
 時刻の区切りは `MembersEnd`（紹介が終わる）・`FinaleStart`（WIN! が出る、その0.3秒後）・`TotalSeconds`（終わり）。
@@ -36,3 +36,4 @@
 | --- | --- | --- |
 | 2026/11/25 | Claude Code | 新規作成（大槻さんの依頼で勝利演出を試作したため） |
 | 2026/11/25 | Claude Code | Enter で飛ばす仕組み（`WasSkipped`）を書き足した |
+| 2026/12/15 | Claude Code（依頼：大槻 海斗） | プレハブにしたことに合わせて、付いている場所と流れの表を直した（`Build` → `Setup`） |

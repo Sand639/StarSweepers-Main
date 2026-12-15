@@ -19,7 +19,7 @@ using UnityEngine.UI;
 /// ふつうは **`ReactionSystem.prefab`** の中にある（<see cref="ReactionRelay"/> が選んだものを全員に知らせ、
 /// 画面の端に「名前＋スタンプ」を出す）。
 /// **Bubble** に、頭の上に出す係（プレイヤーに付けた <see cref="ReactionBubble"/>）を渡すと、頭の上にも出す（検証シーン用）。
-/// 円の見た目は再生したときにこのスクリプトが作るので、Canvas などを置く必要はない。
+/// 円の大きさ・並び・文字の置き場所は、プレハブの中の `ReactionWheelCanvas` で変える（ふだんは隠してある）。
 ///
 /// 開いている間は <see cref="IsOpen"/> が true になり、狙い（<see cref="PlayerAimController"/>）が止まる。
 /// 閉じたら、マウスカーソルを開く前の位置へ戻す。
@@ -71,21 +71,30 @@ public class ReactionWheel : MonoBehaviour
     [SerializeField] private float deadZone = 0.3f;
 
     [Header("見た目")]
-    [Tooltip("円の半径（1920x1080 の画面での大きさ）")]
-    [SerializeField] private float radius = 300f;
-
-    [Tooltip("区切りのすき間（度）")]
-    [SerializeField] private float gapDegrees = 2f;
-
     [SerializeField] private Color segmentColor = new Color(0.08f, 0.1f, 0.14f, 0.75f);
     [SerializeField] private Color selectedColor = new Color(1f, 1f, 1f, 0.35f);
 
-    private GameObject wheelRoot;
-    private RectTransform wheelRect;
-    private readonly Image[] segments = new Image[SegmentCount];
-    private readonly RectTransform[] iconRects = new RectTransform[SegmentCount];
-    private Text centerLabel;
-    private RectTransform pointerDot;
+    [Header("プレハブの中の部品")]
+    [Tooltip("円を出す画面（ReactionWheelCanvas）。開いている間だけ出す")]
+    [SerializeField] private GameObject wheelRoot;
+
+    [Tooltip("円。**この大きさの半分が円の半径**になる（選ぶ点の動く範囲もこれで決まる）")]
+    [SerializeField] private RectTransform wheelRect;
+
+    [Tooltip("8つの区切り。0 が真上で、時計回り")]
+    [SerializeField] private Image[] segments;
+
+    [Tooltip("8つのスタンプ。0 が真上で、時計回り。中身は再生したときに Entries から入る")]
+    [SerializeField] private ReactionStamp[] stamps;
+
+    [Tooltip("真ん中の文字")]
+    [SerializeField] private Text centerLabel;
+
+    [Tooltip("どの方向を選んでいるかを示す点")]
+    [SerializeField] private RectTransform pointerDot;
+
+    /// <summary>円の半径（1920x1080 の画面での大きさ）。</summary>
+    private float Radius => wheelRect.rect.width * 0.5f;
 
     private bool open;
     private float pressedAt = -1f;
@@ -102,7 +111,11 @@ public class ReactionWheel : MonoBehaviour
 
     private void Awake()
     {
-        BuildWheel();
+        for (int i = 0; i < SegmentCount && i < entries.Length; i++)
+        {
+            stamps[i].Show(entries[i]);
+        }
+
         wheelRoot.SetActive(false);
     }
 
@@ -263,7 +276,7 @@ public class ReactionWheel : MonoBehaviour
     /// </summary>
     private void MovePointer(Vector2 delta)
     {
-        pointer = Vector2.ClampMagnitude(pointer + delta * pointerSensitivity, radius);
+        pointer = Vector2.ClampMagnitude(pointer + delta * pointerSensitivity, Radius);
         SelectByPointer();
     }
 
@@ -278,7 +291,7 @@ public class ReactionWheel : MonoBehaviour
             return;
         }
 
-        pointer = stick.normalized * radius * 0.8f;
+        pointer = stick.normalized * Radius * 0.8f;
         SelectByPointer();
     }
 
@@ -287,7 +300,7 @@ public class ReactionWheel : MonoBehaviour
     {
         pointerDot.anchoredPosition = pointer;
 
-        if (pointer.magnitude < radius * deadZone)
+        if (pointer.magnitude < Radius * deadZone)
         {
             Select(-1);
             return;
@@ -308,7 +321,7 @@ public class ReactionWheel : MonoBehaviour
         {
             bool isSelected = i == selected;
             segments[i].color = isSelected ? selectedColor : segmentColor;
-            iconRects[i].localScale = Vector3.one * (isSelected ? 1.2f : 1f);
+            stamps[i].transform.localScale = Vector3.one * (isSelected ? 1.2f : 1f);
         }
 
         centerLabel.text = selected >= 0 ? entries[selected].Label : "リアクション";
@@ -319,93 +332,5 @@ public class ReactionWheel : MonoBehaviour
     {
         float t = Mathf.Clamp01((Time.unscaledTime - openedAt) / 0.1f);
         wheelRect.localScale = Vector3.one * Mathf.Lerp(0.85f, 1f, 1f - (1f - t) * (1f - t));
-    }
-
-    /// <summary>画面の真ん中に出す円（8つの区切り・アイコン・真ん中の文字・点）を作る。</summary>
-    private void BuildWheel()
-    {
-        wheelRoot = new GameObject("ReactionWheelCanvas", typeof(Canvas), typeof(CanvasScaler));
-        wheelRoot.transform.SetParent(transform, false);
-
-        Canvas canvas = wheelRoot.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 500;
-
-        CanvasScaler scaler = wheelRoot.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
-
-        GameObject wheel = new GameObject("Wheel", typeof(RectTransform));
-        wheel.transform.SetParent(wheelRoot.transform, false);
-        wheelRect = (RectTransform)wheel.transform;
-        ReactionUi.Center(wheelRect, Vector2.zero, radius * 2f);
-
-        float step = 360f / SegmentCount;
-        float fillDegrees = step - gapDegrees;
-
-        for (int i = 0; i < SegmentCount; i++)
-        {
-            // 丸の画像を「真上から時計回りに fillDegrees 度だけ」塗り、i 番目の向きへ回す。
-            // UI の回転はプラスが反時計回りなので、時計回りに回すときはマイナスにする
-            Image segment = ReactionUi.CreateImage($"Segment{i}", wheelRect, ReactionUi.CircleSprite, segmentColor);
-            segment.type = Image.Type.Filled;
-            segment.fillMethod = Image.FillMethod.Radial360;
-            segment.fillOrigin = (int)Image.Origin360.Top;
-            segment.fillClockwise = true;
-            segment.fillAmount = fillDegrees / 360f;
-            ReactionUi.Stretch(segment.rectTransform, 0f);
-            segment.rectTransform.localEulerAngles = new Vector3(0f, 0f, fillDegrees * 0.5f - i * step);
-            segments[i] = segment;
-        }
-
-        // 真ん中の穴（ここで離すと取り消し）
-        Image hole = ReactionUi.CreateImage("Center", wheelRect, ReactionUi.CircleSprite, new Color(0.02f, 0.03f, 0.05f, 0.9f));
-        ReactionUi.Center(hole.rectTransform, Vector2.zero, radius * 2f * 0.36f);
-
-        centerLabel = ReactionUi.CreateText("CenterLabel", wheelRect, 34, Color.white);
-        ReactionUi.Center(centerLabel.rectTransform, Vector2.zero, radius * 0.6f);
-
-        // 各項目のアイコン（色の丸＋文字。画像があれば画像）
-        float iconDistance = radius * 0.68f;
-        float iconDiameter = radius * 0.34f;
-        for (int i = 0; i < SegmentCount; i++)
-        {
-            float rad = i * step * Mathf.Deg2Rad;
-            Vector2 position = new Vector2(Mathf.Sin(rad), Mathf.Cos(rad)) * iconDistance;
-
-            GameObject item = new GameObject($"Item{i}", typeof(RectTransform));
-            item.transform.SetParent(wheelRect, false);
-            RectTransform itemRect = (RectTransform)item.transform;
-            ReactionUi.Center(itemRect, position, iconDiameter);
-            iconRects[i] = itemRect;
-
-            ReactionEntry entry = i < entries.Length ? entries[i] : null;
-            if (entry == null)
-            {
-                continue;
-            }
-
-            Image circle = ReactionUi.CreateImage("Circle", itemRect, ReactionUi.CircleSprite, entry.Color);
-            ReactionUi.Stretch(circle.rectTransform, 0f);
-
-            if (entry.Icon != null)
-            {
-                Image icon = ReactionUi.CreateImage("Icon", itemRect, entry.Icon, Color.white);
-                icon.preserveAspect = true;
-                ReactionUi.Stretch(icon.rectTransform, iconDiameter * 0.12f);
-            }
-            else
-            {
-                Text text = ReactionUi.CreateText("Label", itemRect, 22, Color.white);
-                ReactionUi.Stretch(text.rectTransform, 0f);
-                text.text = entry.Label;
-            }
-        }
-
-        // マウスで動かす点（どの方向を選んでいるかが分かるように）
-        Image dot = ReactionUi.CreateImage("Pointer", wheelRect, ReactionUi.CircleSprite, Color.white);
-        pointerDot = dot.rectTransform;
-        ReactionUi.Center(pointerDot, Vector2.zero, 18f);
     }
 }
