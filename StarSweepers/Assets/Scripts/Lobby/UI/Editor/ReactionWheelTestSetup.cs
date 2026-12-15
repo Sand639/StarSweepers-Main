@@ -7,7 +7,6 @@ using UnityEngine;
 ///
 /// | メニュー | すること |
 /// | --- | --- |
-/// | `Tools > StarSweepers > リアクション > プレハブを作る（無ければ）` | `Assets/Prefabs/UI/ReactionSystem.prefab` を作る。**あれば作り直さない** |
 /// | `Tools > StarSweepers > リアクション > 検証シーンを作り直す` | `Assets/Scenes/Test/ReactionWheelTest.unity` を作る（あれば上書き） |
 /// | `Tools > StarSweepers > リアクション > ロビーに置く（ゲームで試す）` | ロビーのシーンに `ReactionSystem` を1つ置いて保存する（もうあれば何もしない） |
 ///
@@ -16,17 +15,9 @@ using UnityEngine;
 public static class ReactionWheelTestSetup
 {
     private const string PrefabPath = "Assets/Prefabs/UI/ReactionSystem.prefab";
+    private const string BubblePrefabPath = "Assets/Prefabs/UI/ReactionBubble.prefab";
     private const string ScenePath = "Assets/Scenes/Test/ReactionWheelTest.unity";
     private const string LobbySceneName = "Lobby";
-
-    /// <summary>プレハブを作る。**すでにあれば作り直さない**（手で調整した値や画像が消えないように）。</summary>
-    [MenuItem("Tools/StarSweepers/リアクション/プレハブを作る（無ければ）")]
-    public static void CreatePrefabMenu()
-    {
-        GameObject prefab = GetOrCreatePrefab();
-        Selection.activeObject = prefab;
-        EditorGUIUtility.PingObject(prefab);
-    }
 
     /// <summary>
     /// 検証シーンを新しく作って保存する。床・光・仮のプレイヤー（カプセル）・後ろから見るカメラ・ReactionSystem を置く。
@@ -35,7 +26,7 @@ public static class ReactionWheelTestSetup
     [MenuItem("Tools/StarSweepers/リアクション/検証シーンを作り直す")]
     public static void CreateTestScene()
     {
-        GameObject prefab = GetOrCreatePrefab();
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
         {
             return;
@@ -61,7 +52,8 @@ public static class ReactionWheelTestSetup
         body.name = "Body";
         body.transform.SetParent(player.transform, false);
         body.transform.localPosition = new Vector3(0f, 1f, 0f);
-        ReactionBubble bubble = player.AddComponent<ReactionBubble>();
+        GameObject bubblePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(BubblePrefabPath);
+        ReactionBubble bubble = ((GameObject)PrefabUtility.InstantiatePrefab(bubblePrefab, player.transform)).GetComponent<ReactionBubble>();
 
         // ----- カメラ（プレイヤーの斜め後ろから） -----
         GameObject cameraObject = new GameObject("Main Camera");
@@ -98,7 +90,7 @@ public static class ReactionWheelTestSetup
     [MenuItem("Tools/StarSweepers/リアクション/ロビーに置く（ゲームで試す）")]
     public static void PlaceInLobby()
     {
-        GameObject prefab = GetOrCreatePrefab();
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
 
         string lobbyPath = FindScenePath(LobbySceneName);
         if (lobbyPath == null)
@@ -133,40 +125,6 @@ public static class ReactionWheelTestSetup
         Debug.Log($"ロビー（{lobbyPath}）に ReactionSystem を置きました。\n" +
                   "タイトルから遊び始めると、ロビーと試合中にマウスのホイール長押しでリアクションを出せます。" +
                   "使わないときは、ロビーの ReactionSystem のチェックを外してください。");
-    }
-
-    // ------------------------------------------------------------
-    // プレハブ
-    // ------------------------------------------------------------
-
-    /// <summary>
-    /// プレハブを作る（あればそれを返す）。1つのオブジェクトに、選ぶ円・画面の端の表示・通信の係を付ける。
-    /// </summary>
-    private static GameObject GetOrCreatePrefab()
-    {
-        GameObject existing = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
-        if (existing != null)
-        {
-            return existing;
-        }
-
-        GameObject root = new GameObject("ReactionSystem");
-        ReactionWheel wheel = root.AddComponent<ReactionWheel>();
-        ReactionFeed feed = root.AddComponent<ReactionFeed>();
-        ReactionRelay relay = root.AddComponent<ReactionRelay>();
-
-        // 項目は private なので、名前を指定して書き込む。
-        // ※ ReactionRelay の wheel・feed の名前を変えると、ここが null で落ちる
-        SerializedObject relaySerialized = new SerializedObject(relay);
-        relaySerialized.FindProperty("wheel").objectReferenceValue = wheel;
-        relaySerialized.FindProperty("feed").objectReferenceValue = feed;
-        relaySerialized.ApplyModifiedPropertiesWithoutUndo();
-
-        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
-        Object.DestroyImmediate(root);
-
-        Debug.Log($"リアクションのプレハブを作りました：{PrefabPath}");
-        return prefab;
     }
 
     private static void SetProperty(Object target, string propertyName, bool value)

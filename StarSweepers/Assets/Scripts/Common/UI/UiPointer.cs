@@ -24,28 +24,24 @@ using UnityEngine.UI;
 /// 見えないマウスは、画面が開いている間だけ作り、閉じたら消す（遊びの操作がマウスの位置を読み違えないように）。
 ///
 /// どのシーンにも置かなくてよい。**ゲームが始まると自動で1つ作られ、シーンをまたいで残る**
-/// （見た目の設定は `Resources/UiPointer.prefab`）。
+/// （絵・大きさ・色は `Resources/UiPointer.prefab` の中の Pointer の Image で変える）。
 /// </summary>
 [DefaultExecutionOrder(10000)]
 public class UiPointer : MonoBehaviour
 {
-    /// <summary>見た目の設定を入れたプレハブ（Resources フォルダ）。</summary>
+    /// <summary>ポインターの画面と絵を入れたプレハブ（Resources フォルダ）。</summary>
     public const string PrefabResourcePath = "UiPointer";
 
     [Header("見た目")]
-    [Tooltip("ポインターの絵（スコープレンズ）")]
-    [SerializeField] private Sprite pointerSprite;
+    [Tooltip("ポインターを描く画面（プレハブの中の PointerCanvas）。ほかのどの画面よりも手前に出す")]
+    [SerializeField] private Canvas canvas;
 
-    [Tooltip("ポインターの大きさ（画面の高さ 1080 のときのピクセル）")]
-    [Min(4f)]
-    [SerializeField] private float pointerSize = 56f;
+    [Tooltip("ポインターの絵（プレハブの中の Pointer）。絵・大きさ・色はこの Image で変える")]
+    [SerializeField] private Image pointerImage;
 
-    [Tooltip("ON：絵の形だけを使い、下の Pointer Color の一色で塗る（黒い絵でも白く出せる。暗い画面で見やすいように白にしてある）。" +
-             "OFF：絵の色のまま（Pointer Color を掛け合わせる）")]
+    [Tooltip("ON：絵の形だけを使い、Pointer の Image の色の一色で塗る（黒い絵でも白く出せる。暗い画面で見やすいように白にしてある）。" +
+             "OFF：絵の色のまま（Image の色を掛け合わせる）")]
     [SerializeField] private bool recolorSprite = true;
-
-    [Tooltip("ポインターの色")]
-    [SerializeField] private Color pointerColor = Color.white;
 
     [Header("コントローラー")]
     [Tooltip("右スティックを倒しきったときに、ポインターが1秒で動く量（画面の高さに対する割合）")]
@@ -125,10 +121,6 @@ public class UiPointer : MonoBehaviour
     private Vector2 lastSentPosition;
     private bool lastSentLeft;
 
-    private RectTransform pointerRect;
-    private Image pointerImage;
-    private Canvas canvas;
-
     /// <summary>
     /// **遊びの照準を地面に出した**ことを知らせる（<see cref="PlayerAimController"/> から毎フレーム呼ぶ）。
     /// 知らせがある間は、画面のポインターは出さず、右スティックは照準に使う。
@@ -167,8 +159,7 @@ public class UiPointer : MonoBehaviour
             return;
         }
 
-        GameObject prefab = Resources.Load<GameObject>(PrefabResourcePath);
-        GameObject created = prefab != null ? Instantiate(prefab) : new GameObject("UiPointer", typeof(UiPointer));
+        GameObject created = Instantiate(Resources.Load<GameObject>(PrefabResourcePath));
         created.name = "UiPointer";
         DontDestroyOnLoad(created);
     }
@@ -182,7 +173,13 @@ public class UiPointer : MonoBehaviour
         }
 
         Current = this;
-        BuildPointer();
+
+        if (recolorSprite)
+        {
+            pointerImage.sprite = MakeSilhouette(pointerImage.sprite);
+        }
+
+        pointerImage.enabled = false;
     }
 
     private void OnDestroy()
@@ -194,39 +191,6 @@ public class UiPointer : MonoBehaviour
         }
 
         RemoveVirtualMouse();
-    }
-
-    /// <summary>いちばん手前に描く画面と、ポインターの絵を作る。</summary>
-    private void BuildPointer()
-    {
-        GameObject canvasObject = new GameObject("PointerCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
-        canvasObject.transform.SetParent(transform, false);
-
-        canvas = canvasObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = short.MaxValue; // ほかのどの画面よりも手前
-
-        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 1f;
-
-        // GraphicRaycaster は付けない（ポインターの絵がクリックを横取りしないように）
-        GameObject imageObject = new GameObject("Pointer", typeof(RectTransform), typeof(Image));
-        imageObject.transform.SetParent(canvasObject.transform, false);
-
-        pointerRect = imageObject.GetComponent<RectTransform>();
-        pointerRect.anchorMin = Vector2.zero;
-        pointerRect.anchorMax = Vector2.zero;
-        pointerRect.pivot = new Vector2(0.5f, 0.5f);
-        pointerRect.sizeDelta = new Vector2(pointerSize, pointerSize);
-
-        pointerImage = imageObject.GetComponent<Image>();
-        pointerImage.sprite = recolorSprite && pointerSprite != null ? MakeSilhouette(pointerSprite) : pointerSprite;
-        pointerImage.color = pointerColor;
-        pointerImage.preserveAspect = true;
-        pointerImage.raycastTarget = false;
-        pointerImage.enabled = false;
     }
 
     /// <summary>
@@ -319,16 +283,14 @@ public class UiPointer : MonoBehaviour
         // 遊んでいる間でも、マウスが OnGUI の小さな枠（カメラの切り替えなど）の上にあるときは出す。
         // 枠からの知らせは描画（Repaint）のときにしか来ないので、2フレーム前の分まで有効にする
         bool overPanel = !usingStick && panelHoverFrame >= Time.frameCount - 2;
-        bool show = pointerSprite != null && !navigating && (!gameplayAim || overPanel);
+        bool show = !navigating && (!gameplayAim || overPanel);
 
         pointerImage.enabled = show;
         if (show)
         {
             // 画面の大きさに合わせて Canvas が拡大縮小されているので、ピクセルの位置をその倍率で割って置く
             float scale = canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
-            pointerRect.anchoredPosition = position / scale;
-            pointerRect.sizeDelta = new Vector2(pointerSize, pointerSize);
-            pointerImage.color = pointerColor;
+            pointerImage.rectTransform.anchoredPosition = position / scale;
         }
     }
 
