@@ -221,7 +221,7 @@
 - **同じフレームの中で、消してすぐ次を作って撮らない。** `Destroy` はフレームの終わりまで残るので、勝利演出の青と赤を続けて撮ったら、赤の画像に青の体が写り込み、「直す前と後で違う」ように見えた。1つずつ別に撮ったら一致した。
 - 画面なしの Unity が再生に入ったまま進まなかった。前からの注意（下の「ホスト役と参加者役の Unity…」の Error Pause）と同じ原因で、`EditorApplication.update` で毎回 `EditorApplication.isPaused = false` にしたら進んだ。
 - 大槻さんの PC の Unity は、いまは `D:/011_Unity/Editor/6000.3.14f1/Editor/Unity.exe`（`C:/Program Files/Unity/Hub/…` には無い）。
-- まだコードで組み立てている画面：ラウンドの始まりの文字（`SpaceJunkRoundIntro`・`SpaceJunkGoalFlyIntro`・`SpaceJunkLandingIntro` の `BuildOverlay`。Kyo さんも触ったファイルなので、大槻さんに確認してから）。
+- まだコードで組み立てている画面：ラウンドの始まりの文字（`SpaceJunkRoundIntro`・`SpaceJunkGoalFlyIntro`・`SpaceJunkLandingIntro` の `BuildOverlay`。Kyo さんも触ったファイル。**2026/12/15 に大槻さんに確認し、「今はしない」と決まった**ので、頼まれるまで触らない）。
 
 ### 画面ありのエディタを起動したら、マップの一覧に「ワープルーム」（STAGE_Diamond4）の行が勝手に1つ増えた（2026/12/15）
 
