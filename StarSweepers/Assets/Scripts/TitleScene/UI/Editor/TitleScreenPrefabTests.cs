@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>
 /// タイトル画面のプレハブに、**コードが頼りにしている印の付いた部品**がそろっているかを確かめる。
@@ -13,6 +14,47 @@ using UnityEngine;
 /// </summary>
 public class TitleScreenPrefabTests
 {
+    [Test]
+    public void OnlineMenu_ShowsHighlightWhenSelectedWithoutPointer()
+    {
+        TitleScreenTheme theme = null;
+        foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Title/NotebookThemes.asset"))
+        {
+            if (asset is TitleScreenTheme candidate && candidate.name == "OnlineMenu")
+            {
+                theme = candidate;
+                break;
+            }
+        }
+
+        Assert.That(theme, Is.Not.Null);
+        Assert.That(theme.buttonHover, Is.Not.Null);
+        var fixture = new GameObject("OnlineMenu", typeof(RectTransform), typeof(Image));
+        try
+        {
+            var image = fixture.GetComponent<Image>();
+            var button = fixture.AddComponent<TitleMenuButton>();
+            button.EditorSetup(TitleButtonAction.OpenMulti, image, null);
+            var serialized = new SerializedObject(button);
+            serialized.FindProperty("theme").objectReferenceValue = theme;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            button.OnSelect(null);
+            Assert.That(image.sprite, Is.EqualTo(theme.buttonHover));
+            Assert.That(image.color.a, Is.GreaterThan(0f));
+
+            button.OnDeselect(null);
+            Assert.That(image.color.a, Is.Zero);
+
+            button.SetSelectedLook(true);
+            Assert.That(image.sprite, Is.EqualTo(theme.buttonHover));
+        }
+        finally
+        {
+            Object.DestroyImmediate(fixture);
+        }
+    }
+
     /// <summary>プレハブを読み込む（開かずに読むだけ。書き換えはしない）。無ければ、そこでテストを失敗にする。</summary>
     private static GameObject LoadPrefab()
     {
