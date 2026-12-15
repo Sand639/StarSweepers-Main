@@ -130,11 +130,16 @@ public class SweeperNetPlayer : NetworkBehaviour
         return -1;
     }
 
-    /// <summary>画面に出す名前。</summary>
+    /// <summary>画面に出す名前。設定の「名前の匿名化」が ON なら「P1」「P2」…（参加の番号＋1。2026/12/15）。</summary>
     public string DisplayName
     {
         get
         {
+            if (GameSettings.AnonymizeNames && playerIndex.Value >= 0)
+            {
+                return $"P{playerIndex.Value + 1}";
+            }
+
             string generated = GetNameDatabase()?.GetName(NamePrefixIndex, NameConnectorIndex, NameSuffixIndex);
             return !string.IsNullOrEmpty(generated)
                 ? generated

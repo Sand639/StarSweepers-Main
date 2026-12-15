@@ -5,19 +5,29 @@ using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
-/// <summary>PauseMenu の「部品づくり（項目・スライダー・文字・画像）」（PauseMenu.cs から分けた部分）。</summary>
+/// <summary>PauseMenu の「部品づくり（項目・ボタン・スライダー・文字・画像）」（PauseMenu.cs から分けた部分）。</summary>
 public partial class PauseMenu
 {
-    /// <summary>押せる項目を1つ作る。マウスが重なったときの見せ方もここで付ける。</summary>
+    /// <summary>押せる項目を1つ作る（画面の真ん中の列、高さ y）。</summary>
     private void CreateMenuItem(Transform parent, string label, float y, UnityEngine.Events.UnityAction onClick)
+    {
+        CreateButton(parent, label, new Vector2(0f, y), new Vector2(ItemWidth, ItemHeight), onClick);
+    }
+
+    /// <summary>
+    /// 押せるボタンを1つ作る。位置は親の anchor（省略すると真ん中）からの距離。マウスが重なったときの見せ方もここで付ける。
+    /// 「▶」の印は、幅の広いボタンにだけ付ける（「＜」「＞」のような小さいボタンでは文字に重なるため）。
+    /// </summary>
+    private GameObject CreateButton(Transform parent, string label, Vector2 position, Vector2 size,
+        UnityEngine.Events.UnityAction onClick, Vector2? anchor = null)
     {
         GameObject item = CreateImage(label, parent, itemColor);
 
         RectTransform rect = item.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.sizeDelta = new Vector2(ItemWidth, ItemHeight);
-        rect.anchoredPosition = new Vector2(0f, y);
+        rect.anchorMin = anchor ?? new Vector2(0.5f, 0.5f);
+        rect.anchorMax = rect.anchorMin;
+        rect.sizeDelta = size;
+        rect.anchoredPosition = position;
 
         Button button = item.AddComponent<Button>();
         button.targetGraphic = item.GetComponent<Image>();
@@ -29,51 +39,38 @@ public partial class PauseMenu
         CreateText("Label", item.transform, label, fontSize);
 
         // マウスが重なったときに出る印
-        GameObject marker = CreateText("Marker", item.transform, "▶", fontSize);
-        RectTransform markerRect = marker.GetComponent<RectTransform>();
-        markerRect.anchorMin = new Vector2(0f, 0.5f);
-        markerRect.anchorMax = new Vector2(0f, 0.5f);
-        markerRect.sizeDelta = new Vector2(40f, ItemHeight);
-        markerRect.anchoredPosition = new Vector2(26f, 0f);
-        marker.SetActive(false);
+        GameObject marker = null;
+        if (size.x >= 200f)
+        {
+            marker = CreateText("Marker", item.transform, "▶", fontSize);
+            RectTransform markerRect = marker.GetComponent<RectTransform>();
+            markerRect.anchorMin = new Vector2(0f, 0.5f);
+            markerRect.anchorMax = new Vector2(0f, 0.5f);
+            markerRect.sizeDelta = new Vector2(40f, size.y);
+            markerRect.anchoredPosition = new Vector2(26f, 0f);
+            marker.SetActive(false);
+        }
 
         MenuHoverHighlight highlight = item.AddComponent<MenuHoverHighlight>();
         highlight.Setup(item.GetComponent<Image>(), itemColor, itemHoverColor, marker);
+
+        return item;
     }
 
-    /// <summary>設定用のスライダーを1本作る。</summary>
-    private void CreateSlider(Transform parent, string label, float y, float value,
-        float min, float max, UnityEngine.Events.UnityAction<float> onChanged)
+    /// <summary>設定用のつまみを1本作る（親の右端から position の位置。<see cref="BuildSettingsPage"/>）。</summary>
+    private Slider CreateSlider(Transform parent, Vector2 position, float min, float max,
+        UnityEngine.Events.UnityAction<float> onChanged)
     {
-        GameObject row = new GameObject(label, typeof(RectTransform));
-        row.transform.SetParent(parent, false);
-
-        RectTransform rowRect = row.GetComponent<RectTransform>();
-        rowRect.anchorMin = new Vector2(0.5f, 0.5f);
-        rowRect.anchorMax = new Vector2(0.5f, 0.5f);
-        rowRect.sizeDelta = new Vector2(ItemWidth, ItemHeight);
-        rowRect.anchoredPosition = new Vector2(0f, y);
-
-        // 横長の行の左に名前、右にスライダーを置く（どちらも行の端からの距離で位置を決める）
-        GameObject labelObject = CreateText("Label", row.transform, label, fontSize - 4);
-        RectTransform labelRect = labelObject.GetComponent<RectTransform>();
-        labelRect.anchorMin = new Vector2(0f, 0.5f);
-        labelRect.anchorMax = new Vector2(0f, 0.5f);
-        labelRect.sizeDelta = new Vector2(180f, ItemHeight);
-        labelRect.anchoredPosition = new Vector2(100f, 0f);
-        labelObject.GetComponent<Text>().alignment = TextAnchor.MiddleLeft;
-
-        // ----- スライダー本体 -----
         GameObject sliderObject = new GameObject("Slider", typeof(RectTransform), typeof(Slider));
-        sliderObject.transform.SetParent(row.transform, false);
+        sliderObject.transform.SetParent(parent, false);
 
         RectTransform sliderRect = sliderObject.GetComponent<RectTransform>();
         sliderRect.anchorMin = new Vector2(1f, 0.5f);
         sliderRect.anchorMax = new Vector2(1f, 0.5f);
-        sliderRect.sizeDelta = new Vector2(200f, 16f);
-        sliderRect.anchoredPosition = new Vector2(-110f, 0f);
+        sliderRect.sizeDelta = new Vector2(360f, 16f);
+        sliderRect.anchoredPosition = position;
 
-        GameObject background = CreateImage("Background", sliderObject.transform, itemColor);
+        GameObject background = CreateImage("Background", sliderObject.transform, new Color(1f, 1f, 1f, 0.25f));
         Stretch(background.GetComponent<RectTransform>());
 
         GameObject fillArea = new GameObject("Fill Area", typeof(RectTransform));
@@ -98,9 +95,9 @@ public partial class PauseMenu
         slider.minValue = min;
         slider.maxValue = max;
 
-        // 今の値を先に入れてから、変わったときの処理をつなぐ（逆だと、作っただけで保存が走る）
-        slider.value = value;
+        // 値は開いたときに入れる（SetValueWithoutNotify）。変わったときの処理だけつなぐ
         slider.onValueChanged.AddListener(onChanged);
+        return slider;
     }
 
     // ------------------------------------------------------------
