@@ -180,8 +180,15 @@ public partial class SpaceJunkSession
         List<string> candidates = new List<string>();
         string previous = currentMap.Value.ToString();
 
+        // **5キーの小窓で、この試合のステージを固定していれば、それ**（デバッグ用。2026/12/15）
+        if (StagePlanDebugSettings.TryGetStage(currentRound.Value, out string plannedStage) &&
+            SpaceJunkLobbyUI.IsSceneInBuildList(plannedStage))
+        {
+            Debug.LogWarning($"[JUNK] {currentRound.Value} 試合目は、5キーの小窓の固定で「{plannedStage}」にします。");
+            candidates.Add(plannedStage);
+        }
         // **1つに決めてあれば、毎ラウンドそのマップ**（2026/10/6）
-        if (!IsRandomMap)
+        else if (!IsRandomMap)
         {
             candidates.Add(FixedMap);
         }
