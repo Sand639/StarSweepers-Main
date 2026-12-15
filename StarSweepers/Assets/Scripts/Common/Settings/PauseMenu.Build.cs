@@ -110,98 +110,200 @@ public partial class PauseMenu
         BuildMainPage();
     }
 
+    // ------------------------------------------------------------
+    // 設定の画面（タイトル画面と同じタブと項目。2026/12/15）
+    // ------------------------------------------------------------
+
+    // 設定の画面の作り。1920x1080 を基準にした大きさ
+    private const float TabX = -620f;
+    private const float TabWidth = 300f;
+    private const float RowX = 180f;
+    private const float RowWidth = 1000f;
+    private const float SettingsTop = 300f;
+    private const float SettingsStep = 80f;
+
+    /// <summary>選んでいるタブの名前の色（ほかのタブは <see cref="textColor"/>）。</summary>
+    private static readonly Color SelectedTabColor = new Color(1f, 0.85f, 0.25f, 1f);
+
+    /// <summary>設定の行の下地の色（「＜」「＞」のボタンが見分けられるように、項目の色より暗くする）。</summary>
+    private static readonly Color SettingRowColor = new Color(0f, 0f, 0f, 0.45f);
+
     /// <summary>
-    /// 設定の画面の項目を並べる。y は画面の真ん中からの高さ（上が＋）。
-    /// 1段目（y＝90）から「項目の高さ＋すき間」（88）の何段ぶん下か（× 2f、× 3f …）で置いている。
-    /// ただし2本目のスライダーだけは、1段目から 96 下げた位置に直接置いている。
-    /// 項目を足すときは、下の「もどる」の段の数（× 6f）も1つ増やす。
+    /// 値の読み書き（タイトル画面と共通。解像度・画面モードの選びかけの値も持つ）。
+    /// 中で画面の大きさを調べるので、ここ（変数の初期値）では作れない。<see cref="BuildSettingsPage"/> で作る。
+    /// </summary>
+    private SettingValues settingValues;
+
+    /// <summary>タブごとの中身の入れ物。</summary>
+    private readonly System.Collections.Generic.Dictionary<SettingTab, GameObject> settingGroups =
+        new System.Collections.Generic.Dictionary<SettingTab, GameObject>();
+
+    /// <summary>タブのボタンの文字（選んでいるタブの色を変える）。</summary>
+    private readonly System.Collections.Generic.Dictionary<SettingTab, Text> settingTabLabels =
+        new System.Collections.Generic.Dictionary<SettingTab, Text>();
+
+    /// <summary>設定の行（今の値を出し直すため）。</summary>
+    private readonly System.Collections.Generic.List<SettingRow> settingRows =
+        new System.Collections.Generic.List<SettingRow>();
+
+    /// <summary>いま出しているタブ（閉じても覚えておく）。</summary>
+    private SettingTab settingTab = SettingTab.Sound;
+
+    /// <summary>設定の1行（何の設定か・値の文字・つまみ）。</summary>
+    private sealed class SettingRow
+    {
+        public TitleSettingKind Kind;
+        public Text Value;
+        public Slider Slider;
+    }
+
+    /// <summary>
+    /// 設定の画面を作る。左にタブ（サウンド／グラフィック／ゲーム全般／ゲームプレイ）と「もどる」、
+    /// 右に選んだタブの項目を上から並べる。項目は <see cref="SettingValues.Items"/> のとおり（タイトル画面と同じ）。
     /// </summary>
     private void BuildSettingsPage()
     {
-        CreateSlider(settingsPage.transform, "音量", 90f, GameSettings.Volume, 0f, 1f,
-            value => GameSettings.Volume = value);
+        settingValues = new SettingValues();
 
-        CreateSlider(settingsPage.transform, "マウス感度", 90f - 96f, GameSettings.MouseSensitivity, 0.2f, 3f,
-            value => GameSettings.MouseSensitivity = value);
+        // 見出しは、タブと項目の上へ
+        settingsPage.transform.Find("Title").GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 420f);
 
-        CreateMenuItem(settingsPage.transform, ControllerOperationLabel(), 90f - (ItemHeight + ItemGap) * 2f,
-            ToggleControllerOperation);
+        SettingTab[] tabs = { SettingTab.Sound, SettingTab.Graphics, SettingTab.General, SettingTab.Gameplay };
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            SettingTab target = tabs[i];
+            GameObject tabButton = CreateButton(settingsPage.transform, SettingValues.TabName(target),
+                new Vector2(TabX, SettingsTop - SettingsStep * i), new Vector2(TabWidth, ItemHeight), () => ShowSettingsTab(target));
+            settingTabLabels[target] = tabButton.transform.Find("Label").GetComponent<Text>();
 
-        CreateMenuItem(settingsPage.transform, AimReticleLabel(), 90f - (ItemHeight + ItemGap) * 3f,
-            ToggleAimReticle);
+            GameObject group = new GameObject(target + "Group", typeof(RectTransform));
+            group.transform.SetParent(settingsPage.transform, false);
+            Stretch(group.GetComponent<RectTransform>());
+            settingGroups[target] = group;
+        }
 
-        CreateMenuItem(settingsPage.transform, ThrowOperationLabel(), 90f - (ItemHeight + ItemGap) * 4f,
-            ToggleThrowOperation);
+        CreateButton(settingsPage.transform, "もどる", new Vector2(TabX, SettingsTop - SettingsStep * tabs.Length - 40f),
+            new Vector2(TabWidth, ItemHeight), () => ShowSettings(false));
 
-        // 「撃ち方：鞭／溜め」「光線の操作：いつもの／距離で変わる」の項目は 2026/11/18 にやめた。
-        // ロビーコンソールのプレイヤー挙動（ホストが全員ぶん決める。狙う・発射／引っ張る・投げる）に移した
+        foreach (SettingTab target in tabs)
+        {
+            float y = SettingsTop;
+            foreach (SettingValues.Item item in SettingValues.Items)
+            {
+                if (item.Tab != target)
+                {
+                    continue;
+                }
 
-        CreateMenuItem(settingsPage.transform, "もどる", 90f - (ItemHeight + ItemGap) * 5f,
-            () => ShowSettings(false));
+                settingRows.Add(CreateSettingRow(settingGroups[target].transform, item, y));
+                y -= SettingsStep;
+
+                // 解像度とスクリーンモードは「適用」を押したときに効く（タイトル画面と同じ）
+                if (item.Kind == TitleSettingKind.ScreenMode)
+                {
+                    CreateButton(settingGroups[target].transform, "解像度／スクリーンモードを適用", new Vector2(RowX, y),
+                        new Vector2(RowWidth, ItemHeight), () => settingValues.ApplyScreen());
+                    y -= SettingsStep;
+                }
+            }
+        }
     }
 
-    /// <summary>操作タイプの項目に出す文字（いまの設定を見せる）。</summary>
-    private static string ControllerOperationLabel()
+    /// <summary>設定の1行を作る。つまみの項目は「名前　値　━━●━━」、ほかは「名前　＜ 値 ＞」。</summary>
+    private SettingRow CreateSettingRow(Transform parent, SettingValues.Item item, float y)
     {
-        return GameSettings.ControllerOperation == ControllerOperationType.TypeB
-            ? "操作タイプ：タイプB"
-            : "操作タイプ：タイプA";
+        SettingRow row = new SettingRow { Kind = item.Kind };
+
+        GameObject background = CreateImage(item.Label, parent, SettingRowColor);
+        RectTransform rect = background.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(RowWidth, ItemHeight);
+        rect.anchoredPosition = new Vector2(RowX, y);
+
+        GameObject label = CreateText("Label", background.transform, item.Label, fontSize - 2);
+        PlaceInRow(label, 24f, 400f);
+        label.GetComponent<Text>().alignment = TextAnchor.MiddleLeft;
+
+        if (SettingValues.IsSlider(item.Kind))
+        {
+            GameObject value = CreateText("Value", background.transform, string.Empty, fontSize - 2);
+            PlaceInRow(value, 440f, 160f);
+            value.GetComponent<Text>().alignment = TextAnchor.MiddleRight;
+            row.Value = value.GetComponent<Text>();
+
+            SettingValues.SliderRange(item.Kind, out float min, out float max);
+            row.Slider = CreateSlider(background.transform, new Vector2(-200f, 0f), min, max, newValue =>
+            {
+                SettingValues.SetSliderValue(row.Kind, newValue);
+                RefreshSettingRow(row);
+            });
+        }
+        else
+        {
+            CreateButton(background.transform, "＜", new Vector2(-470f, 0f), new Vector2(64f, 52f), () =>
+            {
+                settingValues.Step(row.Kind, -1);
+                RefreshSettingRow(row);
+            }, new Vector2(1f, 0.5f));
+
+            GameObject value = CreateText("Value", background.transform, string.Empty, fontSize - 2);
+            PlaceInRow(value, RowWidth - 425f, 340f);
+            row.Value = value.GetComponent<Text>();
+
+            CreateButton(background.transform, "＞", new Vector2(-40f, 0f), new Vector2(64f, 52f), () =>
+            {
+                settingValues.Step(row.Kind, 1);
+                RefreshSettingRow(row);
+            }, new Vector2(1f, 0.5f));
+        }
+
+        return row;
     }
 
-    /// <summary>操作タイプを A ⇔ B に切り替えて保存し、項目の文字を新しくする。</summary>
-    private void ToggleControllerOperation()
+    /// <summary>行の中の文字を、行の左端から left の位置に、幅 width で置く。</summary>
+    private static void PlaceInRow(GameObject textObject, float left, float width)
     {
-        GameSettings.ControllerOperation = GameSettings.ControllerOperation == ControllerOperationType.TypeA
-            ? ControllerOperationType.TypeB
-            : ControllerOperationType.TypeA;
-        BuildSettingsPageRefresh();
+        RectTransform rect = textObject.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0f, 0.5f);
+        rect.anchorMax = new Vector2(0f, 0.5f);
+        rect.pivot = new Vector2(0f, 0.5f);
+        rect.sizeDelta = new Vector2(width, ItemHeight);
+        rect.anchoredPosition = new Vector2(left, 0f);
     }
 
-    /// <summary>レティクルの項目に出す文字（いまの設定を見せる）。</summary>
-    private static string AimReticleLabel()
+    /// <summary>タブを切り替え、そのタブの行を今の値で出し直す。</summary>
+    private void ShowSettingsTab(SettingTab tab)
     {
-        return GameSettings.AimReticle == AimReticleType.TypeB
-            ? "レティクル：タイプB"
-            : "レティクル：タイプA";
+        settingTab = tab;
+
+        foreach (System.Collections.Generic.KeyValuePair<SettingTab, GameObject> pair in settingGroups)
+        {
+            pair.Value.SetActive(pair.Key == tab);
+        }
+
+        foreach (System.Collections.Generic.KeyValuePair<SettingTab, Text> pair in settingTabLabels)
+        {
+            pair.Value.color = pair.Key == tab ? SelectedTabColor : textColor;
+        }
+
+        // まだ「適用」していない解像度・画面モードの選択は、今の画面の値に戻る（タイトル画面と同じ）
+        settingValues.ResetPendingScreen();
+
+        foreach (SettingRow row in settingRows)
+        {
+            RefreshSettingRow(row);
+        }
     }
 
-    /// <summary>レティクルを A ⇔ B に切り替えて保存し、項目の文字を新しくする。</summary>
-    private void ToggleAimReticle()
+    /// <summary>設定の1行に、今の値を出す。</summary>
+    private void RefreshSettingRow(SettingRow row)
     {
-        GameSettings.AimReticle = GameSettings.AimReticle == AimReticleType.TypeA
-            ? AimReticleType.TypeB
-            : AimReticleType.TypeA;
-        BuildSettingsPageRefresh();
-    }
+        row.Value.text = settingValues.Text(row.Kind);
 
-    /// <summary>投げ方の項目に出す文字（いまの設定を見せる）。</summary>
-    private static string ThrowOperationLabel()
-    {
-        return GameSettings.ThrowOperation == ThrowOperationType.OneButton
-            ? "投げ方：ZRワンボタン"
-            : "投げ方：左右で使い分け";
-    }
-
-    // 投げ方の切り替え（宇宙ごみ式のプレイヤーだけに効く。2026/10/15）
-    private void ToggleThrowOperation()
-    {
-        GameSettings.ThrowOperation = GameSettings.ThrowOperation == ThrowOperationType.TwoButtons
-            ? ThrowOperationType.OneButton
-            : ThrowOperationType.TwoButtons;
-        BuildSettingsPageRefresh();
-    }
-
-    // 表示中の設定ページを作り直し、切り替えた値をすぐに見せる。
-    private void BuildSettingsPageRefresh()
-    {
-        // Destroy はフレームの終わりに消えるので、先に隠して、新しい画面と重ならないようにする（RebuildMainPage と同じ）
-        settingsPage.SetActive(false);
-        Destroy(settingsPage);
-        settingsPage = CreatePage("SettingsPage", "設定");
-        BuildSettingsPage();
-        settingsPage.SetActive(true);
-
-        // 作り直したので、コントローラーの選択は一番上（音量）に戻る
-        SelectFirstForGamepad(settingsPage);
+        if (row.Slider != null)
+        {
+            row.Slider.SetValueWithoutNotify(SettingValues.SliderValue(row.Kind));
+        }
     }
 }
