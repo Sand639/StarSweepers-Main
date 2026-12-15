@@ -67,8 +67,13 @@ public class SweeperRespawnEffect : MonoBehaviour
     {
         public Renderer source;
         public Renderer copy;
-        public bool sourceWasEnabled;
+
+        /// <summary>元の部品の輪郭線の写し（<see cref="SweeperBodyOutline"/>）。演出中は一緒に描かない。</summary>
+        public readonly List<Renderer> outlines = new List<Renderer>();
     }
+
+    // 隠しているか（本物の体の描画を止めて、写しを出しているか）
+    private bool bodyHidden;
 
     private readonly List<BodyCopy> copies = new List<BodyCopy>();
     private bool copiesBuilt;
@@ -97,8 +102,11 @@ public class SweeperRespawnEffect : MonoBehaviour
     /// <summary>いま演出中か。</summary>
     public bool IsPlaying => playing;
 
-    /// <summary>いま頭の上に出している数字（出していなければ空）。テスト用。</summary>
-    public string CountdownText => countdown != null && countdown.gameObject.activeSelf ? countdown.text : string.Empty;
+    /// <summary>
+    /// いま頭の上に出している数字（演出中でなければ 0）。テスト用。
+    /// 画面の外・結果画面の間は、数字が決まっていても文字は隠している。
+    /// </summary>
+    public int CountdownNumber => playing ? shownNumber : 0;
 
     /// <summary>この体の演出の部品を返す（無ければ付ける）。</summary>
     public static SweeperRespawnEffect For(Component body)
@@ -136,17 +144,28 @@ public class SweeperRespawnEffect : MonoBehaviour
         revealed = false;
         shownNumber = -1;
 
-        // 本物の体を隠し、ホログラムの写しを出す（輪郭線の写しは、元が隠れると一緒に隠れる）
+        // 本物の体（と輪郭線）の描画を止め、ホログラムの写しを出す。
+        // enabled ではなく forceRenderingOff で止める（アニメーションが体や銃の enabled を毎フレーム書き戻すため）
         foreach (BodyCopy entry in copies)
         {
             if (entry.source == null || entry.copy == null)
             {
                 continue;
             }
-            entry.sourceWasEnabled = entry.source.enabled;
-            entry.source.enabled = false;
-            entry.copy.enabled = entry.sourceWasEnabled;
+
+            entry.outlines.Clear();
+            foreach (Transform child in entry.source.transform)
+            {
+                Renderer helper = child.GetComponent<Renderer>();
+                if (helper != null && (child.name == "BodyOutline" || child.name == "BodyOutlineMask"))
+                {
+                    entry.outlines.Add(helper);
+                }
+            }
+
+            SetBodyRendering(entry, false);
         }
+        bodyHidden = true;
 
         padRoot.gameObject.SetActive(true);
         Apply(0f);
@@ -256,10 +275,21 @@ public class SweeperRespawnEffect : MonoBehaviour
         float clip = Mathf.Lerp(feet - 0.02f, feet + bodyHeight + 0.05f, build);
         foreach (BodyCopy entry in copies)
         {
-            if (entry.copy != null)
+            if (entry.copy == null || entry.source == null)
             {
-                SetPart(entry.copy, 0f, 1f, time, clip);
+                continue;
             }
+
+            // 銃のように、アニメーションで出たり消えたりする部品は、写しも同じに合わせる
+            if (bodyHidden)
+            {
+                bool shown = entry.source.enabled && entry.source.gameObject.activeInHierarchy;
+                if (entry.copy.enabled != shown)
+                {
+                    entry.copy.enabled = shown;
+                }
+            }
+            SetPart(entry.copy, 0f, 1f, time, clip);
         }
 
         // 走査の輪：描いている高さに浮かぶ。生まれ終わったら広がって消える
@@ -501,16 +531,35 @@ public class SweeperRespawnEffect : MonoBehaviour
 
     private void RestoreBody()
     {
+        if (!bodyHidden)
+        {
+            return;
+        }
+
+        bodyHidden = false;
         foreach (BodyCopy entry in copies)
         {
-            if (entry.copy != null && entry.copy.enabled)
+            SetBodyRendering(entry, true);
+        }
+    }
+
+    /// <summary>本物の体（と輪郭線）を描く／止める。止めている間はホログラムの写しを出す。</summary>
+    private static void SetBodyRendering(BodyCopy entry, bool real)
+    {
+        if (entry.source != null)
+        {
+            entry.source.forceRenderingOff = !real;
+        }
+        foreach (Renderer outline in entry.outlines)
+        {
+            if (outline != null)
             {
-                entry.copy.enabled = false;
-                if (entry.source != null)
-                {
-                    entry.source.enabled = entry.sourceWasEnabled;
-                }
+                outline.forceRenderingOff = !real;
             }
+        }
+        if (entry.copy != null)
+        {
+            entry.copy.enabled = !real && entry.source != null && entry.source.enabled;
         }
     }
 

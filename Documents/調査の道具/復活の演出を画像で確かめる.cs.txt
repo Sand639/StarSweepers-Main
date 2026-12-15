@@ -1,0 +1,95 @@
+// 【一時的に置いて使う。コミットしない】復活の演出（ホログラムの台・下から生まれる体）を、何枚かの画像に撮る（2026/12/15・小野田さんの PC で使った）。
+// 使い方：拡張子を .cs にして Assets/Scripts/Game/Player/Editor/ に置き、OutDir を自分の作業用フォルダに直して、
+//   Unity.exe -batchmode -projectPath <StarSweepers> -runTests -testPlatform EditMode -testFilter TempRespawnShot -testResults <出力>\shot.xml -logFile <出力>\shot.log
+// を動かす（画面なしで撮れる。カメラを RenderTexture に描いて保存するため。頭の上の数字は画面に重ねる文字なので写らない）。2分ほど。あとで .cs と .cs.meta を消すこと。
+using System.Collections;
+using System.IO;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+public class TempRespawnShot
+{
+    private const string OutDir = "C:/（自分の作業用フォルダ）/";
+
+    [UnityTest]
+    public IEnumerator Shoot()
+    {
+        yield return new EnterPlayMode();
+
+        GameObject lightObject = new GameObject("Light");
+        Light light = lightObject.AddComponent<Light>();
+        light.type = LightType.Directional;
+        lightObject.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+
+        GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        ground.transform.position = new Vector3(0f, -0.5f, 0f);
+        ground.transform.localScale = new Vector3(12f, 1f, 12f);
+        ground.GetComponent<Renderer>().material.color = new Color(0.28f, 0.3f, 0.36f);
+
+        GameObject cameraObject = new GameObject("ShotCamera") { tag = "MainCamera" };
+        Camera camera = cameraObject.AddComponent<Camera>();
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color(0.02f, 0.03f, 0.08f);
+        camera.fieldOfView = 35f;
+        camera.transform.position = new Vector3(0f, 4.2f, -5.2f);
+        camera.transform.LookAt(new Vector3(0f, 0.7f, 0f));
+
+        GameObject player = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player/SweeperPlayer.prefab"), Vector3.zero, Quaternion.Euler(0f, 180f, 0f));
+        player.GetComponent<SweeperMover>().enabled = false;
+        Animator animator = player.GetComponentInChildren<Animator>();
+        if (animator != null) animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        // シェーダーの準備で止まらないよう、一度描いておく
+        Capture(camera, null);
+        yield return Wait(3f);
+        Capture(camera, "respawn_0_before.png");
+
+        float duration = 2f;
+        SpaceJunkPlayerSetup.PlayRespawnVisuals(player.GetComponent<SpaceJunkPlayerSetup>(), duration, 2f);
+        Capture(camera, null);
+        float start = Time.time;
+
+        float[] marks = { 0.12f, 0.35f, 0.55f, 0.75f, 0.92f, 1.35f };
+        for (int i = 0; i < marks.Length; i++)
+        {
+            while (Time.time - start < marks[i] * duration) yield return null;
+            Capture(camera, $"respawn_{i + 1}_{marks[i]:F2}.png");
+            if (i == 1) foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) Debug.Log($"[RESPAWNSHOT] R {r.GetType().Name} {r.name} parent={r.transform.parent?.name} enabled={r.enabled} active={r.gameObject.activeInHierarchy} mats={string.Join(",", System.Array.ConvertAll(r.sharedMaterials, m => m != null ? m.name : "null"))}");
+            Debug.Log($"[RESPAWNSHOT] {marks[i]:F2} number={player.GetComponent<SweeperRespawnEffect>().CountdownNumber} invincible={player.GetComponent<PlayerStun>().IsRespawnInvincible}");
+        }
+
+        Object.Destroy(player);
+        Object.Destroy(cameraObject);
+        Object.Destroy(ground);
+        Object.Destroy(lightObject);
+        yield return new ExitPlayMode();
+        Assert.Pass();
+    }
+
+    private static void Capture(Camera camera, string file)
+    {
+        RenderTexture rt = new RenderTexture(960, 640, 24);
+        camera.targetTexture = rt;
+        camera.Render();
+        if (file != null)
+        {
+            RenderTexture.active = rt;
+            Texture2D tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+            tex.Apply();
+            File.WriteAllBytes(OutDir + file, tex.EncodeToPNG());
+            RenderTexture.active = null;
+            Object.DestroyImmediate(tex);
+        }
+        camera.targetTexture = null;
+        Object.DestroyImmediate(rt);
+    }
+
+    private static IEnumerator Wait(float seconds)
+    {
+        float until = Time.realtimeSinceStartup + seconds;
+        while (Time.realtimeSinceStartup < until) yield return null;
+    }
+}
