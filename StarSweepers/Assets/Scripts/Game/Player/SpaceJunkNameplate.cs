@@ -203,7 +203,7 @@ public class SpaceJunkNameplate : MonoBehaviour
         rect.sizeDelta = new Vector2(600f, fontSize * 1.5f);
 
         Text label = textObject.GetComponent<Text>();
-        label.font = UiFont.Find(fontSize);
+        label.font = UiFont.FindBlack(fontSize);
         label.fontSize = fontSize;
         label.alignment = TextAnchor.LowerCenter;
         label.horizontalOverflow = HorizontalWrapMode.Overflow;

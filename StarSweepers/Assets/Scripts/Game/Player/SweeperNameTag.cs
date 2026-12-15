@@ -37,7 +37,7 @@ public class SweeperNameTag : MonoBehaviour
 
     private void Awake()
     {
-        Font font = UiFont.Find(fontSize);
+        Font font = UiFont.FindBlack(fontSize);
 
         visual = new GameObject("NameTagVisual").transform;
         visual.SetParent(transform, false);

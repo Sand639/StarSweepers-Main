@@ -72,9 +72,8 @@ public static class ReactionUi
         GameObject go = new GameObject(name, typeof(RectTransform), typeof(Text));
         go.transform.SetParent(parent, false);
         Text text = go.GetComponent<Text>();
-        text.font = UiFont.Find(fontSize);
+        text.font = UiFont.FindBlack(fontSize);
         text.fontSize = fontSize;
-        text.fontStyle = FontStyle.Bold;
         text.color = color;
         text.alignment = TextAnchor.MiddleCenter;
         text.horizontalOverflow = HorizontalWrapMode.Overflow;

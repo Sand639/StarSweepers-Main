@@ -165,10 +165,11 @@ public partial class SpaceJunkLobbyScreen : MonoBehaviour
         if (useOsJapaneseFont)
         {
             // 32 は文字の大きさの基準（この大きさで字を作る）
-            font = UiFont.Find(32);
+            font = UiFont.FindBlack(32);
             foreach (Text text in GetComponentsInChildren<Text>(true))
             {
                 text.font = font;
+                text.fontStyle = UiFont.WithoutBold(text.fontStyle);
             }
         }
 

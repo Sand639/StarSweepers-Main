@@ -15,6 +15,7 @@ using UnityEngine.TextCore.LowLevel;
 /// フォントのファイルが見つからないときだけ、前と同じようにパソコンのフォントを借りる。
 ///
 /// **太い字の HarmonyOS Sans SC Black は <see cref="FindBlack"/>（TextMeshPro には <see cref="ApplyBlack"/>）で使う**（2026/12/15）。
+/// ロビーと試合の画面の文字は、いまは全部 Black（小野田さんの依頼）。<see cref="Find"/>（Regular）を使っているのはタイトルの予備の画面だけ。
 /// 置き場は `Assets/Resources/UiFontLibrary.asset`（タイトルと同じ `Assets/Art/Title/HarmonyOS_Sans_SC_Black.ttf` を指している）。
 ///
 /// ライセンス（HarmonyOS Sans Fonts License Agreement）の文書は `Assets/Resources/HarmonyOS_Sans_LICENSE.txt`。
@@ -105,6 +106,19 @@ public static class UiFont
         }
 
         return black != null ? black : Find(size);
+    }
+
+    /// <summary>
+    /// 太字の指定を外す（Black はもう太いので、太字にすると Unity が無理に太らせてつぶれる）。斜体は残す。
+    /// </summary>
+    public static FontStyle WithoutBold(FontStyle style)
+    {
+        switch (style)
+        {
+            case FontStyle.Bold: return FontStyle.Normal;
+            case FontStyle.BoldAndItalic: return FontStyle.Italic;
+            default: return style;
+        }
     }
 
     /// <summary>
