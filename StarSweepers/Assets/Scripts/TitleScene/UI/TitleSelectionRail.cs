@@ -17,7 +17,8 @@ public sealed class TitleSelectionRail
         image.gameObject.layer = buttons[0].gameObject.layer;
         indicator = image.rectTransform;
         indicator.SetParent(buttons[0].transform.parent, false);
-        indicator.SetAsFirstSibling();
+        // 行の背景より手前、ボタンの文字より奥に置く。
+        indicator.SetSiblingIndex(buttons[0].transform.GetSiblingIndex());
         image.raycastTarget = false;
         foreach (TitleMenuButton button in buttons)
         {

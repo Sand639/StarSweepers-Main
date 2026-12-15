@@ -25,9 +25,11 @@ public class TitleTablet
 
     /// <summary>右下の操作の案内（タブレットの画面ごとにある）。</summary>
     private readonly List<Text> hints = new List<Text>();
+    private readonly TitleTabletHint[] iconHints;
 
     /// <summary>案内に今出しているのがコントローラー用か（null はまだ出していない）。</summary>
     private bool? hintForGamepad;
+    private bool hintForPlayStation;
 
     /// <summary>タブレットが開いているか。</summary>
     public bool IsOpen { get; private set; }
@@ -37,6 +39,7 @@ public class TitleTablet
     public TitleTablet(GameObject root)
     {
         presentation = root.GetComponent<StarSweepersTitlePresentation>();
+        iconHints = root.GetComponentsInChildren<TitleTabletHint>(true);
         foreach (TitlePart part in root.GetComponentsInChildren<TitlePart>(true))
         {
             Text text = part.GetComponent<Text>();
@@ -171,13 +174,19 @@ public class TitleTablet
     private void UpdateHints()
     {
         bool gamepad = UiPointer.LastInputWasGamepad && Gamepad.current != null;
-        if (hintForGamepad == gamepad)
+        bool playStation = gamepad && Gamepad.current is DualShockGamepad;
+        if (hintForGamepad == gamepad && hintForPlayStation == playStation)
         {
             return;
         }
 
         hintForGamepad = gamepad;
-        bool playStation = Gamepad.current is DualShockGamepad;
+        hintForPlayStation = playStation;
+        foreach (TitleTabletHint hint in iconHints)
+        {
+            hint.SetInput(gamepad, playStation);
+        }
+
         string text = !gamepad ? "<b>Esc</b>　戻る"
             : playStation ? "<b>×</b>　確認　　<b>○</b>　戻る"
             : "<b>A</b>　確認　　<b>B</b>　戻る";

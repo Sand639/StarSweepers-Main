@@ -146,7 +146,9 @@ public class TitleCreateRoom
         namedRoomSubmit.interactable = !string.IsNullOrWhiteSpace(inputs.ServerName);
         if (submitAppearance != null)
         {
-            submitAppearance.alpha = namedRoomSubmit.interactable ? 1f : 0.55f;
+            bool hasDisabledSprite = namedRoomSubmit.transition == Selectable.Transition.SpriteSwap &&
+                namedRoomSubmit.spriteState.disabledSprite != null;
+            submitAppearance.alpha = namedRoomSubmit.interactable || hasDisabledSprite ? 1f : 0.55f;
         }
     }
 

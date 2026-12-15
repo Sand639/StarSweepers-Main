@@ -24,6 +24,7 @@
 | `TitleParts.cs` | 部品（印の付いた物）を探して、文字・出し入れ・選ばれた見た目を変える補助。コントローラーで項目を選ぶ補助 | `Object`・`SetText`・`SetActive`・`SetSelectedLook`・`SelectForGamepad` |
 | `TitleInputFields.cs` | 入力欄（サーバーの名前・パスワード・部屋番号）の値を持ち、欄とつなぐ。文字数の表示 | `Refresh` |
 | `TitleTablet.cs` | 右から出てくるタブレットの枠と、右下の操作の案内 | `Show`・`Update` |
+| `TitleTabletHint.cs` | ノートに保存した確認・戻るの画像と、キー名の表示を入力機器に合わせる | `SetInput` |
 | `StarSweepersTitlePresentation.cs` | `StarSweepersTitle` シーンに保存したキーホルダーと3体のロボットを動かす | `Awake`・`PlayEntranceSwing`・`PlayRetractionSwing` |
 | `TitleCreateRoom.cs` | 部屋を作る（人数・□パブリック □プライベート □LAN・作成） | `Refresh`・`Create` |
 | `TitleRoomList.cs` | 部屋を探す（LAN・公開・フレンドの部屋の一覧、部屋番号の検索、■のチェック） | `Open`・`Update` |
@@ -125,10 +126,14 @@ TitleScreen ─┬→ TitleCreateRoom ──┐
 ## 部屋作成の滑る下地（2026/11/27）
 
 - `TitleCreateRoom` の `connectionRail` と `playersRail` がそれぞれ接続方法と人数の行を管理する。新デザインの作成ボタンがある画面だけで作る。
-- `TitleSelectionRail.cs` は指定した Action のボタンが同じ親の下にそろっていることを確認し、文字より奥に `SelectionRail` の Image を再生時に作る。画像はボタンの既存テーマから読み、クリックは受け取らない。
+- `TitleSelectionRail.cs` は指定した Action のボタンが同じ親の下にそろっていることを確認し、行の背景より手前、文字より奥に `SelectionRail` の Image を再生時に作る。画像はそれぞれの行のテーマから読み、クリックは受け取らない。
 - `TitleMenuButton` の `selectionRail` が共通の下地への参照を持つ。元の背景は透明にしてクリック領域を残し、`SetSelectedLook(true)` で下地の行き先を知らせる。ポインターを重ねるだけでは下地を動かさない。
 - `TitleScreen.Update` → `TitleCreateRoom.Update` → 各下地の `Update` で、ゲーム速度に影響されない時間で移動する。`TitleSelectionRail` の `target`・`start`・`elapsed` が行き先・移動開始位置・経過時間を持つ。連打は現在位置から再開し、非表示中は選択位置へそろえる。
-- シーンとプレハブの保存内容は変更していない。旧画面は従来どおりの見た目を使う。
+- `StarSweepersTitle` の作成ボタンは Unity のボタンに画像を設定し、部屋名が空のときは `TitleCreateRoom.RefreshSubmit` が押せない状態にする。専用の画像を持つボタンでは、グループ全体を薄くする処理を省く。
+
+## ノートの操作案内
+
+`TitleTablet` の `iconHints` に現在のシーンの案内を集める。入力機器が変わると、`hintForGamepad` と `hintForPlayStation` で前回の表示と比べ、`TitleTabletHint` の `confirmIcon`・`backIcon` と `confirmKey`・`backKey` を切り替える。操作名の文字と位置はシーンに保存する。
 
 ## 変更ログ
 
@@ -143,3 +148,4 @@ TitleScreen ─┬→ TitleCreateRoom ──┐
 | 2026/11/26 | Claude Code（依頼：ソウホイチョン） | 部屋を作るの部品を新デザインに組み替え、公開のしかたの行を出さないようにした（TitleCreateRoom） |
 | 2026/11/27 | Codex（依頼：ソウホイチョン） | 部屋作成の接続方法と人数の選択を、金色の下地が滑る表示にした。C# コンパイル確認済み、再生確認は未実施。シーン・プレハブの変更なし |
 | 2026/11/27 | Codex（依頼：ソウホイチョン） | 現在の起動・検証先を新しい StarSweepersTitle に更新 |
+| 2026/12/15 | Codex（依頼：ソウホイチョン） | 入力機器別の操作案内と、部屋を作る画面の専用画像の設定方法を追加 |

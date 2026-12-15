@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
@@ -52,6 +54,53 @@ public class TitleScreenPrefabTests
         finally
         {
             Object.DestroyImmediate(fixture);
+        }
+    }
+
+    [Test]
+    public void TitleScene_UsesSeparateNotebookLabelsAndRoomButtonSprites()
+    {
+        const string scenePath = "Assets/Scenes/MainLoop/StarSweepersTitle.unity";
+        Scene scene = SceneManager.GetSceneByPath(scenePath);
+        bool openedHere = !scene.isLoaded;
+        if (openedHere)
+        {
+            scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+        }
+
+        try
+        {
+            TitleScreen title = null;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                title = root.GetComponentInChildren<TitleScreen>(true);
+                if (title != null) break;
+            }
+
+            Assert.That(title, Is.Not.Null);
+            Assert.That(title.GetComponentsInChildren<TitleTabletHint>(true).Length, Is.EqualTo(3));
+            int tags = 0;
+            foreach (Text text in title.GetComponentsInChildren<Text>(true))
+            {
+                if (text.gameObject.name != "TagLabel") continue;
+                Assert.That(text.text, Is.EqualTo("オンライン対戦"));
+                Assert.That(text.font, Is.Not.Null);
+                tags++;
+            }
+            Assert.That(tags, Is.EqualTo(3));
+
+            var parts = new TitleParts(title.gameObject);
+            Button submit = parts.Component<Button>(TitlePartRole.CreateRoomButton);
+            Assert.That(submit, Is.Not.Null);
+            Assert.That(submit.transition, Is.EqualTo(Selectable.Transition.SpriteSwap));
+            Assert.That(((Image)submit.targetGraphic).sprite.name, Is.EqualTo("CreateRoomNormal"));
+            Assert.That(submit.spriteState.disabledSprite.name, Is.EqualTo("CreateRoomDisabled"));
+            Assert.That(submit.spriteState.pressedSprite, Is.EqualTo(submit.spriteState.disabledSprite));
+            Assert.That(submit.spriteState.selectedSprite.name, Is.EqualTo("CreateRoomSelected"));
+        }
+        finally
+        {
+            if (openedHere) EditorSceneManager.CloseScene(scene, true);
         }
     }
 
