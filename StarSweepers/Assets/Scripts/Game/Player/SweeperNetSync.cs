@@ -84,6 +84,15 @@ public class SweeperNetSync : NetworkBehaviour
     private readonly NetworkVariable<bool> pullReversed = new NetworkVariable<bool>(
         false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
+    /// <summary>
+    /// **復活して動けるようになる時刻（ホストの時計）。0 は復活していない／途中でやめた（2026/12/15）。**
+    /// 本人のPCで復活が始まったら書く。ほかの人のPCでは、これを見てホログラムの台・頭の上の数字・無敵の点滅を出す。
+    /// </summary>
+    private readonly NetworkVariable<double> respawnUntil = new NetworkVariable<double>(
+        0d, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+    private SpaceJunkPlayerSetup setup;
+
     /// <summary>歩く速さを配る刻み（メートル／秒）。細かい変化のたびに送らないため。</summary>
     private const float WalkStep = 0.25f;
 
@@ -134,6 +143,7 @@ public class SweeperNetSync : NetworkBehaviour
         reel = GetComponent<SweeperReel>();
         stun = GetComponent<PlayerStun>();
         body = GetComponent<SweeperAnimation>();
+        setup = GetComponent<SpaceJunkPlayerSetup>();
     }
 
     public override void OnNetworkSpawn()
@@ -150,6 +160,10 @@ public class SweeperNetSync : NetworkBehaviour
             {
                 stun.Stunned += OnStunned;
             }
+            if (setup != null)
+            {
+                setup.RespawnStarted += OnRespawnStarted;
+            }
         }
         else
         {
@@ -159,6 +173,7 @@ public class SweeperNetSync : NetworkBehaviour
                 aim.SetCursorVisible(false);
             }
             stunUntil.OnValueChanged += OnRemoteStunChanged;
+            respawnUntil.OnValueChanged += OnRemoteRespawnChanged;
         }
 
         ApplyProfile();
@@ -174,7 +189,46 @@ public class SweeperNetSync : NetworkBehaviour
         {
             stun.Stunned -= OnStunned;
         }
+        if (setup != null)
+        {
+            setup.RespawnStarted -= OnRespawnStarted;
+        }
         stunUntil.OnValueChanged -= OnRemoteStunChanged;
+        respawnUntil.OnValueChanged -= OnRemoteRespawnChanged;
+    }
+
+    // ------------------------------------------------------------
+    // 復活の演出を全員に（2026/12/15）
+    // ------------------------------------------------------------
+
+    /// <summary>本人のPCで復活が始まった（0 は途中でやめた）：動けるようになる時刻を書いて、ほかの人の画面にも出してもらう。</summary>
+    private void OnRespawnStarted(float lockSeconds)
+    {
+        if (!IsSpawned || !IsOwner || NetworkManager == null)
+        {
+            return;
+        }
+
+        respawnUntil.Value = lockSeconds > 0f ? NetworkManager.ServerTime.Time + lockSeconds : 0d;
+    }
+
+    /// <summary>ほかの人の体：復活が届いたら、残りの秒数だけホログラムの台と頭の上の数字を出し、無敵の点滅もそろえる（見た目だけ）。</summary>
+    private void OnRemoteRespawnChanged(double previous, double current)
+    {
+        if (NetworkManager == null)
+        {
+            return;
+        }
+
+        float remaining = (float)(current - NetworkManager.ServerTime.Time);
+        if (current <= 0d || remaining <= 0.05f)
+        {
+            SpaceJunkPlayerSetup.StopRespawnVisuals(this);
+            return;
+        }
+
+        float invincibleAfter = setup != null ? setup.RespawnInvincibleSeconds : 2f;
+        SpaceJunkPlayerSetup.PlayRespawnVisuals(this, remaining, invincibleAfter);
     }
 
     // ------------------------------------------------------------

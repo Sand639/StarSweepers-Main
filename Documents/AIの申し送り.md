@@ -223,6 +223,13 @@
 - 大槻さんの PC の Unity は、いまは `D:/011_Unity/Editor/6000.3.14f1/Editor/Unity.exe`（`C:/Program Files/Unity/Hub/…` には無い）。
 - まだコードで組み立てている画面：ラウンドの始まりの文字（`SpaceJunkRoundIntro`・`SpaceJunkGoalFlyIntro`・`SpaceJunkLandingIntro` の `BuildOverlay`。Kyo さんも触ったファイル。**2026/12/15 に大槻さんに確認し、「今はしない」と決まった**ので、頼まれるまで触らない）。
 
+### プレイヤーの体を `renderer.enabled = false` で隠しても、アニメーションが毎フレーム戻すので隠れない（2026/12/15）
+
+- 復活の演出で、本物の体（`SK_Character`）を `enabled = false` にしてホログラムの写しを出したら、**撮った画像では本物の体がずっと見えていた**。体のアニメーションのクリップが見た目の部品の `m_Enabled`（銃 `Gun` の出し入れなど）を持っていて、Animator が毎フレーム書き戻すため（銃は消え、体は出る、のように部品ごとに違う）。
+- **`renderer.forceRenderingOff = true` で描画だけ止めると隠れた**（アニメーションは触らない）。輪郭線の写し（`SweeperBodyOutline`）は元の `enabled` を見て出し入れしているので、そちらも `forceRenderingOff` で一緒に止めること。`SweeperRespawnEffect.SetBodyRendering` がそのやり方。
+- 自動テストで「`enabled` が false になった」を見ても、次のフレームには戻っていることがある。**見た目は画像で確かめる**（`調査の道具/復活の演出を画像で確かめる.cs.txt`。画面なしでも、カメラを RenderTexture に描けば撮れる）。
+- この PC（小野田さん）には Python が入っていない（`python` は Microsoft Store の入口だけ）。ファイルの書き換えは編集の道具か `sed` で行う。
+
 ### 画面ありのエディタを起動したら、マップの一覧に「ワープルーム」（STAGE_Diamond4）の行が勝手に1つ増えた（2026/12/15）
 
 - 5キーの小窓の画面を撮るため、画面ありの Unity エディタを `-executeMethod` で起動した（`調査の道具/5キーの小窓の画面を撮る.cs.txt`。OnGUI の小窓は画面なし（-batchmode）では描かれないので、画面ありで起動して `ScreenCapture.CaptureScreenshot` で撮った。起動から終わりまで2分ほど）
@@ -915,3 +922,5 @@
 | 2026/12/15 | Claude Code（依頼：小野田 喬） | 「次のAIへの伝言」の先頭に、文字を Black にしたことと `feature/code-built-ui-prefabs` をマージするときの注意を足した |
 | 2026/12/15 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「コードで組み立てていた画面を、プレハブに移すときの確かめ方」を足した |
 | 2026/12/15 | Claude Code（依頼：大槻 海斗） | 「Black にした」の注意書きに、マージが済んで解決したことと、勝利演出とリアクションのフォントはプレハブで決まることを足した |
+| 2026/12/15 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に「体を enabled で隠してもアニメーションが戻す（forceRenderingOff で隠す）」を足した |
+| 2026/12/15 | Claude Code（依頼：小野田 喬） | `feature/respawn-hologram-invincible` のマージで、大槻さんの行とぶつかったのを両方残して直した |

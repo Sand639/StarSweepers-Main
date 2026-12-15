@@ -77,9 +77,23 @@ public partial class SpaceJunkPlayerSetup : MonoBehaviour
     /// <summary>今回の落下で、落ちる音を鳴らしたか。</summary>
     private bool fallSoundPlayed;
 
-    [Tooltip("**ラウンド中に**戻ったとき（キー・落下）、動けない秒数（復活時間）。0 で止めない。ロビーでは止めない")]
+    [Tooltip("**ラウンド中に**戻ったとき（キー・落下）、動けない秒数（復活時間）。0 で止めない。ロビーでは止めない。" +
+             "この間、ホログラムの台の上に下から生まれる演出と、頭の上の赤い数字が出る（2026/12/15 に 3 → 2 秒）")]
     [Min(0f)]
-    [SerializeField] private float respawnLockSeconds = 3f;
+    [SerializeField] private float respawnLockSeconds = 2f;
+
+    [Tooltip("復活して動けるようになってから、この秒数のあいだ無敵（スタンも吹き飛ばしも受けない）。体は白く点滅する（2026/12/15）")]
+    [Min(0f)]
+    [SerializeField] private float respawnInvincibleSeconds = 2f;
+
+    /// <summary>
+    /// 本人のPCで復活が始まった（渡ってくるのは動けない秒数。0 は途中でやめた）。
+    /// <see cref="SweeperNetSync"/> がほかの人の画面へ知らせるのに使う。
+    /// </summary>
+    public event System.Action<float> RespawnStarted;
+
+    /// <summary>復活して動けるようになってからの無敵の秒数（インスペクターの値）。</summary>
+    public float RespawnInvincibleSeconds => respawnInvincibleSeconds;
 
     [Header("レーダー（自分のぶんにだけ付く）")]
     [Tooltip("オンなら、画面の右下にレーダーを出す（2026/11/12 大槻さんの依頼で、一旦オフにした）")]
@@ -243,12 +257,8 @@ public partial class SpaceJunkPlayerSetup : MonoBehaviour
         {
             placedInRound = true;
 
-            // 新しいラウンドの始まり。前のラウンドの復活待ちが残っていても、ここで解く
-            respawnRemaining = 0f;
-            if (IsFirstLocalPlayer)
-            {
-                LocalRespawnRemaining = 0f;
-            }
+            // 新しいラウンドの始まり。前のラウンドの復活待ちが残っていても、ここで解く（復活の演出と無敵も止める）
+            CancelRespawnLock();
 
             // 置き直しは、**自分のチームとゴールが届くまで待ってから**（TickPlacement）
             BeginPlacement();
@@ -259,6 +269,14 @@ public partial class SpaceJunkPlayerSetup : MonoBehaviour
             // この瞬間はまだシーンの入れ替わりの途中で、前のマップの物が残っている。
             // 置き直すのは、ロビーのシーンが読み込み終わってから（OnSceneLoaded → TickPlacement）
             placedInRound = false;
+
+            // 復活の途中でロビーへ戻ったら、演出と無敵だけ止める（ロビーで体を隠すのとぶつからないように）。
+            // 復活待ちの残りはそのまま数え、0 になったら今までどおり動けるように戻す
+            if (respawnRemaining > 0f)
+            {
+                StopRespawnVisuals(this);
+                RespawnStarted?.Invoke(0f);
+            }
         }
 
         // 置き直しを待っている間は、落下の判定もしない（止めて待っているため）

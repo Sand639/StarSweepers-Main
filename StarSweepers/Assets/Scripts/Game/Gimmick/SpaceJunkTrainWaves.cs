@@ -619,7 +619,8 @@ public class SpaceJunkTrainWaves : MonoBehaviour
             SweeperMover player = hit.GetComponentInParent<SweeperMover>();
             if (player != null)
             {
-                if (lane.hitThisRun.Add(player.gameObject))
+                // 復活の無敵の間は飛ばさない（2026/12/15）
+                if (!PlayerStun.IsRespawnProtected(player) && lane.hitThisRun.Add(player.gameObject))
                 {
                     // ほかの人の体なら Launch は何もしない（動かしている本人のPCだけが受け取る）
                     player.Launch(KnockVelocity(body.position, player.transform.position, runDirection,

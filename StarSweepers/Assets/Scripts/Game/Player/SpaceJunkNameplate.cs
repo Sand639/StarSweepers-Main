@@ -161,7 +161,7 @@ public class SpaceJunkNameplate : MonoBehaviour
     /// 全員のタグを描く画面を用意する。ほかの画面の文字（試合の案内・ポーズ画面など）より後ろに描く。
     /// 位置と大きさは 1920×1080 の画面での値で、窓の大きさに合わせて伸び縮みする。
     /// </summary>
-    private static Canvas SharedCanvas()
+    internal static Canvas SharedCanvas()
     {
         if (sharedCanvas != null)
         {

@@ -130,8 +130,9 @@ public class SweeperPulledHit : MonoBehaviour
 
     private void FixedUpdate()
     {
-        // スタン中・スタン後の無敵の間（PlayerStun の Invincible Seconds）は当たらない（2026/11/27）
-        if (!IsControlledHere() || Time.time < immuneUntil || (stun != null && (stun.IsStunned || stun.IsInvincible)))
+        // スタン中・復活の無敵の間は当たらない（2026/11/27）。
+        // スタン後の無敵の間は当たる（吹き飛ぶだけで、スタンしない・持っている物も落とさない。2026/12/15）
+        if (!IsControlledHere() || Time.time < immuneUntil || (stun != null && (stun.IsStunned || stun.IsRespawnInvincible)))
         {
             return;
         }
@@ -274,8 +275,11 @@ public class SweeperPulledHit : MonoBehaviour
     {
         LastHitItem = item;
 
+        // スタン後の無敵の間は、吹き飛ぶだけ（スタンしない・持っている物を落とさない・痺れない。2026/12/15）
+        bool stunBlocked = stun != null && !stun.CanBeStunned;
+
         // 持っている物（巻き取り中の物）を、投げずにその場で離す
-        if (shooter != null)
+        if (shooter != null && !stunBlocked)
         {
             shooter.CancelShot();
         }
@@ -291,9 +295,9 @@ public class SweeperPulledHit : MonoBehaviour
         Vector3 from = item.Body != null ? item.Body.worldCenterOfMass : item.transform.position;
         Vector3 velocity = KnockbackVelocity(from, transform.position, transform.forward, hitSpeed, hitLift);
         MeteorStrikeEvent.ApplyPlayerImpact(controller, stun, velocity, hitStun);
-        immuneUntil = Time.time + hitStun + rehitGrace;
+        immuneUntil = Time.time + (stunBlocked ? 0f : hitStun) + rehitGrace;
 
-        if (electric != null)
+        if (electric != null && !stunBlocked)
         {
             electric.PlayShock(transform, hitStun);
             // 倒れる代わりに、びりびりするアニメーションにする（2026/12/8）
