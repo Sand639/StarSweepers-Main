@@ -16,7 +16,7 @@ using UnityEngine.UI;
 /// | **タイトルに戻る** | ロビーと試合で出る。確かめてからタイトルへ（ホストなら全員がタイトルへ）。`SpaceJunkLeaveMatch` |
 /// | **ゲームをやめる** | 確かめてから、ゲームを終了する（エディタでは再生を止める） |
 ///
-/// **マウスで選ぶ。** 項目に重なると**色が変わり、少し大きくなり、左に「▶」が出る**
+/// **マウスで選ぶ。** 項目に重なると**金色の画像になり、少し大きくなる**
 /// （<see cref="MenuHoverHighlight"/>）。
 ///
 /// ## 設定の画面
@@ -87,12 +87,6 @@ public partial class PauseMenu : MonoBehaviour
     [Tooltip("後ろを暗くする色")]
     [SerializeField] private Color backdropColor = new Color(0f, 0f, 0f, 0.65f);
 
-    [Tooltip("項目の色（ふだん）")]
-    [SerializeField] private Color itemColor = new Color(0.16f, 0.18f, 0.22f, 0.95f);
-
-    [Tooltip("項目の色（マウスが重なったとき）")]
-    [SerializeField] private Color itemHoverColor = new Color(0.30f, 0.55f, 0.85f, 1f);
-
     [Tooltip("文字の色")]
     [SerializeField] private Color textColor = Color.white;
 
@@ -142,6 +136,9 @@ public partial class PauseMenu : MonoBehaviour
     /// <summary>確かめる画面。出すたびに作り、閉じたら消すので、出ていない間は null。</summary>
     private GameObject confirmPage;
 
+    /// <summary>枠とボタンの画像（`Assets/Resources/PauseMenuArtwork.asset`）。</summary>
+    private PauseMenuArtwork artwork;
+
     /// <summary>パソコンから借りてきた日本語フォント（<see cref="FindFont"/>）。</summary>
     private Font font;
 
@@ -150,9 +147,12 @@ public partial class PauseMenu : MonoBehaviour
     private bool cursorVisibleBeforeOpen;
 
     // 画面の作り。1920x1080 を基準にした大きさ
-    private const float ItemWidth = 420f;
-    private const float ItemHeight = 72f;
-    private const float ItemGap = 16f;
+    private const float ItemWidth = 359f;
+    private const float ItemHeight = 80f;
+    private const float ItemGap = 20f;
+
+    /// <summary>ポーズ・確かめる画面の枠の幅（画像 UI_Game_01〜03 の幅のまま）。</summary>
+    private const float PanelWidth = 745f;
 
     private void Awake()
     {
@@ -168,6 +168,7 @@ public partial class PauseMenu : MonoBehaviour
         Current = this;
 
         font = FindFont();
+        artwork = Resources.Load<PauseMenuArtwork>(PauseMenuArtwork.ResourcePath);
 
         Build();
         SetVisible(false);

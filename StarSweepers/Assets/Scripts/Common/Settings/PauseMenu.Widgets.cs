@@ -16,12 +16,15 @@ public partial class PauseMenu
 
     /// <summary>
     /// 押せるボタンを1つ作る。位置は親の anchor（省略すると真ん中）からの距離。マウスが重なったときの見せ方もここで付ける。
-    /// 「▶」の印は、幅の広いボタンにだけ付ける（「＜」「＞」のような小さいボタンでは文字に重なるため）。
     /// </summary>
     private GameObject CreateButton(Transform parent, string label, Vector2 position, Vector2 size,
         UnityEngine.Events.UnityAction onClick, Vector2? anchor = null)
     {
-        GameObject item = CreateImage(label, parent, itemColor);
+        GameObject item = CreateSprite(label, parent, artwork.button);
+
+        // 角の丸みを、ボタンの高さに合わせて縮める（幅を変えても角がつぶれない）
+        Image image = item.GetComponent<Image>();
+        image.pixelsPerUnitMultiplier = artwork.button.rect.height / size.y;
 
         RectTransform rect = item.GetComponent<RectTransform>();
         rect.anchorMin = anchor ?? new Vector2(0.5f, 0.5f);
@@ -30,31 +33,38 @@ public partial class PauseMenu
         rect.anchoredPosition = position;
 
         Button button = item.AddComponent<Button>();
-        button.targetGraphic = item.GetComponent<Image>();
+        button.targetGraphic = image;
 
-        // 色は自分で変えるので、ボタンの色替えは切っておく（二重に変わると濁る）
+        // 画像は自分で変えるので、ボタンの色替えは切っておく
         button.transition = Selectable.Transition.None;
         button.onClick.AddListener(onClick);
 
         CreateText("Label", item.transform, label, fontSize);
 
-        // マウスが重なったときに出る印
-        GameObject marker = null;
-        if (size.x >= 200f)
-        {
-            marker = CreateText("Marker", item.transform, "▶", fontSize);
-            RectTransform markerRect = marker.GetComponent<RectTransform>();
-            markerRect.anchorMin = new Vector2(0f, 0.5f);
-            markerRect.anchorMax = new Vector2(0f, 0.5f);
-            markerRect.sizeDelta = new Vector2(40f, size.y);
-            markerRect.anchoredPosition = new Vector2(26f, 0f);
-            marker.SetActive(false);
-        }
-
-        MenuHoverHighlight highlight = item.AddComponent<MenuHoverHighlight>();
-        highlight.Setup(item.GetComponent<Image>(), itemColor, itemHoverColor, marker);
+        item.AddComponent<MenuHoverHighlight>().Setup(image, artwork.button, artwork.buttonSelected);
 
         return item;
+    }
+
+    /// <summary>
+    /// 枠を1枚、親の真ん中に作る。上（UI_Game_01）・真ん中（02）・下（03）の3枚を縦につなぎ、真ん中だけを縦に伸ばす。
+    /// </summary>
+    private void CreatePanel(Transform parent, float width, float height)
+    {
+        float top = artwork.panelTop.rect.height;
+        float bottom = artwork.panelBottom.rect.height;
+
+        // 継ぎ目に線が出ないように、真ん中を先に（奥に）作り、上下へ1ずつはみ出させる
+        PlacePanelPart(parent, "PanelMiddle", artwork.panelMiddle, width, height - top - bottom + 2f, (bottom - top) * 0.5f);
+        PlacePanelPart(parent, "PanelTop", artwork.panelTop, width, top, (height - top) * 0.5f);
+        PlacePanelPart(parent, "PanelBottom", artwork.panelBottom, width, bottom, (bottom - height) * 0.5f);
+    }
+
+    private static void PlacePanelPart(Transform parent, string name, Sprite sprite, float width, float height, float y)
+    {
+        RectTransform rect = CreateSprite(name, parent, sprite).GetComponent<RectTransform>();
+        rect.sizeDelta = new Vector2(width, height);
+        rect.anchoredPosition = new Vector2(0f, y);
     }
 
     /// <summary>設定用のつまみを1本作る（親の右端から position の位置。<see cref="BuildSettingsPage"/>）。</summary>
@@ -78,7 +88,7 @@ public partial class PauseMenu
         Stretch(fillArea.GetComponent<RectTransform>());
 
         // 値のところまで色を塗る部分。右端は Slider が値に合わせて動かす
-        GameObject fill = CreateImage("Fill", fillArea.transform, itemHoverColor);
+        GameObject fill = CreateImage("Fill", fillArea.transform, SliderFillColor);
         RectTransform fillRect = fill.GetComponent<RectTransform>();
         fillRect.anchorMin = Vector2.zero;
         fillRect.anchorMax = new Vector2(0f, 1f);
@@ -104,7 +114,7 @@ public partial class PauseMenu
     // 部品づくり
     // ------------------------------------------------------------
 
-    /// <summary>単色の板を1枚作る（項目の背景・暗くする板・スライダーの部品に使う）。</summary>
+    /// <summary>単色の板を1枚作る（暗くする板・見出しの線・スライダーの部品に使う）。</summary>
     private static GameObject CreateImage(string name, Transform parent, Color color)
     {
         GameObject image = new GameObject(name, typeof(RectTransform), typeof(Image));
@@ -112,6 +122,17 @@ public partial class PauseMenu
         image.GetComponent<Image>().color = color;
 
         return image;
+    }
+
+    /// <summary>画像を1枚作る（左右の枠を残して伸ばす）。</summary>
+    private static GameObject CreateSprite(string name, Transform parent, Sprite sprite)
+    {
+        GameObject item = CreateImage(name, parent, Color.white);
+        Image image = item.GetComponent<Image>();
+        image.sprite = sprite;
+        image.type = Image.Type.Sliced;
+
+        return item;
     }
 
     /// <summary>借りてきた日本語フォントで文字を1つ作る。親いっぱいに広げ、真ん中にそろえる。</summary>

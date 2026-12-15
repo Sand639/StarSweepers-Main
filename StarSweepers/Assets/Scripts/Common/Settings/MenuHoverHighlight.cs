@@ -5,12 +5,9 @@ using UnityEngine.UI;
 /// <summary>
 /// **マウスが重なった項目を、はっきり分かるように見せる。**
 ///
-/// 3つ同時に変えている。**1つだけだと気づかれにくい**ため。
-///
 /// | 変わるもの | 内容 |
-/// | **色** | 項目の背景が明るくなる |
+/// | **画像** | 選ばれているときの画像（金色）になる |
 /// | **大きさ** | 少しだけ大きくなる |
-/// | **印** | 左側に「▶」が出る |
 ///
 /// ## 時間の進み方に注意
 ///
@@ -21,21 +18,18 @@ using UnityEngine.UI;
 public class MenuHoverHighlight : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
     ISelectHandler, IDeselectHandler
 {
-    [Tooltip("色を変える背景")]
+    [Tooltip("画像を変える背景")]
     [SerializeField] private Image background;
 
-    [Tooltip("重なっていないときの色")]
-    [SerializeField] private Color normalColor = new Color(0.16f, 0.18f, 0.22f, 0.95f);
+    [Tooltip("ふだんの画像")]
+    [SerializeField] private Sprite normalSprite;
 
-    [Tooltip("重なっているときの色")]
-    [SerializeField] private Color hoverColor = new Color(0.30f, 0.55f, 0.85f, 1f);
+    [Tooltip("重なっているとき・選ばれているときの画像")]
+    [SerializeField] private Sprite selectedSprite;
 
     [Tooltip("重なっているときの大きさ（1.05で5%大きい）")]
     [Range(1f, 1.3f)]
     [SerializeField] private float hoverScale = 1.05f;
-
-    [Tooltip("左に出す印。空でもよい")]
-    [SerializeField] private GameObject marker;
 
     [Tooltip("変わるときの速さ。大きいほど速い")]
     [Range(1f, 40f)]
@@ -48,6 +42,9 @@ public class MenuHoverHighlight : MonoBehaviour, IPointerEnterHandler, IPointerE
 
     /// <summary>いまマウスが重なっているか、コントローラーで選ばれているか。</summary>
     public bool IsHovered => hovered || selectedByPad;
+
+    /// <summary>重なっていなくても「選ばれているときの画像」にしておくか（設定の、いま開いているタブ）。</summary>
+    public bool KeepSelected { get; set; }
 
     private void OnEnable()
     {
@@ -90,7 +87,6 @@ public class MenuHoverHighlight : MonoBehaviour, IPointerEnterHandler, IPointerE
     private void Apply(bool instant)
     {
         float wantedScale = IsHovered ? hoverScale : 1f;
-        Color wantedColor = IsHovered ? hoverColor : normalColor;
 
         // **止まっていても進む時間**を使う（ポーズ中に動かないと困る）
         float t = instant || smooth <= 0f
@@ -101,21 +97,15 @@ public class MenuHoverHighlight : MonoBehaviour, IPointerEnterHandler, IPointerE
 
         if (background != null)
         {
-            background.color = Color.Lerp(background.color, wantedColor, t);
-        }
-
-        if (marker != null && marker.activeSelf != IsHovered)
-        {
-            marker.SetActive(IsHovered);
+            background.sprite = IsHovered || KeepSelected ? selectedSprite : normalSprite;
         }
     }
 
     /// <summary>作るときに、外から中身を渡す。</summary>
-    public void Setup(Image target, Color normal, Color hover, GameObject hoverMarker)
+    public void Setup(Image target, Sprite normal, Sprite selected)
     {
         background = target;
-        normalColor = normal;
-        hoverColor = hover;
-        marker = hoverMarker;
+        normalSprite = normal;
+        selectedSprite = selected;
     }
 }

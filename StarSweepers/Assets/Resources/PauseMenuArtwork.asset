@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d639e6f1d60d153488f5fdaa49961ca4, type: 3}
+  m_Name: PauseMenuArtwork
+  m_EditorClassIdentifier: Assembly-CSharp::PauseMenuArtwork
+  panelTop: {fileID: 21300000, guid: 39cc4865efd6abf40a067a448e708a50, type: 3}
+  panelMiddle: {fileID: 21300000, guid: b3e23c1ec71bea941923c14aaec33f0d, type: 3}
+  panelBottom: {fileID: 21300000, guid: d1ccd02c32b79a649a6fd5e9a46121b0, type: 3}
+  button: {fileID: 21300000, guid: 6731b4679695e0f478b3f22bb749d3ec, type: 3}
+  buttonSelected: {fileID: 21300000, guid: 98594b45b868245489d965332478510a, type: 3}
+  settingRow: {fileID: 21300000, guid: 7e3698b64b24854cea6f67ad112efe99, type: 3}

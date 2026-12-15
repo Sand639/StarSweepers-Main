@@ -14,8 +14,8 @@ public partial class PauseMenu
 
     /// <summary>
     /// **本当にいいか確かめる画面を出す。**
-    /// 上の項目（<paramref name="cancelLabel"/>）は閉じて遊びに戻る、下の項目（<paramref name="okLabel"/>）で実行する。
-    /// コントローラーでは**上の「つづける」側を選んだ状態**で開く（うっかり抜けないように）。
+    /// 右の項目（<paramref name="cancelLabel"/>）は閉じて遊びに戻る、左の項目（<paramref name="okLabel"/>）で実行する。
+    /// コントローラーでは**右の「つづける」側を選んだ状態**で開く（うっかり抜けないように。先に作った物が選ばれる）。
     /// </summary>
     private void ShowConfirm(string message, string note, string cancelLabel, string okLabel,
         UnityEngine.Events.UnityAction onOk)
@@ -29,14 +29,17 @@ public partial class PauseMenu
         confirmPage.transform.SetParent(root.transform, false);
         Stretch(confirmPage.GetComponent<RectTransform>());
 
+        CreatePanel(confirmPage.transform, PanelWidth, 360f);
+
         GameObject messageObject = CreateText("Message", confirmPage.transform, message, fontSize + 4);
-        PlaceText(messageObject, 150f, 56f);
+        PlaceText(messageObject, 90f, 56f);
 
         GameObject noteObject = CreateText("Note", confirmPage.transform, note, fontSize - 8);
-        PlaceText(noteObject, 100f, 36f);
+        PlaceText(noteObject, 36f, 36f);
 
-        CreateMenuItem(confirmPage.transform, cancelLabel, 10f, Close);
-        CreateMenuItem(confirmPage.transform, okLabel, 10f - (ItemHeight + ItemGap), onOk);
+        Vector2 size = new Vector2(300f, 76f);
+        CreateButton(confirmPage.transform, cancelLabel, new Vector2(165f, -75f), size, Close);
+        CreateButton(confirmPage.transform, okLabel, new Vector2(-165f, -75f), size, onOk);
 
         SelectFirstForGamepad(confirmPage);
     }

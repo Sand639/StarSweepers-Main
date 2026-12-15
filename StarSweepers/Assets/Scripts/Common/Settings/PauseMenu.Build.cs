@@ -42,58 +42,68 @@ public partial class PauseMenu
         GameObject backdrop = CreateImage("Backdrop", root.transform, backdropColor);
         Stretch(backdrop.GetComponent<RectTransform>());
 
-        mainPage = CreatePage("MainPage", "ポーズ");
-        settingsPage = CreatePage("SettingsPage", "設定");
-
         BuildMainPage();
         BuildSettingsPage();
     }
 
-    /// <summary>1ページ分の入れ物を作る（見出し付き）。</summary>
-    private GameObject CreatePage(string name, string title)
+    /// <summary>1ページ分の入れ物を作る（枠・見出し・見出しの下の線）。</summary>
+    private GameObject CreatePage(string name, string title, float width, float height)
     {
         GameObject page = new GameObject(name, typeof(RectTransform));
         page.transform.SetParent(root.transform, false);
         Stretch(page.GetComponent<RectTransform>());
 
+        CreatePanel(page.transform, width, height);
+
         GameObject titleObject = CreateText("Title", page.transform, title, fontSize + 12);
-        RectTransform titleRect = titleObject.GetComponent<RectTransform>();
-        titleRect.anchorMin = new Vector2(0.5f, 0.5f);
-        titleRect.anchorMax = new Vector2(0.5f, 0.5f);
-        titleRect.sizeDelta = new Vector2(ItemWidth, ItemHeight);
-        titleRect.anchoredPosition = new Vector2(0f, 190f);
+        PlaceText(titleObject, height * 0.5f - 82f, ItemHeight);
+
+        RectTransform line = CreateImage("TitleLine", page.transform, TitleLineColor).GetComponent<RectTransform>();
+        line.sizeDelta = new Vector2(width - 110f, 6f);
+        line.anchoredPosition = new Vector2(0f, height * 0.5f - 136f);
 
         return page;
     }
 
+    /// <summary>見出しの下の線の色。</summary>
+    private static readonly Color TitleLineColor = new Color(0.16f, 0.16f, 0.16f, 1f);
+
+    /// <summary>枠の上の端から、1つ目の項目の真ん中までの長さ。</summary>
+    private const float FirstItemFromTop = 222f;
+
     /// <summary>
-    /// 最初の画面の項目を、上から順に並べる。y は画面の真ん中からの高さ（上が＋）で、
-    /// 1つ置くごとに「項目の高さ＋すき間」だけ下げる（出ない項目があっても、すき間が空かない）。
+    /// 最初の画面を作り、項目を上から順に並べる。出す項目の数は場面で変わるので、枠の高さもそれに合わせる。
     /// </summary>
     private void BuildMainPage()
     {
-        float y = 90f;
-        CreateMenuItem(mainPage.transform, "ゲームをつづける", y, Close);
-
-        y -= ItemHeight + ItemGap;
-        CreateMenuItem(mainPage.transform, "設定", y, () => ShowSettings(true));
+        var items = new System.Collections.Generic.List<(string label, UnityEngine.Events.UnityAction action)>
+        {
+            ("ゲームをつづける", Close),
+            ("設定", () => ShowSettings(true)),
+        };
 
         // 試合中だけ「ロビーに戻る」を出す（宇宙ごみ。釣りなどには出ない）
         if (IsInMatch())
         {
-            y -= ItemHeight + ItemGap;
-            CreateMenuItem(mainPage.transform, "ロビーに戻る", y, ConfirmReturnToLobby);
+            items.Add(("ロビーに戻る", ConfirmReturnToLobby));
         }
 
         // ロビーや試合からタイトルへ戻れる場合に出す。
         if (CanGoToTitle())
         {
-            y -= ItemHeight + ItemGap;
-            CreateMenuItem(mainPage.transform, "タイトルに戻る", y, ConfirmReturnToTitle);
+            items.Add(("タイトルに戻る", ConfirmReturnToTitle));
         }
 
-        y -= ItemHeight + ItemGap;
-        CreateMenuItem(mainPage.transform, "ゲームをやめる", y, ConfirmQuit);
+        items.Add(("ゲームをやめる", ConfirmQuit));
+
+        float step = ItemHeight + ItemGap;
+        float height = FirstItemFromTop + step * (items.Count - 1) + 90f;
+        mainPage = CreatePage("MainPage", "ポーズ", PanelWidth, height);
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            CreateMenuItem(mainPage.transform, items[i].label, height * 0.5f - FirstItemFromTop - step * i, items[i].action);
+        }
     }
 
     /// <summary>最初の画面を作り直す（「ロビーに戻る」を出すかどうかを、いまの状況に合わせる）。</summary>
@@ -106,7 +116,6 @@ public partial class PauseMenu
             Destroy(mainPage);
         }
 
-        mainPage = CreatePage("MainPage", "ポーズ");
         BuildMainPage();
     }
 
@@ -115,18 +124,18 @@ public partial class PauseMenu
     // ------------------------------------------------------------
 
     // 設定の画面の作り。1920x1080 を基準にした大きさ
-    private const float TabX = -620f;
+    private const float SettingsWidth = 1560f;
+    private const float SettingsHeight = 710f;
+    private const float TabX = -575f;
     private const float TabWidth = 300f;
-    private const float RowX = 180f;
+    private const float RowX = 225f;
     private const float RowWidth = 1000f;
-    private const float SettingsTop = 300f;
+    private const float RowHeight = 70f;
+    private const float SettingsTop = SettingsHeight * 0.5f - 210f;
     private const float SettingsStep = 80f;
 
-    /// <summary>選んでいるタブの名前の色（ほかのタブは <see cref="textColor"/>）。</summary>
-    private static readonly Color SelectedTabColor = new Color(1f, 0.85f, 0.25f, 1f);
-
-    /// <summary>設定の行の下地の色（「＜」「＞」のボタンが見分けられるように、項目の色より暗くする）。</summary>
-    private static readonly Color SettingRowColor = new Color(0f, 0f, 0f, 0.45f);
+    /// <summary>つまみの、値のところまで塗る色（選ばれているボタンと同じ金色）。</summary>
+    private static readonly Color SliderFillColor = new Color(0.875f, 0.667f, 0.353f, 1f);
 
     /// <summary>
     /// 値の読み書き（タイトル画面と共通。解像度・画面モードの選びかけの値も持つ）。
@@ -138,9 +147,9 @@ public partial class PauseMenu
     private readonly System.Collections.Generic.Dictionary<SettingTab, GameObject> settingGroups =
         new System.Collections.Generic.Dictionary<SettingTab, GameObject>();
 
-    /// <summary>タブのボタンの文字（選んでいるタブの色を変える）。</summary>
-    private readonly System.Collections.Generic.Dictionary<SettingTab, Text> settingTabLabels =
-        new System.Collections.Generic.Dictionary<SettingTab, Text>();
+    /// <summary>タブのボタンの見せ方（開いているタブを金色にしておく）。</summary>
+    private readonly System.Collections.Generic.Dictionary<SettingTab, MenuHoverHighlight> settingTabLooks =
+        new System.Collections.Generic.Dictionary<SettingTab, MenuHoverHighlight>();
 
     /// <summary>設定の行（今の値を出し直すため）。</summary>
     private readonly System.Collections.Generic.List<SettingRow> settingRows =
@@ -165,16 +174,15 @@ public partial class PauseMenu
     {
         settingValues = new SettingValues();
 
-        // 見出しは、タブと項目の上へ
-        settingsPage.transform.Find("Title").GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 420f);
+        settingsPage = CreatePage("SettingsPage", "設定", SettingsWidth, SettingsHeight);
 
         SettingTab[] tabs = { SettingTab.Sound, SettingTab.Graphics, SettingTab.General, SettingTab.Gameplay };
         for (int i = 0; i < tabs.Length; i++)
         {
             SettingTab target = tabs[i];
             GameObject tabButton = CreateButton(settingsPage.transform, SettingValues.TabName(target),
-                new Vector2(TabX, SettingsTop - SettingsStep * i), new Vector2(TabWidth, ItemHeight), () => ShowSettingsTab(target));
-            settingTabLabels[target] = tabButton.transform.Find("Label").GetComponent<Text>();
+                new Vector2(TabX, SettingsTop - SettingsStep * i), new Vector2(TabWidth, RowHeight), () => ShowSettingsTab(target));
+            settingTabLooks[target] = tabButton.GetComponent<MenuHoverHighlight>();
 
             GameObject group = new GameObject(target + "Group", typeof(RectTransform));
             group.transform.SetParent(settingsPage.transform, false);
@@ -183,7 +191,7 @@ public partial class PauseMenu
         }
 
         CreateButton(settingsPage.transform, "もどる", new Vector2(TabX, SettingsTop - SettingsStep * tabs.Length - 40f),
-            new Vector2(TabWidth, ItemHeight), () => ShowSettings(false));
+            new Vector2(TabWidth, RowHeight), () => ShowSettings(false));
 
         foreach (SettingTab target in tabs)
         {
@@ -202,7 +210,7 @@ public partial class PauseMenu
                 if (item.Kind == TitleSettingKind.ScreenMode)
                 {
                     CreateButton(settingGroups[target].transform, "解像度／スクリーンモードを適用", new Vector2(RowX, y),
-                        new Vector2(RowWidth, ItemHeight), () => settingValues.ApplyScreen());
+                        new Vector2(RowWidth, RowHeight), () => settingValues.ApplyScreen());
                     y -= SettingsStep;
                 }
             }
@@ -214,11 +222,12 @@ public partial class PauseMenu
     {
         SettingRow row = new SettingRow { Kind = item.Kind };
 
-        GameObject background = CreateImage(item.Label, parent, SettingRowColor);
+        GameObject background = CreateSprite(item.Label, parent, artwork.settingRow);
+        background.GetComponent<Image>().pixelsPerUnitMultiplier = 1.4f;
         RectTransform rect = background.GetComponent<RectTransform>();
         rect.anchorMin = new Vector2(0.5f, 0.5f);
         rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.sizeDelta = new Vector2(RowWidth, ItemHeight);
+        rect.sizeDelta = new Vector2(RowWidth, RowHeight);
         rect.anchoredPosition = new Vector2(RowX, y);
 
         GameObject label = CreateText("Label", background.transform, item.Label, fontSize - 2);
@@ -268,7 +277,7 @@ public partial class PauseMenu
         rect.anchorMin = new Vector2(0f, 0.5f);
         rect.anchorMax = new Vector2(0f, 0.5f);
         rect.pivot = new Vector2(0f, 0.5f);
-        rect.sizeDelta = new Vector2(width, ItemHeight);
+        rect.sizeDelta = new Vector2(width, RowHeight);
         rect.anchoredPosition = new Vector2(left, 0f);
     }
 
@@ -282,9 +291,9 @@ public partial class PauseMenu
             pair.Value.SetActive(pair.Key == tab);
         }
 
-        foreach (System.Collections.Generic.KeyValuePair<SettingTab, Text> pair in settingTabLabels)
+        foreach (System.Collections.Generic.KeyValuePair<SettingTab, MenuHoverHighlight> pair in settingTabLooks)
         {
-            pair.Value.color = pair.Key == tab ? SelectedTabColor : textColor;
+            pair.Value.KeepSelected = pair.Key == tab;
         }
 
         // まだ「適用」していない解像度・画面モードの選択は、今の画面の値に戻る（タイトル画面と同じ）

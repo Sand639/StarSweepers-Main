@@ -18,7 +18,7 @@
 | `PauseMenu.cs` | **入口**（設定の値・状態・出入り・Unity から呼ばれる関数・共通の補助） |
 | `PauseMenu.Build.cs` | 画面を組み立てる（メイン・設定のページ） |
 | `PauseMenu.Confirm.cs` | 確かめる画面（ロビー・タイトルに戻る、ゲームをやめる） |
-| `PauseMenu.Widgets.cs` | 部品づくり（項目・ボタン・スライダー・文字・画像） |
+| `PauseMenu.Widgets.cs` | 部品づくり（枠・項目・ボタン・スライダー・文字・画像）。画像は `PauseMenuArtwork`（`Assets/Resources/PauseMenuArtwork.asset`）から取る |
 
 設定の項目の一覧と値の読み書きは、別のクラス `SettingValues.cs`（タイトル画面と共通）。**項目を足すときはそちらに足す。** 中で画面の大きさを調べるので、変数の初期値では作れない（`BuildSettingsPage` で作る）。
 
@@ -41,3 +41,4 @@
 | 2026/11/7 | Claude Code | 「変数の置き場所」を足し、ずれやすい行数の列を表から消した（大槻さんの依頼。AIが読んで気づいた弱点の修正） |
 | 2026/11/27 | Codex（依頼：ソウホイチョン） | 「タイトルに戻る」が StarSweepersTitle を開くように変更。直接開いたステージでも表示 |
 | 2026/12/15 | Claude Code（依頼：大槻 海斗） | 設定の画面をタイトルと共通のタブと項目にした。変数の置き場所を直した |
+| 2026/12/15 | Claude Code（依頼：大槻 海斗） | 枠とボタンを素材の画像で作るようにした（`PauseMenuArtwork`） |
