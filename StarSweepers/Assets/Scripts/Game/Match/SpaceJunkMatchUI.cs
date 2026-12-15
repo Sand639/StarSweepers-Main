@@ -6,7 +6,7 @@ using UnityEngine;
 /// 出しているもの：
 ///
 ///   ・**残り時間**（残り10秒を切ると赤くなる。チームの得点バー <see cref="TeamScoreBarUI"/> を置いたステージでは、バーの丸に任せて出さない）
-///   ・**復活までの秒数**
+///   ・（復活までの秒数は 2026/12/15 から頭の上に出す。<see cref="SweeperRespawnEffect"/>）
 ///   ・決着後 … **このラウンドを取ったチーム**（引き分けならその旨）
 ///   ・試合が終わったら … **試合に勝ったチーム**
 ///
@@ -40,7 +40,7 @@ public class SpaceJunkMatchUI : MonoBehaviour
     /// <summary>残り時間の大きな数字。</summary>
     private GUIStyle timerStyle;
 
-    /// <summary>真ん中に出す大きな文字（決着・復活まで）。</summary>
+    /// <summary>真ん中に出す大きな文字（決着）。</summary>
     private GUIStyle resultStyle;
 
     // チームの得点バーが出ているか（出ていれば、残り時間はバーの丸に任せる）
@@ -73,16 +73,10 @@ public class SpaceJunkMatchUI : MonoBehaviour
 
         DrawTimer(round, viewWidth);
 
+        // 復活までの秒数は、2026/12/15 から画面の真ん中ではなく、その人の頭の上に赤い数字で出す（SweeperRespawnEffect）
         if (round.Phase == SpaceJunkRoundPhase.Result)
         {
             DrawResult(round, viewWidth, Screen.height / scale);
-        }
-        else if (SpaceJunkPlayerSetup.LocalRespawnRemaining > 0f)
-        {
-            // 戻った直後の、動けない時間（復活時間）
-            float viewHeight = Screen.height / scale;
-            int seconds = Mathf.CeilToInt(SpaceJunkPlayerSetup.LocalRespawnRemaining);
-            GUI.Label(new Rect(0f, viewHeight * 0.5f - 60f, viewWidth, 60f), $"復活まで {seconds}", resultStyle);
         }
 
         GUI.matrix = saved;

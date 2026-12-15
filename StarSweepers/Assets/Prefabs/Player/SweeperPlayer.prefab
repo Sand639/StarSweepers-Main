@@ -224,7 +224,7 @@ MonoBehaviour:
   resetKey: 32
   resetButton: 4
   fallResetHeight: -8
-  respawnLockSeconds: 3
+  respawnLockSeconds: 2
   showRadar: 0
   radarFrame: {fileID: 21300000, guid: b652b1e57f0aa4044bd3287a56cba29e, type: 3}
   radarCompass: {fileID: 21300000, guid: 6f1aabd4b43821e4fa99e58794b86fff, type: 3}

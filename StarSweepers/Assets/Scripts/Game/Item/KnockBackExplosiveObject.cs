@@ -54,7 +54,8 @@ public class KnockBackExplosiveObject : ExplosiveObject
         // 操作が止まっている体（オンラインの他人の体など）には効かせない。
         // handled.Add が false ＝ この爆発でもう処理した体（当たり判定が複数あっても1回だけ）
         SweeperMover player = hit.GetComponentInParent<SweeperMover>();
-        if (player == null || !player.isActiveAndEnabled || !handled.Add(player.gameObject))
+        // 復活の無敵の間は飛ばさない（2026/12/15）
+        if (player == null || !player.isActiveAndEnabled || PlayerStun.IsRespawnProtected(player) || !handled.Add(player.gameObject))
         {
             return;
         }
