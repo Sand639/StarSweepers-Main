@@ -1,0 +1,202 @@
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// 【一時的な確認用。Assets に置いたままコミットしない】5キーの小窓（StagePlanDebugSettings）で、
+/// 1試合目・2試合目のステージとイベントを固定し、画面なしの Unity の本物の試合でそのとおりになるかを確かめる。（2026/12/15）
+/// 使い方：このファイルを Assets/Scripts/Game/Match/Editor/TempStagePlanProbe.cs としてコピー →
+/// Unity.exe -batchmode -projectPath … -executeMethod TempStagePlanProbe.Run -logFile …（-quit・-nographics なし）
+/// ログの [SPPROBE] PASS/FAIL を見る。シーンは書き換えない。終わったら .cs と .meta を消す。
+/// </summary>
+[InitializeOnLoad]
+public static class TempStagePlanProbe
+{
+    private const string Flag = "TempStagePlanProbe.Active";
+    private const string StepKey = "TempStagePlanProbe.Step";
+    private const string TimeKey = "TempStagePlanProbe.T";
+    private const string StartKey = "TempStagePlanProbe.Start";
+    private const string FailKey = "TempStagePlanProbe.Fail";
+    private const string Stage1 = "STAGE_GlassChecker";
+    private const string Stage2 = "STAGE_Diamond4";
+    private const ushort Port = 17997;
+
+    static TempStagePlanProbe()
+    {
+        if (SessionState.GetBool(Flag, false))
+        {
+            EditorApplication.update += Tick;
+        }
+    }
+
+    public static void Run()
+    {
+        SessionState.SetInt(FailKey, 0);
+        SessionState.SetBool(Flag, true);
+        SessionState.SetInt(StepKey, 0);
+        SessionState.SetFloat(TimeKey, 0f);
+        SessionState.SetFloat(StartKey, 0f);
+        EditorSceneManager.OpenScene("Assets/Scenes/MainLoop/StarSweepersTitle.unity");
+        EditorApplication.update += Tick;
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static float Now => (float)EditorApplication.timeSinceStartup;
+
+    private static void Next(int step)
+    {
+        SessionState.SetInt(StepKey, step);
+        SessionState.SetFloat(TimeKey, Now);
+        Debug.Log($"[SPPROBE] step -> {step}（シーン：{SceneManager.GetActiveScene().name}）");
+    }
+
+    private static void Check(bool ok, string what)
+    {
+        Debug.Log($"[SPPROBE] {(ok ? "PASS" : "FAIL")} {what}");
+        if (!ok) SessionState.SetInt(FailKey, SessionState.GetInt(FailKey, 0) + 1);
+    }
+
+    private static void Tick()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            return;
+        }
+
+        AudioListener.volume = 0f;
+        Application.runInBackground = true;
+        if (EditorApplication.isPaused) EditorApplication.isPaused = false;
+        EditorApplication.QueuePlayerLoopUpdate();
+
+        if (SessionState.GetFloat(TimeKey, 0f) <= 0f)
+        {
+            SessionState.SetFloat(TimeKey, Now);
+            SessionState.SetFloat(StartKey, Now);
+            return;
+        }
+
+        int step = SessionState.GetInt(StepKey, 0);
+        float waited = Now - SessionState.GetFloat(TimeKey, 0f);
+
+        if (Now - SessionState.GetFloat(StartKey, 0f) > 300f)
+        {
+            Check(false, "時間内に終わらなかった");
+            Finish();
+            return;
+        }
+
+        try
+        {
+            TickHost(step, waited);
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError("[SPPROBE] 例外：" + e);
+            Check(false, "確認の道具の中で例外");
+            Finish();
+        }
+    }
+
+    private static void TickHost(int step, float waited)
+    {
+        SpaceJunkRound round = SpaceJunkRound.Current;
+        SpaceJunkSession session = SpaceJunkSession.Current;
+
+        switch (step)
+        {
+            case 0:
+                if (waited < 3f) return;
+                Check(Object.FindFirstObjectByType<StagePlanDebugPanel>() != null, "5キーの小窓が自動で作られている");
+                Check(!StagePlanDebugSettings.Enabled, "起動したときはチェックが外れている");
+                Check(StagePlanDebugSettings.MaxRounds(2, 2) == 3, "2チーム・2本先取なら、いちばん多くて3試合");
+                Check(StagePlanDebugSettings.MaxRounds(4, 2) == 5, "4チーム・2本先取なら、いちばん多くて5試合");
+                Check(StagePlanDebugSettings.MaxRounds(2, 3) == 5, "2チーム・3本先取なら、いちばん多くて5試合");
+                NetworkManager.Singleton.GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", Port, "127.0.0.1");
+                Debug.Log($"[SPPROBE] StartHost={NetworkManager.Singleton.StartHost()}");
+                Next(1);
+                break;
+
+            case 1:
+                if (waited < 5f || session == null) return;
+                session.ServerSetTeamCount(2);
+                session.ServerSetRoundsToWin(2);
+                session.ServerSetFixedMap("STAGE_Simple", false); // 固定が効かなければ、ここのマップになる
+                session.ServerSetBotCount(3);
+                session.ServerSetRoundSeconds(SpaceJunkSession.MinRoundSeconds);
+
+                // イベントは START から2秒で始まるようにし、抽選ならデブリセットになるようにしておく（固定が優先されるかを見る）
+                EventDebugSettings.SetEnabled(true);
+                EventDebugSettings.Settings.startSeconds = 2f;
+                EventDebugSettings.Settings.debugForceEvent = SpaceJunkEventKind.DebrisSet;
+                EventDebugSettings.MarkSelectionChanged();
+
+                StagePlanDebugSettings.SetEnabled(true);
+                StagePlanDebugSettings.Get(1).stage = Stage1;
+                StagePlanDebugSettings.Get(1).eventKind = (int)SpaceJunkEventKind.HeavyDebris;
+                StagePlanDebugSettings.Get(2).stage = Stage2;
+                StagePlanDebugSettings.Get(2).eventKind = (int)SpaceJunkEventKind.None;
+                Next(2);
+                break;
+
+            case 2:
+                if (waited < 6f) return;
+                if (LobbyTestDeparture.Current != null) Object.DestroyImmediate(LobbyTestDeparture.Current);
+                session.ServerStartMatch();
+                Next(3);
+                break;
+
+            case 3: // 1試合目が動き出すのを待つ
+                if (session != null && session.State == SpaceJunkMatchState.Lobby && waited > 10f)
+                {
+                    if (LobbyTestDeparture.Current != null) Object.DestroyImmediate(LobbyTestDeparture.Current);
+                    session.ServerStartMatch();
+                    SessionState.SetFloat(TimeKey, Now);
+                    return;
+                }
+                if (round == null || !round.IsPlaying) return;
+                Check(session.CurrentRound == 1, $"1試合目（{session.CurrentRound}）");
+                Check(SceneManager.GetActiveScene().name == Stage1, $"1試合目は固定したステージ（{SceneManager.GetActiveScene().name}）");
+                Next(4);
+                break;
+
+            case 4: // 1試合目のイベント
+                if (round == null) return;
+                if (round.ActiveEvent == SpaceJunkEventKind.None && waited < 5f) return;
+                Check(round.ActiveEvent == SpaceJunkEventKind.HeavyDebris,
+                    $"1試合目のイベントは固定した特殊デブリ（4キーの固定より優先。最中 {round.ActiveEvent}・これから {round.UpcomingEvent}）");
+                Next(5);
+                break;
+
+            case 5: // 2試合目が動き出すのを待つ
+                if (session == null) return;
+                if (session.State != SpaceJunkMatchState.Playing)
+                {
+                    Check(false, $"2試合目の前に試合が終わった（{session.State}）");
+                    Finish();
+                    return;
+                }
+                if (session.CurrentRound < 2 || round == null || !round.IsPlaying || SceneManager.GetActiveScene().name == Stage1) return;
+                Check(SceneManager.GetActiveScene().name == Stage2, $"2試合目は固定したステージ（{SceneManager.GetActiveScene().name}）");
+                Next(6);
+                break;
+
+            case 6: // 2試合目は「なし」
+                if (waited < 5f || round == null) return;
+                Check(round.ActiveEvent == SpaceJunkEventKind.None && round.UpcomingEvent == SpaceJunkEventKind.None,
+                    $"2試合目は固定した「なし」でイベントが起きない（最中 {round.ActiveEvent}・これから {round.UpcomingEvent}）");
+                Finish();
+                break;
+        }
+    }
+
+    private static void Finish()
+    {
+        int fails = SessionState.GetInt(FailKey, 0);
+        SessionState.SetBool(Flag, false);
+        Debug.Log($"[SPPROBE] finish（FAIL {fails} 件）");
+        EditorApplication.Exit(fails == 0 ? 0 : 1);
+    }
+}

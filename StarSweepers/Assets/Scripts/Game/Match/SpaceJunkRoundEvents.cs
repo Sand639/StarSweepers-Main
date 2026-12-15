@@ -240,8 +240,13 @@ public partial class SpaceJunkRound
         serverUpcomingEntry = null;
         eventServerTime.Value = 0d;
 
+        // 5キーの小窓で、この試合のイベントを固定しているか（デバッグ用。2026/12/15。4キーの小窓やステージの設定より優先）
+        int round = SpaceJunkSession.Current != null ? SpaceJunkSession.Current.CurrentRound : 0;
+        bool planned = StagePlanDebugSettings.TryGetEvent(round, out SpaceJunkEventKind plannedKind);
+
         // **得点制のときだけ。** 3種類ルールはその場で決着がつくので、ボーナスの意味が無い
-        bool hasCandidate = (settings.pool != null && settings.pool.Count > 0) ||
+        bool hasCandidate = planned ||
+                            (settings.pool != null && settings.pool.Count > 0) ||
                             settings.debugForceEvent != SpaceJunkEventKind.None;
 
         if (rule.Value != SpaceJunkWinRule.Score || !hasCandidate)
@@ -258,7 +263,19 @@ public partial class SpaceJunkRound
         }
 
         // 起きるイベントは先に選んでおく（始まる前の知らせに名前を出すため）
-        SpaceJunkEventEntry picked = settings.PickRandom();
+        SpaceJunkEventEntry picked;
+        if (planned)
+        {
+            // 候補の一覧にその種類があれば、その行（名前・説明・続く秒数）。無ければ初期の名前で、ラウンドの終わりまで
+            picked = plannedKind == SpaceJunkEventKind.None
+                ? null
+                : FindEntry(settings, plannedKind) ?? new SpaceJunkEventEntry(plannedKind, string.Empty, 0f);
+            Debug.LogWarning($"[JUNK] {round} 試合目のイベントは、5キーの小窓の固定で「{SpaceJunkEvents.DefaultName(plannedKind)}」にします。");
+        }
+        else
+        {
+            picked = settings.PickRandom();
+        }
         if (picked == null || picked.kind == SpaceJunkEventKind.None)
         {
             // 候補に None が入っていた（または選べる候補が無い）。**「今回は何も起きない」**
