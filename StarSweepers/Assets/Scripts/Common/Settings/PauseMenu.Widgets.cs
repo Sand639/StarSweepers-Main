@@ -14,6 +14,9 @@ public partial class PauseMenu
         CreateButton(parent, label, new Vector2(0f, y), new Vector2(ItemWidth, ItemHeight), onClick);
     }
 
+    /// <summary>ボタンの文字を上げる量（ボタンの高さに対する割合）。</summary>
+    private const float ButtonLabelRaise = 0.08f;
+
     /// <summary>
     /// 押せるボタンを1つ作る。位置は親の anchor（省略すると真ん中）からの距離。マウスが重なったときの見せ方もここで付ける。
     /// </summary>
@@ -39,7 +42,9 @@ public partial class PauseMenu
         button.transition = Selectable.Transition.None;
         button.onClick.AddListener(onClick);
 
-        CreateText("Label", item.transform, label, fontSize);
+        // 画像の下の端は影なので、影を除いたボタンの真ん中に見えるように、文字を少し上げる
+        GameObject labelObject = CreateText("Label", item.transform, label, fontSize);
+        labelObject.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, size.y * ButtonLabelRaise);
 
         item.AddComponent<MenuHoverHighlight>().Setup(image, artwork.button, artwork.buttonSelected);
 

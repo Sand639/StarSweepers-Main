@@ -250,7 +250,8 @@ public partial class PauseMenu
         }
         else
         {
-            CreateButton(background.transform, "＜", new Vector2(-470f, 0f), new Vector2(64f, 52f), () =>
+            // 4 下げるのは、影を除いたボタンを行の真ん中にそろえるため
+            CreateButton(background.transform, "＜", new Vector2(-470f, -4f), new Vector2(64f, 52f), () =>
             {
                 settingValues.Step(row.Kind, -1);
                 RefreshSettingRow(row);
@@ -260,7 +261,7 @@ public partial class PauseMenu
             PlaceInRow(value, RowWidth - 425f, 340f);
             row.Value = value.GetComponent<Text>();
 
-            CreateButton(background.transform, "＞", new Vector2(-40f, 0f), new Vector2(64f, 52f), () =>
+            CreateButton(background.transform, "＞", new Vector2(-40f, -4f), new Vector2(64f, 52f), () =>
             {
                 settingValues.Step(row.Kind, 1);
                 RefreshSettingRow(row);
