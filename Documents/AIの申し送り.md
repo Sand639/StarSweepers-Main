@@ -625,6 +625,12 @@
 
 ## 次のAIへの伝言
 
+### 📌 ロビー・試合・ポーズ画面の文字は Black にした。`feature/code-built-ui-prefabs` をマージするときに注意（2026/12/15・小野田さんの依頼）
+
+- develop では、ロビーと試合とポーズ画面の文字を **HarmonyOS Sans SC Black**（`UiFont.FindBlack`）にした。太字の指定は `UiFont.WithoutBold` で外す。頭の上の名前の影もやめた（`制作ログ.md` の 12/15）
+- 大槻さんのまだマージしていないブランチ `feature/code-built-ui-prefabs`（勝利演出・リアクション・ポインターのプレハブ化）は、**`MatchVictoryShowcase.cs` を作り直し、`ReactionUi.cs` を消している**。develop ではこの2つの文字を Black に変えたので、マージするとぶつかる
+- ぶつかったら自分で直さず、大槻さんに見せる。直すときは、**プレハブに保存した文字のフォントが Regular だと、勝利演出とリアクションだけ Regular に戻る**ので、Black（`Assets/Art/Title/HarmonyOS_Sans_SC_Black.ttf`）にするか、起動時に `UiFont.FindBlack` で入れ替える（`PauseMenu.ApplyBlackFont` と同じやり方）
+
 ### 📌 ロビーのシーンが `Lobby` に変わった（2026/11/11・大槻さんの依頼）
 
 - タイトルから入るロビーは、**`Assets/Scenes/MainLoop/Lobby.unity`**（Hans さんの3Dモデルで組んだ新しいロビー）。ビルドの一覧も入れ替えた
@@ -895,3 +901,4 @@
 | 2026/12/12 | Claude Code（依頼：大槻 海斗） | 目印 `DebrisPassesBarrier` をやめて全部のステージで物資がバリアを抜けるようにしたことを、ベルトの角の項目に書き足した |
 | 2026/12/15 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「画面ありのエディタを起動したら、マップの一覧にワープルームの行が勝手に増えた」を足した |
 | 2026/12/15 | Claude Code（依頼：小野田 喬） | 「うまくいったやり方」の先頭に「フォントが反映されていない所の探し方」を足した |
+| 2026/12/15 | Claude Code（依頼：小野田 喬） | 「次のAIへの伝言」の先頭に、文字を Black にしたことと `feature/code-built-ui-prefabs` をマージするときの注意を足した |
