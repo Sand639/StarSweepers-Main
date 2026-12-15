@@ -23,7 +23,7 @@
 
 ## 気をつけること
 
-- 文字は TextMeshPro の標準のフォント（LiberationSans）。Auto Size で画面の大きさに合わせる
+- 文字は **HarmonyOS Sans SC Black**（`UiFont.ApplyBlack`。もう太い字なので太字の指定はしない）。Auto Size で画面の大きさに合わせる
 - 勝ったチームは `Build` のとき（覆い始めるとき）に読む。参加者の画面では、ホストからの「覆って」の通信が届いたときに読むので、そのときにはもう `LastRoundWinner` が配られている（結果の表示の約5秒のあとに覆い始めるため）
 - 種類の番号は `SceneTransitionType.RoundWinner = 2`。**`SceneTransitionType` の途中に種類を足すと番号がずれる**ので、足すときは一番下に
 - 「RED win!」が見えるのは、覆いきってから開き始めるまで。長くしたいときは `SceneTransition` の Hold Seconds（全部の種類に効く）
@@ -33,3 +33,4 @@
 | 日付 | 変更者 | 内容 |
 | --- | --- | --- |
 | 2026/11/17 | Claude Code（依頼：ソウホイチョン） | 新規作成 |
+| 2026/12/15 | Claude Code（依頼：小野田 喬） | 文字を LiberationSans から HarmonyOS Sans SC Black にしたので書き直した |
