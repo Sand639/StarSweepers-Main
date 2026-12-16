@@ -14,6 +14,7 @@ using UnityEngine;
 /// | **名前・チームの色・リングの形**を、Sweeper の見た目に入れる（形はチームの中で何人目か） | 全員のぶん |
 /// | **狙い・光線の様子を配る**（段階・向き・長さ・光線の先・巻き取っている物）。クリティカルの光も知らせる | 自分が操作しているぶん |
 /// | 配られた様子で、**狙いの帯と光線を出す**（操作はしない） | ほかの人のぶん |
+/// | **物資を後ろへ引っ張った瞬間**を知らせ、ほかの人の画面でも引っ張るアニメーションを流す（2026/12/16） | 自分 → ほかの人のぶん |
 /// | 試合・始まりの演出・ロビーの端末・復活時間で**体が止められたら、Sweeper の操作も止める** | 自分が操作しているぶん |
 ///
 /// ### 体の止め方について
@@ -75,14 +76,6 @@ public class SweeperNetSync : NetworkBehaviour
     /// </summary>
     private readonly NetworkVariable<byte> bodyMotion = new NetworkVariable<byte>(
         0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
-
-    /// <summary>
-    /// **最後に物資を引っ張ったとき、左右逆の引っ張るアニメーション（PullReverse）を選んだか（2026/12/12）。**
-    /// 本人のPCが選んで配る。ほかの人の画面は、光線の段階が「巻き取り → 何もしていない」に変わったときに、これを見て同じ向きで流す。
-    /// 段階より先か同じときに書くので、段階の変化が届いたときにはもう新しい値になっている。
-    /// </summary>
-    private readonly NetworkVariable<bool> pullReversed = new NetworkVariable<bool>(
-        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
     /// <summary>
     /// **復活して動けるようになる時刻（ホストの時計）。0 は復活していない／途中でやめた（2026/12/15）。**
@@ -155,6 +148,7 @@ public class SweeperNetSync : NetworkBehaviour
             if (reel != null)
             {
                 reel.EffectShown += OnEffectShown;
+                reel.PulledBack += OnPulledBack;
             }
             if (stun != null)
             {
@@ -184,6 +178,7 @@ public class SweeperNetSync : NetworkBehaviour
         if (reel != null)
         {
             reel.EffectShown -= OnEffectShown;
+            reel.PulledBack -= OnPulledBack;
         }
         if (stun != null)
         {
@@ -243,9 +238,6 @@ public class SweeperNetSync : NetworkBehaviour
 
     /// <summary>この体の人が、足場から落ちているか。</summary>
     public bool IsFalling => bodyMotion.Value == FallingMark;
-
-    /// <summary>この体の人が最後に引っ張ったとき、左右逆の引っ張るアニメーション（PullReverse）だったか（2026/12/12）。</summary>
-    public bool PullReversed => pullReversed.Value;
 
     /// <summary>参加番号 <paramref name="playerIndex"/> の人が、いま物資を両手で持っているか（ほかのPCの人でも分かる）。</summary>
     public static bool IsPlayerCarrying(int playerIndex)
@@ -339,6 +331,44 @@ public class SweeperNetSync : NetworkBehaviour
                 }
                 break;
         }
+    }
+
+    // ------------------------------------------------------------
+    // 引っ張った瞬間を全員に（2026/12/16）
+    // ------------------------------------------------------------
+
+    /// <summary>
+    /// 本人のPCで物資を後ろへ引っ張った（<see cref="SweeperReel.PulledBack"/>）：ほかの人の画面でも、同じ向き・同じタイミングで引っ張るアニメーションを流してもらう。
+    /// （2026/12/16：前は送っておらず、ほかの人の画面では「光線の段階が巻き取りから何もしていないに変わった」で引っ張ったと推し量っていた。
+    /// そのため、両手で持って前へ投げた・離した・取られたときも、投げ終わった瞬間に引っ張る動きが流れていた）
+    /// </summary>
+    private void OnPulledBack(float launchDelay)
+    {
+        if (!IsSpawned || !IsOwner)
+        {
+            return;
+        }
+
+        bool reversed = body != null && reel != null && body.ShouldReversePull(reel.LastPullSide);
+        PulledBackServerRpc(launchDelay, reversed);
+    }
+
+    [ServerRpc]
+    private void PulledBackServerRpc(float launchDelay, bool reversed)
+    {
+        PulledBackClientRpc(launchDelay, reversed);
+    }
+
+    [ClientRpc]
+    private void PulledBackClientRpc(float launchDelay, bool reversed)
+    {
+        // 本人の画面ではもう流している
+        if (IsOwner || body == null)
+        {
+            return;
+        }
+
+        body.PlayPullRelease(launchDelay, reversed);
     }
 
     private void Update()
@@ -549,13 +579,6 @@ public class SweeperNetSync : NetworkBehaviour
     /// <summary>自分の光線の様子を配る。何もしていない間は、段階だけ（ほかの値は送らない）。</summary>
     private void SendShot()
     {
-        // 引っ張るアニメーションの左右（2026/12/12）。段階が変わるのと同じか先に届くよう、段階より先に書く
-        bool reversed = body != null && body.LastPullReversed;
-        if (pullReversed.Value != reversed)
-        {
-            pullReversed.Value = reversed;
-        }
-
         SweeperShooter.ShotPhase phase = shooter.Phase;
         if (shotPhase.Value != (int)phase)
         {

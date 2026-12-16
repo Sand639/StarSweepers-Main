@@ -922,6 +922,14 @@ public class SweeperShooter : MonoBehaviour
 
     private void OnRemotePhaseChanged(ShotPhase before, ShotPhase after)
     {
+        // 伸びている間（Extending）が短くて届かず、いきなり巻き取り・戻るになった（すぐそばの物資に当たった等）：撃った動きと音を先に出す（2026/12/16）
+        if ((after == ShotPhase.Reeling || after == ShotPhase.Retracting) && (before == ShotPhase.Idle || before == ShotPhase.Charging))
+        {
+            beam?.SetColor(IdleColor);
+            animationPlayer?.PlayShoot();
+            GameAudio.PlaySe(GameSe.PlayerShoot);
+        }
+
         switch (after)
         {
             case ShotPhase.Idle:
@@ -929,11 +937,8 @@ public class SweeperShooter : MonoBehaviour
                 wrap?.Release();
                 aimArea?.Hide();
                 animationPlayer?.PlayIdle();
-                // 巻き取りから終わった＝引っ張って飛ばした（ほかの人の体。自分の体は SweeperReel.PulledBack で流す）
-                if (before == ShotPhase.Reeling)
-                {
-                    animationPlayer?.PlayPullRelease(0f);
-                }
+                // 引っ張った動き（Pull）は、ここでは流さない。巻き取りから終わるのは、引っ張ったとき以外に
+                // 両手で持って前へ投げた・離した・取られたときもあるため。本人のPCからの知らせ（SweeperNetSync）で流す（2026/12/16）
                 break;
 
             case ShotPhase.Charging:
