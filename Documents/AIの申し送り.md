@@ -377,6 +377,7 @@
 - Unity エディタを閉じた状態で、一時的なエディタ用スクリプト（既存の `Assets/Scripts/Game/Match/Editor/` に置いた）から `BuildPipeline.BuildPlayer` を呼んだ。`Unity.exe -batchmode -nographics -projectPath … -executeMethod クラス.Run -logFile …`。終わったら .cs と .meta を消す。この PC では Unity は `C:/Program Files/Unity/Hub/Editor/6000.3.14f1/Editor/Unity.exe`。ビルドは約2分。
 - **ビルドの一覧（`EditorBuildSettings.asset`）に、検証用の `Assets/Scenes/Test/LobbyTestVersion.unity` が入っている**（11/5 のコミット 5ff4e78 から）。README の「検証用シーンは製品のビルドに含めない」に合わせ、スクリプト側で `Assets/Scenes/Test/` を外して作った。一覧そのものを直すかは、入れた人に確かめてから。
 - 出力は `StarSweepers/Builds/`（`.gitignore` 済み）。`StarSweepers_BurstDebugInformation_DoNotShip` は配らないので、zip には入れない（`tar.exe -a -c -f x.zip --exclude "*_DoNotShip" フォルダ`）。
+- **（2026/12/16 追記）zip は Bash から作るときも `/c/Windows/System32/tar.exe` を名前まで書いて呼ぶ。** Git Bash で `tar.exe` とだけ書くと Git に付いてくる GNU の tar が動き、`-a` を無視して**圧縮なしの tar（名前だけ .zip）**ができる（412MB のまま。正しく作ると 94MB）。`file x.zip` で「Zip archive」と出るか確かめる
 - 画面なしの Unity を動かすと、`ProjectSettings/Packages/com.unity.probuilder/Settings.json` に既定値が1項目書き足される。中身に意味は無いので `git checkout` で戻した。
 - **（2026/12/8 追記）Unity エディタを開いたままでも作れる。** `git worktree add --detach ../StarSweepers-BuildTemp HEAD` で別フォルダに取り出し、そこに一時的なビルド用スクリプトを置いて `-batchmode -nographics -quit -projectPath 別フォルダ/StarSweepers -executeMethod … -buildTarget Win64` で動かした。別のプロジェクト扱いなので開いているエディタとぶつからない。Library が無いので最初の取り込みから始まるが、**この PC（小野田さん、RTX 3070 Ti）では取り込み込みで10分ほど**で終わった。出力先はスクリプトの中で元のフォルダの `StarSweepers/Builds/` を絶対パスで指定すれば、片付けで消えない。終わったら `git worktree remove --force`（置いたスクリプトが未追跡なので --force が要る）。Git の LFS は使っていないので、取り出しただけで素材はそろう。起動確認のログは `%USERPROFILE%/AppData/LocalLow/DefaultCompany/StarSweepers/Player.log`（PowerShell の `Get-Content` だと日本語が化ける。`Select-String` か `Get-Content -Encoding UTF8` で読む）
 
@@ -924,3 +925,4 @@
 | 2026/12/15 | Claude Code（依頼：大槻 海斗） | 「Black にした」の注意書きに、マージが済んで解決したことと、勝利演出とリアクションのフォントはプレハブで決まることを足した |
 | 2026/12/15 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に「体を enabled で隠してもアニメーションが戻す（forceRenderingOff で隠す）」を足した |
 | 2026/12/15 | Claude Code（依頼：小野田 喬） | `feature/respawn-hologram-invincible` のマージで、大槻さんの行とぶつかったのを両方残して直した |
+| 2026/12/16 | Claude Code（依頼：小野田 喬） | 「ビルドの作り方」に、Git Bash の tar では zip にならないことを足した |
