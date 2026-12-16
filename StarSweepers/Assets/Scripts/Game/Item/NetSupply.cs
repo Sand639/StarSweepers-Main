@@ -79,6 +79,13 @@ public class NetSupply : NetworkBehaviour
         {
             hookable.NotePulled();
         }
+
+        // 活躍ログ（OFF なら何もしない）：持っている人が、別のチームの人から直接移った＝奪った（全員のPCで呼ばれる。2026/12/16）
+        if (ActivityFeed.FeedEnabled && previous >= 0 && current >= 0 && previous != current
+            && SweeperNetPlayer.TeamOfPlayerIndex(previous) != SweeperNetPlayer.TeamOfPlayerIndex(current))
+        {
+            ActivityFeed.Report(ActivityKind.Steal, current, previous);
+        }
     }
 
     public override void OnGainedOwnership()
