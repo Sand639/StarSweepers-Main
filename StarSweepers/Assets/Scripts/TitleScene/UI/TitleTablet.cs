@@ -28,8 +28,7 @@ public class TitleTablet
     private readonly TitleTabletHint[] iconHints;
 
     /// <summary>案内に今出しているのがコントローラー用か（null はまだ出していない）。</summary>
-    private bool? hintForGamepad;
-    private bool hintForPlayStation;
+    private (string confirm, string back)? displayedKeys;
 
     /// <summary>タブレットが開いているか。</summary>
     public bool IsOpen { get; private set; }
@@ -174,22 +173,22 @@ public class TitleTablet
     private void UpdateHints()
     {
         bool gamepad = UiPointer.LastInputWasGamepad && Gamepad.current != null;
-        bool playStation = gamepad && Gamepad.current is DualShockGamepad;
-        if (hintForGamepad == gamepad && hintForPlayStation == playStation)
+        Gamepad pad = gamepad ? Gamepad.current : null;
+        bool playStation = pad is DualShockGamepad;
+        var keys = (confirm: !gamepad ? "Enter" : playStation ? "○" : pad.buttonEast.shortDisplayName,
+                    back: !gamepad ? "Esc" : playStation ? "×" : pad.buttonSouth.shortDisplayName);
+        if (displayedKeys == keys)
         {
             return;
         }
 
-        hintForGamepad = gamepad;
-        hintForPlayStation = playStation;
+        displayedKeys = keys;
         foreach (TitleTabletHint hint in iconHints)
         {
-            hint.SetInput(gamepad, playStation);
+            hint.SetInput(keys.confirm, keys.back, playStation);
         }
 
-        string text = !gamepad ? "<b>Esc</b>　戻る"
-            : playStation ? "<b>×</b>　確認　　<b>○</b>　戻る"
-            : "<b>A</b>　確認　　<b>B</b>　戻る";
+        string text = $"<b>{keys.confirm}</b>　確認　　<b>{keys.back}</b>　戻る";
 
         foreach (Text hint in hints)
         {

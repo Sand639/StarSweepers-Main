@@ -1,9 +1,17 @@
+using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
 using UnityEngine.UI;
 
 /// <summary>
@@ -16,6 +24,17 @@ using UnityEngine.UI;
 /// </summary>
 public class TitleScreenPrefabTests
 {
+    private const string TitleScenePath = "Assets/Scenes/MainLoop/StarSweepersTitle.unity";
+
+    [Test]
+    public void PcPipeline_ProvidesAFeatureFreeRendererForTitle()
+    {
+        var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/PC_RPAsset.asset");
+        Assert.That(pipeline.rendererDataList.Length, Is.GreaterThan(1));
+        Assert.That(pipeline.rendererDataList[0].rendererFeatures, Is.Not.Empty);
+        Assert.That(pipeline.rendererDataList[1].rendererFeatures, Is.Empty);
+    }
+
     [Test]
     public void OnlineMenu_ShowsHighlightWhenSelectedWithoutPointer()
     {
@@ -142,14 +161,115 @@ public class TitleScreenPrefabTests
         });
     }
 
+    [UnityTest]
+    public IEnumerator TitleScene_GamepadConfirmsAndClosesCreditsWithoutSelectingTheMainMenu()
+    {
+        yield return new EnterPlayMode();
+        yield return EditorSceneManager.LoadSceneAsyncInPlayMode(
+            TitleScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+        yield return null;
+
+        TitleScreen title = Object.FindFirstObjectByType<TitleScreen>();
+        Assert.That(title, Is.Not.Null);
+        var pipeline = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+        Camera camera = Camera.main;
+        Assert.That(camera.cullingMask, Is.Zero);
+        var cameraData = camera.GetUniversalAdditionalCameraData();
+        int rendererIndex = pipeline.rendererDataList.Length > 1 ? 1 : -1;
+        Assert.That(cameraData.scriptableRenderer, Is.SameAs(pipeline.GetRenderer(rendererIndex)));
+        Assert.That(cameraData.requiresDepthTexture, Is.False);
+        Assert.That(cameraData.requiresColorTexture, Is.False);
+
+        var parts = new TitleParts(title.gameObject);
+        var credits = parts.Component<Button>(TitlePartRole.CreditsButton);
+        GameObject creditsPage = parts.Object(TitlePartRole.PageCredits);
+        GameObject main = parts.Object(TitlePartRole.PageMain);
+        Gamepad pad = InputSystem.AddDevice<Gamepad>();
+        bool runInBackground = Application.runInBackground;
+        Application.runInBackground = true;
+
+        try
+        {
+            var eventSystem = EventSystem.current;
+            var module = eventSystem.currentInputModule as InputSystemUIInputModule;
+            Assert.That(module, Is.Not.Null);
+            Assert.That(module.move.action.enabled, Is.True);
+            Assert.That(module.move.action.controls, Does.Contain(pad.dpad));
+            Assert.That(credits.IsInteractable(), Is.True);
+            Assert.That(credits.isActiveAndEnabled, Is.True);
+            int practiceIndex = credits.transform.GetSiblingIndex() - 1;
+            eventSystem.SetSelectedGameObject(credits.transform.parent.GetChild(practiceIndex).gameObject);
+            InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.DpadDown));
+            float deadline = Time.realtimeSinceStartup + 2f;
+            while (eventSystem.currentSelectedGameObject != credits.gameObject && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(eventSystem.currentSelectedGameObject, Is.EqualTo(credits.gameObject));
+            yield return null;
+            Assert.That(UiPointer.LastInputWasGamepad, Is.True);
+            Assert.That(Cursor.visible, Is.False);
+            Assert.That(UiPointer.Current.GetComponentInChildren<Image>().enabled, Is.False);
+
+            InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.East));
+            deadline = Time.realtimeSinceStartup + 2f;
+            while (!creditsPage.activeInHierarchy && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(creditsPage.activeInHierarchy, Is.True);
+            Assert.That(main.activeInHierarchy, Is.True);
+            Assert.That(credits.IsInteractable(), Is.False);
+            Assert.That(main.GetComponent<CanvasGroup>().blocksRaycasts, Is.False);
+
+            ScrollRect scroll = creditsPage.GetComponentInChildren<ScrollRect>();
+            Canvas.ForceUpdateCanvases();
+            scroll.verticalNormalizedPosition = 1f;
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightStick = Vector2.down });
+            deadline = Time.realtimeSinceStartup + 2f;
+            while (scroll.verticalNormalizedPosition >= 0.99f && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+            Assert.That(scroll.verticalNormalizedPosition, Is.LessThan(0.99f));
+            Assert.That(UiPointer.Current.GetComponentInChildren<Image>().enabled, Is.False);
+
+            InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.DpadLeft));
+            yield return null;
+            yield return null;
+            GameObject selectedInCredits = eventSystem.currentSelectedGameObject;
+            Assert.That(selectedInCredits, Is.Not.Null);
+            Assert.That(selectedInCredits.transform.IsChildOf(creditsPage.transform), Is.True);
+
+            InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.South));
+            deadline = Time.realtimeSinceStartup + 2f;
+            while (creditsPage.activeInHierarchy && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(creditsPage.activeInHierarchy, Is.False);
+            Assert.That(credits.IsInteractable(), Is.True);
+            Assert.That(EventSystem.current.currentSelectedGameObject, Is.EqualTo(credits.gameObject));
+        }
+        finally
+        {
+            Application.runInBackground = runInBackground;
+            InputSystem.RemoveDevice(pad);
+        }
+
+        yield return new ExitPlayMode();
+    }
+
     private static void WithTitleScene(System.Action<TitleScreen> verify)
     {
-        const string scenePath = "Assets/Scenes/MainLoop/StarSweepersTitle.unity";
-        Scene scene = SceneManager.GetSceneByPath(scenePath);
+        Scene scene = SceneManager.GetSceneByPath(TitleScenePath);
         bool openedHere = !scene.isLoaded;
         if (openedHere)
         {
-            scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+            scene = EditorSceneManager.OpenScene(TitleScenePath, OpenSceneMode.Additive);
         }
 
         try

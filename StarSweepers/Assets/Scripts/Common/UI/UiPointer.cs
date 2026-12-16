@@ -242,6 +242,12 @@ public class UiPointer : MonoBehaviour
                            (gameplayAimFrame >= Time.frameCount - 1 || Cursor.lockState == CursorLockMode.Locked);
 
         Mouse realMouse = RealMouse();
+        if (TitleScreen.IsVisible)
+        {
+            UpdateTitlePointer(realMouse);
+            return;
+        }
+
         UpdateLastInput(realMouse);
 
         if (usingStick && RealMouseWasUsed(realMouse))
@@ -285,6 +291,43 @@ public class UiPointer : MonoBehaviour
         bool overPanel = !usingStick && panelHoverFrame >= Time.frameCount - 2;
         bool show = !navigating && (!gameplayAim || overPanel);
 
+        DrawPointer(show, position);
+    }
+
+    // タイトルの EventSystem が動く前に、入力機器と選択を切り替える。
+    internal void RefreshTitleInputMode()
+    {
+        Mouse mouse = RealMouse();
+        UpdateLastInput(mouse);
+        if (!LastInputWasGamepad && RealMouseWasUsed(mouse))
+        {
+            KeepSelectionForPointer();
+        }
+    }
+
+    private void UpdateTitlePointer(Mouse mouse)
+    {
+        usingStick = false;
+        navigating = false;
+        leftStickWasOut = false;
+        RemoveVirtualMouse();
+
+        Gamepad pad = Gamepad.current;
+        bool useGamepad = pad != null && LastInputWasGamepad;
+        if (useGamepad)
+        {
+            if (!ScrollTargetWithStick(pad.rightStick.ReadValue()) &&
+                (pad.dpad.IsActuated() || pad.leftStick.IsActuated()))
+            {
+                ScrollToSelected();
+            }
+        }
+
+        DrawPointer(!useGamepad && mouse != null, RealMousePosition(mouse));
+    }
+
+    private void DrawPointer(bool show, Vector2 position)
+    {
         pointerImage.enabled = show;
         if (show)
         {
@@ -390,7 +433,8 @@ public class UiPointer : MonoBehaviour
             return;
         }
 
-        bool used = pad.leftStick.ReadValue().magnitude >= 0.5f || pad.rightStick.ReadValue().magnitude >= 0.5f;
+        bool used = pad.leftStick.ReadValue().sqrMagnitude >= 0.25f ||
+                    pad.rightStick.ReadValue().sqrMagnitude >= 0.25f;
         foreach (GamepadButton button in UsageButtons)
         {
             used |= pad[button].wasPressedThisFrame;

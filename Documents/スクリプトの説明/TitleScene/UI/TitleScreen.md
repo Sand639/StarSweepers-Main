@@ -64,8 +64,9 @@ TitleScreen ─┬→ TitleCreateRoom ──┐
 | クレジット | `Credits` | `PageCredits` | `TitleScreen` |
 | 設定 | `Settings` | `PageSettings` | `TitleSettingsPage` |
 
-- マルチプレイ・部屋を探す・部屋を作る・クレジットは、**右から出てくるタブレットの中**に出し、後ろにメインを出したままにする。クレジットを閉じると `CloseCredits` がメインを表示し、コントローラーの選択を `CreditsButton` に戻す。
-- **戻る**（Esc／コントローラーの B）は、上の木を1つ上へ戻る（`GoBack`）。参加の確認の窓が開いていれば、窓を閉じるだけ。
+- マルチプレイ・部屋を探す・部屋を作る・クレジットは、**右から出てくるタブレットの中**に出し、後ろにメインを出したままにする。表示中は `mainMenu` の CanvasGroup が背景のボタンへのクリックと選択を止める。クレジットを閉じるとコントローラーの選択が `CreditsButton` に戻る。
+- **戻る**（Esc／コントローラーの下側のボタン）は、上の木を1つ上へ戻る（`GoBack`）。参加の確認の窓が開いていればその窓を閉じ、接続中の表示にボタンがあればそのボタンを押す。
+- `BindTitleInput` はタイトル用の移動の設定（`titleActions`・`titleMove`）を `inputModule` に入れる。決定と戻るは `Update` で処理し、決定は右側のボタン。タイトルを離れると `previousMove`・`previousSubmit`・`previousCancel` に戻す。選択が消えた場合は `RestoreGamepadFocus` が今の画面の項目を選ぶ。
 
 ## 流れ
 
@@ -137,7 +138,9 @@ TitleScreen ─┬→ TitleCreateRoom ──┐
 
 ## ノートの操作案内
 
-`TitleTablet` の `iconHints` に現在のシーンの案内を集める。入力機器が変わると、`hintForGamepad` と `hintForPlayStation` で前回の表示と比べ、`TitleTabletHint` の `confirmIcon`・`backIcon` と `confirmKey`・`backKey` を切り替える。操作名の文字と位置はシーンに保存する。
+`TitleTablet` の `iconHints` に現在のシーンの案内を集める。入力機器が変わると `displayedKeys` で前回の表示と比べ、`TitleTabletHint` の `confirmIcon`・`backIcon` と `confirmKey`・`backKey` を切り替える。PlayStation の画像は右側が決定になるよう、初めて使うときに入れ替え `iconsMapped` に記録する。
+
+`StarSweepersTitlePresentation` は `titleCamera` で背景の裏の3D描画を省き、浮くロボットに専用の Canvas を用意する。PC の描画設定では2番目（番号1）に登録した `Mobile_Renderer` をタイトルに使い、全画面の遮蔽効果（SSAO）を省く。既定の描画方式は番号0。画質の変更で描画設定が切り替わっても `SetTitleRenderer` がタイトル用の方式を選び直す。キーホルダーは揺れがほぼ止まったら初期角度に戻す。
 
 ## 変更ログ
 
@@ -157,4 +160,5 @@ TitleScreen ─┬→ TitleCreateRoom ──┐
 | 2026/12/15 | Codex（依頼：ソウホイチョン） | クレジット画面と、閉じた後にメニューの選択を戻す処理を追記 |
 
 | 2026/12/15 | Claude Code（依頼：大槻 海斗） | 設定の読み書きを `SettingValues` に移し、「ゲームプレイ」のタブを再生したときに作るようにした |
+| 2026/12/16 | Codex（依頼：ソウホイチョン） | タイトル専用のコントローラー設定、ノート表示中の操作範囲、描画の軽量化を追記 |
 
