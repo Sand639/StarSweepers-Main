@@ -1,9 +1,17 @@
+using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
 using UnityEngine.UI;
 
 /// <summary>
@@ -16,6 +24,17 @@ using UnityEngine.UI;
 /// </summary>
 public class TitleScreenPrefabTests
 {
+    private const string TitleScenePath = "Assets/Scenes/MainLoop/StarSweepersTitle.unity";
+
+    [Test]
+    public void PcPipeline_ProvidesAFeatureFreeRendererForTitle()
+    {
+        var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/PC_RPAsset.asset");
+        Assert.That(pipeline.rendererDataList.Length, Is.GreaterThan(1));
+        Assert.That(pipeline.rendererDataList[0].rendererFeatures, Is.Not.Empty);
+        Assert.That(pipeline.rendererDataList[1].rendererFeatures, Is.Empty);
+    }
+
     [Test]
     public void OnlineMenu_ShowsHighlightWhenSelectedWithoutPointer()
     {
@@ -142,14 +161,231 @@ public class TitleScreenPrefabTests
         });
     }
 
+    [UnityTest]
+    public IEnumerator TitleScene_GamepadConfirmsAndClosesCreditsWithoutSelectingTheMainMenu()
+    {
+        yield return new EnterPlayMode();
+        yield return EditorSceneManager.LoadSceneAsyncInPlayMode(
+            TitleScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+        yield return null;
+
+        TitleScreen title = Object.FindFirstObjectByType<TitleScreen>();
+        Assert.That(title, Is.Not.Null);
+        var pipeline = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+        Camera camera = Camera.main;
+        Assert.That(camera.cullingMask, Is.Zero);
+        var cameraData = camera.GetUniversalAdditionalCameraData();
+        int rendererIndex = pipeline.rendererDataList.Length > 1 ? 1 : -1;
+        Assert.That(cameraData.scriptableRenderer, Is.SameAs(pipeline.GetRenderer(rendererIndex)));
+        Assert.That(cameraData.requiresDepthTexture, Is.False);
+        Assert.That(cameraData.requiresColorTexture, Is.False);
+
+        var parts = new TitleParts(title.gameObject);
+        var credits = parts.Component<Button>(TitlePartRole.CreditsButton);
+        GameObject creditsPage = parts.Object(TitlePartRole.PageCredits);
+        GameObject main = parts.Object(TitlePartRole.PageMain);
+        Gamepad pad = InputSystem.AddDevice<Gamepad>();
+        bool runInBackground = Application.runInBackground;
+        Application.runInBackground = true;
+
+        try
+        {
+            var eventSystem = EventSystem.current;
+            var module = eventSystem.currentInputModule as InputSystemUIInputModule;
+            Assert.That(module, Is.Not.Null);
+            Assert.That(module.move.action.enabled, Is.True);
+            Assert.That(module.move.action.controls, Does.Contain(pad.dpad));
+            Assert.That(credits.IsInteractable(), Is.True);
+            Assert.That(credits.isActiveAndEnabled, Is.True);
+            int practiceIndex = credits.transform.GetSiblingIndex() - 1;
+            eventSystem.SetSelectedGameObject(credits.transform.parent.GetChild(practiceIndex).gameObject);
+            InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.DpadDown));
+            float deadline = Time.realtimeSinceStartup + 2f;
+            while (eventSystem.currentSelectedGameObject != credits.gameObject && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(eventSystem.currentSelectedGameObject, Is.EqualTo(credits.gameObject));
+            yield return null;
+            Assert.That(UiPointer.LastInputWasGamepad, Is.True);
+            Assert.That(Cursor.visible, Is.False);
+            Assert.That(UiPointer.Current.GetComponentInChildren<Image>().enabled, Is.False);
+
+            InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.East));
+            deadline = Time.realtimeSinceStartup + 2f;
+            while (!creditsPage.activeInHierarchy && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(creditsPage.activeInHierarchy, Is.True);
+            Assert.That(main.activeInHierarchy, Is.True);
+            Assert.That(credits.IsInteractable(), Is.False);
+            Assert.That(main.GetComponent<CanvasGroup>().blocksRaycasts, Is.False);
+
+            ScrollRect scroll = creditsPage.GetComponentInChildren<ScrollRect>();
+            Canvas.ForceUpdateCanvases();
+            scroll.verticalNormalizedPosition = 1f;
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightStick = Vector2.down });
+            deadline = Time.realtimeSinceStartup + 2f;
+            while (scroll.verticalNormalizedPosition >= 0.99f && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+            Assert.That(scroll.verticalNormalizedPosition, Is.LessThan(0.99f));
+            Assert.That(UiPointer.Current.GetComponentInChildren<Image>().enabled, Is.False);
+
+            InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.DpadLeft));
+            yield return null;
+            yield return null;
+            GameObject selectedInCredits = eventSystem.currentSelectedGameObject;
+            Assert.That(selectedInCredits, Is.Not.Null);
+            Assert.That(selectedInCredits.transform.IsChildOf(creditsPage.transform), Is.True);
+
+            InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.South));
+            deadline = Time.realtimeSinceStartup + 2f;
+            while (creditsPage.activeInHierarchy && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(creditsPage.activeInHierarchy, Is.False);
+            Assert.That(credits.IsInteractable(), Is.True);
+            Assert.That(EventSystem.current.currentSelectedGameObject, Is.EqualTo(credits.gameObject));
+        }
+        finally
+        {
+            Application.runInBackground = runInBackground;
+            InputSystem.RemoveDevice(pad);
+        }
+
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
+    public IEnumerator TitleScene_GamepadLoopsOnlineOptionsAndRefreshesTheRoomList()
+    {
+        yield return new EnterPlayMode();
+        yield return VerifyOnlineGamepadInput();
+        yield return new ExitPlayMode();
+    }
+
+    private static IEnumerator VerifyOnlineGamepadInput()
+    {
+        EditorSceneManager.LoadSceneAsyncInPlayMode(TitleScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+        TitleScreen title = null;
+        float deadline = Time.realtimeSinceStartup + 10f;
+        while (title == null && Time.realtimeSinceStartup < deadline)
+        {
+            yield return null;
+            title = Object.FindFirstObjectByType<TitleScreen>();
+        }
+        Assert.That(title, Is.Not.Null);
+        var parts = new TitleParts(title.gameObject);
+        GameObject onlinePage = parts.Object(TitlePartRole.PageMultiMenu);
+        GameObject findPage = parts.Object(TitlePartRole.PageMulti);
+        Button quick = FindActionButton(onlinePage, TitleButtonAction.QuickPlay);
+        Button find = FindActionButton(onlinePage, TitleButtonAction.OpenFindRoom);
+        Button create = FindActionButton(onlinePage, TitleButtonAction.OpenCreate);
+        Button back = FindActionButton(onlinePage, TitleButtonAction.Back);
+        Button refresh = FindActionButton(findPage, TitleButtonAction.RefreshRoomList);
+        int refreshCount = 0;
+        refresh.onClick.AddListener(() => refreshCount++);
+
+        // 公開・Steam の検索を止め、オンライン接続なしで入力を確かめる。
+        const string publicKey = "StarSweepers.SearchPublic";
+        const string friendsKey = "StarSweepers.SearchFriends";
+        int savedPublic = PlayerPrefs.GetInt(publicKey, -1);
+        int savedFriends = PlayerPrefs.GetInt(friendsKey, -1);
+        Gamepad pad = InputSystem.AddDevice<Gamepad>();
+        bool runInBackground = Application.runInBackground;
+        Application.runInBackground = true;
+        PlayerPrefs.SetInt(publicKey, 0);
+        PlayerPrefs.SetInt(friendsKey, 0);
+        try
+        {
+            EventSystem events = EventSystem.current;
+            Button online = FindActionButton(parts.Object(TitlePartRole.PageMain), TitleButtonAction.OpenMulti);
+            events.SetSelectedGameObject(online.gameObject);
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            Assert.That(onlinePage.activeInHierarchy, Is.True);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(quick.gameObject));
+            Assert.That(back.navigation.mode, Is.EqualTo(Navigation.Mode.None));
+            Assert.That(back.IsInteractable(), Is.True);
+
+            foreach (Button expected in new[] { find, create, quick })
+            {
+                yield return PressTitlePadButton(pad, GamepadButton.DpadDown);
+                Assert.That(events.currentSelectedGameObject, Is.EqualTo(expected.gameObject));
+            }
+
+            yield return PressTitlePadButton(pad, GamepadButton.DpadUp);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(create.gameObject));
+            yield return PressTitlePadButton(pad, GamepadButton.West);
+            Assert.That(refreshCount, Is.Zero);
+
+            yield return PressTitlePadButton(pad, GamepadButton.DpadUp);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(find.gameObject));
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            Assert.That(findPage.activeInHierarchy, Is.True);
+            yield return PressTitlePadButton(pad, GamepadButton.West);
+            Assert.That(refreshCount, Is.EqualTo(1));
+            Assert.That(findPage.activeInHierarchy, Is.True);
+
+            yield return PressTitlePadButton(pad, GamepadButton.South);
+            Assert.That(onlinePage.activeInHierarchy, Is.True);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(quick.gameObject));
+        }
+        finally
+        {
+            Application.runInBackground = runInBackground;
+            InputSystem.RemoveDevice(pad);
+            RestoreSearchPreference(publicKey, savedPublic);
+            RestoreSearchPreference(friendsKey, savedFriends);
+        }
+    }
+
+    private static Button FindActionButton(GameObject page, TitleButtonAction action)
+    {
+        foreach (TitleMenuButton button in page.GetComponentsInChildren<TitleMenuButton>(true))
+        {
+            if (button.Action == action && button.TryGetComponent(out Button control))
+            {
+                return control;
+            }
+        }
+
+        throw new AssertionException($"Button {action} is missing from {page.name}");
+    }
+
+    private static IEnumerator PressTitlePadButton(Gamepad pad, GamepadButton button)
+    {
+        InputSystem.QueueStateEvent(pad, new GamepadState());
+        yield return new WaitForSecondsRealtime(0.08f);
+        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(button));
+        yield return new WaitForSecondsRealtime(0.08f);
+    }
+
+    private static void RestoreSearchPreference(string key, int value)
+    {
+        if (value == -1)
+        {
+            PlayerPrefs.DeleteKey(key);
+        }
+        else
+        {
+            PlayerPrefs.SetInt(key, value);
+        }
+    }
+
     private static void WithTitleScene(System.Action<TitleScreen> verify)
     {
-        const string scenePath = "Assets/Scenes/MainLoop/StarSweepersTitle.unity";
-        Scene scene = SceneManager.GetSceneByPath(scenePath);
+        Scene scene = SceneManager.GetSceneByPath(TitleScenePath);
         bool openedHere = !scene.isLoaded;
         if (openedHere)
         {
-            scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+            scene = EditorSceneManager.OpenScene(TitleScenePath, OpenSceneMode.Additive);
         }
 
         try

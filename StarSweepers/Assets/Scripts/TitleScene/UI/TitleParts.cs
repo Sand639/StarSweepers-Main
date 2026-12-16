@@ -88,7 +88,7 @@ public class TitleParts
     /// <summary>コントローラーがあれば、その項目を選ぶ。</summary>
     public static void SelectForGamepad(GameObject target)
     {
-        if (Gamepad.current != null && EventSystem.current != null)
+        if (UiPointer.LastInputWasGamepad && Gamepad.current != null && EventSystem.current != null)
         {
             EventSystem.current.SetSelectedGameObject(target);
         }
@@ -105,6 +105,12 @@ public class TitleParts
         Selectable first = null;
         foreach (Selectable selectable in page.GetComponentsInChildren<Selectable>())
         {
+            if (!selectable.isActiveAndEnabled || !selectable.IsInteractable() ||
+                selectable.navigation.mode == Navigation.Mode.None)
+            {
+                continue;
+            }
+
             if (!(selectable is InputField))
             {
                 first = selectable;
