@@ -11,6 +11,7 @@ using UnityEngine.UI;
 /// 詳しい説明は Documents/スクリプトの説明/TitleScene/UI/TitleScreen.md。
 /// </summary>
 [DisallowMultipleComponent]
+[DefaultExecutionOrder(-100)]
 public class TitleScreen : MonoBehaviour
 {
     public const string TitleSceneName = "StarSweepersTitle";
@@ -51,6 +52,15 @@ public class TitleScreen : MonoBehaviour
     private readonly Dictionary<Page, GameObject> pages = new Dictionary<Page, GameObject>();
     private Page current = Page.Main;
     private bool initialized;
+    private CanvasGroup mainMenu;
+    private Button firstMultiMenuButton;
+    private Button refreshRoomButton;
+    private InputSystemUIInputModule inputModule;
+    private InputActionAsset titleActions;
+    private InputActionReference titleMove;
+    private InputActionReference previousMove;
+    private InputActionReference previousSubmit;
+    private InputActionReference previousCancel;
 
     // 係（Initialize で作る）
     private TitleParts parts;
@@ -78,9 +88,10 @@ public class TitleScreen : MonoBehaviour
         Initialize();
 
         IsVisible = true;
-        EnsureEventSystem();
+        BindTitleInput();
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = false;
         ShowPage(Page.Main);
-        ShowCursor();
         busy.TakeDisconnectReason();
     }
 
@@ -90,12 +101,23 @@ public class TitleScreen : MonoBehaviour
         roomList.SetListening(false);
         UiPointer.StickScrollTarget = null;
         tablet.Close();
-        ShowCursor();
+        if (inputModule != null)
+        {
+            inputModule.move = previousMove;
+            inputModule.submit = previousSubmit;
+            inputModule.cancel = previousCancel;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        Destroy(titleMove);
+        Destroy(titleActions);
     }
 
     private void Update()
     {
-        ShowCursor();
+        UiPointer.Current?.RefreshTitleInputMode();
 
         TitleConnection.JoinFromSteamRequest(inputs.JoinPassword);
         busy.Update();
@@ -108,9 +130,25 @@ public class TitleScreen : MonoBehaviour
         tablet.Update();
         createRoom.Update();
 
-        // つないでいる途中の表示が出ている間は戻らない（表示のボタンで閉じる）
-        if (WasBackPressed() && !busy.IsShown)
+        if (UiPointer.LastInputWasGamepad && Gamepad.current != null)
         {
+            RestoreGamepadFocus();
+        }
+
+        // 接続中は、表示されているボタンでだけ閉じる。
+        if (WasBackPressed())
+        {
+            if (busy.IsShown)
+            {
+                Button button = parts.Component<Button>(TitlePartRole.BusyButton);
+                if (button != null && button.isActiveAndEnabled && button.IsInteractable())
+                {
+                    GameAudio.PlayUi(UiSound.Cancel);
+                    button.onClick.Invoke();
+                }
+                return;
+            }
+
             // 戻れるとき（メインの画面でないか、参加の確認の窓が開いている）だけ、キャンセルの音を鳴らす
             if (joinDialog.IsOpen || current != Page.Main)
             {
@@ -118,6 +156,30 @@ public class TitleScreen : MonoBehaviour
             }
 
             GoBack();
+            return;
+        }
+
+        if (tablet.IsClosing)
+        {
+            return;
+        }
+
+        if (current == Page.FindRoom && !busy.IsShown && !joinDialog.IsOpen &&
+            UiPointer.LastInputWasGamepad && GamepadInput.WasPressed(GamepadButton.West) &&
+            refreshRoomButton != null && refreshRoomButton.isActiveAndEnabled && refreshRoomButton.IsInteractable())
+        {
+            refreshRoomButton.onClick.Invoke();
+            return;
+        }
+
+        if (WasConfirmPressed())
+        {
+            EventSystem eventSystem = EventSystem.current;
+            GameObject selected = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
+            if (selected != null)
+            {
+                ExecuteEvents.Execute(selected, new BaseEventData(eventSystem), ExecuteEvents.submitHandler);
+            }
         }
     }
 
@@ -143,6 +205,31 @@ public class TitleScreen : MonoBehaviour
         AddPage(Page.Create, TitlePartRole.PageCreate);
         AddPage(Page.Settings, TitlePartRole.PageSettings);
         AddPage(Page.Credits, TitlePartRole.PageCredits);
+        if (pages.TryGetValue(Page.MultiMenu, out GameObject multiMenu))
+        {
+            firstMultiMenuButton = ConfigureMultiMenuNavigation(multiMenu);
+        }
+
+        if (pages.TryGetValue(Page.Credits, out GameObject credits))
+        {
+            foreach (TitleMenuButton look in credits.GetComponentsInChildren<TitleMenuButton>(true))
+            {
+                if (look.Action == TitleButtonAction.Back && look.TryGetComponent(out Button back))
+                {
+                    // 戻るだけを選べる。方向入力では別の画面のボタンに移らない。
+                    back.navigation = new Navigation { mode = Navigation.Mode.Explicit };
+                }
+            }
+        }
+
+        if (pages.TryGetValue(Page.Main, out GameObject main))
+        {
+            mainMenu = main.GetComponent<CanvasGroup>();
+            if (mainMenu == null)
+            {
+                mainMenu = main.AddComponent<CanvasGroup>();
+            }
+        }
 
         inputs = new TitleInputFields(gameObject);
         tablet = new TitleTablet(gameObject);
@@ -202,6 +289,13 @@ public class TitleScreen : MonoBehaviour
             }
 
             TitleButtonAction action = look.Action;
+            if (action == TitleButtonAction.RefreshRoomList &&
+                pages.TryGetValue(Page.FindRoom, out GameObject findRoom) &&
+                look.transform.IsChildOf(findRoom.transform))
+            {
+                refreshRoomButton = button;
+            }
+
             button.onClick.AddListener(() => GameAudio.PlayUi(SoundOf(action)));
             button.onClick.AddListener(() => Do(action));
         }
@@ -288,6 +382,43 @@ public class TitleScreen : MonoBehaviour
     // 画面の切り替え
     // ------------------------------------------------------------
 
+    private static Button ConfigureMultiMenuNavigation(GameObject page)
+    {
+        var buttons = new Button[3];
+        foreach (TitleMenuButton look in page.GetComponentsInChildren<TitleMenuButton>(true))
+        {
+            if (!look.TryGetComponent(out Button button))
+            {
+                continue;
+            }
+
+            switch (look.Action)
+            {
+                case TitleButtonAction.QuickPlay: buttons[0] = button; break;
+                case TitleButtonAction.OpenFindRoom: buttons[1] = button; break;
+                case TitleButtonAction.OpenCreate: buttons[2] = button; break;
+                case TitleButtonAction.Back: button.navigation = new Navigation { mode = Navigation.Mode.None }; break;
+            }
+        }
+
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            if (buttons[i] == null)
+            {
+                continue;
+            }
+
+            buttons[i].navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = buttons[(i + buttons.Length - 1) % buttons.Length],
+                selectOnDown = buttons[(i + 1) % buttons.Length],
+            };
+        }
+
+        return buttons[0];
+    }
+
     /// <summary>タブレットに出す画面か（マルチプレイ・部屋を探す・部屋を作る）。</summary>
     private static bool IsTabletPage(Page page)
     {
@@ -302,6 +433,11 @@ public class TitleScreen : MonoBehaviour
 
         // タブレットの画面の間は、後ろにメインの画面も出したままにする
         bool tabletPage = IsTabletPage(page);
+        if (mainMenu != null)
+        {
+            mainMenu.interactable = !tabletPage;
+            mainMenu.blocksRaycasts = !tabletPage;
+        }
         foreach (KeyValuePair<Page, GameObject> pair in pages)
         {
             pair.Value.SetActive(pair.Key == page || (tabletPage && pair.Key == Page.Main));
@@ -338,15 +474,43 @@ public class TitleScreen : MonoBehaviour
 
         inputs.Refresh(shown);
 
-        // 部屋を探す画面は、部屋があれば一番上の部屋を選ぶ（検索欄から始めると入力に入ってしまうため）
-        GameObject firstCard = roomList.FirstCard;
-        if (page == Page.FindRoom && firstCard != null)
+        EventSystem.current?.SetSelectedGameObject(null);
+        if (UiPointer.LastInputWasGamepad && Gamepad.current != null)
         {
-            TitleParts.SelectForGamepad(firstCard);
+            RestoreGamepadFocus();
+        }
+    }
+
+    private void RestoreGamepadFocus()
+    {
+        EventSystem eventSystem = EventSystem.current;
+        GameObject scope = busy.IsShown ? parts.Object(TitlePartRole.BusyOverlay)
+            : joinDialog.IsOpen ? parts.Object(TitlePartRole.JoinDialog)
+            : pages.GetValueOrDefault(current);
+        if (eventSystem == null || scope == null)
+        {
+            return;
+        }
+
+        GameObject selected = eventSystem.currentSelectedGameObject;
+        bool inMultiMenu = current == Page.MultiMenu && !busy.IsShown && !joinDialog.IsOpen;
+        if (selected != null && selected.transform.IsChildOf(scope.transform) &&
+            selected.TryGetComponent(out Selectable control) &&
+            control.isActiveAndEnabled && control.IsInteractable() &&
+            (!inMultiMenu || control.navigation.mode == Navigation.Mode.Explicit))
+        {
+            return;
+        }
+
+        GameObject initialSelection = inMultiMenu && firstMultiMenuButton != null ? firstMultiMenuButton.gameObject
+            : current == Page.FindRoom && !busy.IsShown && !joinDialog.IsOpen ? roomList.FirstCard : null;
+        if (initialSelection != null)
+        {
+            TitleParts.SelectForGamepad(initialSelection);
         }
         else
         {
-            TitleParts.SelectFirstForGamepad(shown);
+            TitleParts.SelectFirstForGamepad(scope);
         }
     }
 
@@ -399,18 +563,19 @@ public class TitleScreen : MonoBehaviour
     // 補助
     // ------------------------------------------------------------
 
-    /// <summary>「戻る」が押されたか（Esc／コントローラーの B）。</summary>
+    /// <summary>「戻る」が押されたか（Esc／コントローラーの下側のボタン）。</summary>
     private static bool WasBackPressed()
     {
         Keyboard keyboard = Keyboard.current;
         return (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) ||
-               GamepadInput.WasPressed(GamepadButton.East);
+               GamepadInput.WasPressed(GamepadButton.South);
     }
 
-    /// <summary>カーソルを画面に閉じ込めない（見え隠れは UiPointer が受け持つ）。</summary>
-    private static void ShowCursor()
+    private static bool WasConfirmPressed()
     {
-        Cursor.lockState = CursorLockMode.None;
+        Keyboard keyboard = Keyboard.current;
+        return (keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)) ||
+               GamepadInput.WasPressed(GamepadButton.East);
     }
 
     private static void QuitGame()
@@ -423,16 +588,42 @@ public class TitleScreen : MonoBehaviour
 #endif
     }
 
-    /// <summary>UI のクリックを受け取る EventSystem が無ければ作る（シーンが変わっても残す）。</summary>
-    private static void EnsureEventSystem()
+    /// <summary>タイトルでだけ、右側のボタンを決定に割り当てる。</summary>
+    private void BindTitleInput()
     {
-        if (EventSystem.current != null)
+        EventSystem eventSystem = EventSystem.current;
+        if (eventSystem == null)
         {
-            return;
+            GameObject root = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            DontDestroyOnLoad(root);
+            eventSystem = root.GetComponent<EventSystem>();
         }
 
-        GameObject eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-        DontDestroyOnLoad(eventSystem);
-        eventSystem.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+        inputModule = eventSystem.GetComponent<InputSystemUIInputModule>();
+        if (inputModule == null)
+        {
+            inputModule = eventSystem.gameObject.AddComponent<InputSystemUIInputModule>();
+        }
+
+        if (titleActions == null)
+        {
+            titleActions = ScriptableObject.CreateInstance<InputActionAsset>();
+            InputActionMap map = titleActions.AddActionMap("Title");
+            InputAction move = map.AddAction("Move", InputActionType.Value);
+            move.AddBinding("<Gamepad>/leftStick");
+            move.AddBinding("<Gamepad>/dpad");
+            move.AddCompositeBinding("2DVector")
+                .With("Up", "<Keyboard>/upArrow").With("Down", "<Keyboard>/downArrow")
+                .With("Left", "<Keyboard>/leftArrow").With("Right", "<Keyboard>/rightArrow");
+            titleMove = InputActionReference.Create(move);
+        }
+
+        previousMove = inputModule.move;
+        previousSubmit = inputModule.submit;
+        previousCancel = inputModule.cancel;
+        inputModule.move = titleMove;
+        // 決定・戻るは Update で一度だけ処理する。
+        inputModule.submit = null;
+        inputModule.cancel = null;
     }
 }

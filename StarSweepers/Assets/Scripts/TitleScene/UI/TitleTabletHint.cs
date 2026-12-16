@@ -10,11 +10,20 @@ public sealed class TitleTabletHint : MonoBehaviour
     [SerializeField] private Text confirmKey;
     [SerializeField] private Text backKey;
 
-    internal void SetInput(bool gamepad, bool playStation)
+    private bool iconsMapped;
+
+    internal void SetInput(string confirm, string back, bool playStation)
     {
         confirmIcon.enabled = playStation;
         backIcon.enabled = playStation;
-        confirmKey.text = playStation ? string.Empty : gamepad ? "A" : "Enter";
-        backKey.text = playStation ? string.Empty : gamepad ? "B" : "Esc";
+        if (playStation && !iconsMapped)
+        {
+            Sprite cross = confirmIcon.sprite;
+            confirmIcon.sprite = backIcon.sprite;
+            backIcon.sprite = cross;
+            iconsMapped = true;
+        }
+        confirmKey.text = playStation ? string.Empty : confirm;
+        backKey.text = playStation ? string.Empty : back;
     }
 }
