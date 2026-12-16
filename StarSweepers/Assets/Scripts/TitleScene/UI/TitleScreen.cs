@@ -53,6 +53,8 @@ public class TitleScreen : MonoBehaviour
     private Page current = Page.Main;
     private bool initialized;
     private CanvasGroup mainMenu;
+    private Button firstMultiMenuButton;
+    private Button refreshRoomButton;
     private InputSystemUIInputModule inputModule;
     private InputActionAsset titleActions;
     private InputActionReference titleMove;
@@ -157,7 +159,20 @@ public class TitleScreen : MonoBehaviour
             return;
         }
 
-        if (!tablet.IsClosing && WasConfirmPressed())
+        if (tablet.IsClosing)
+        {
+            return;
+        }
+
+        if (current == Page.FindRoom && !busy.IsShown && !joinDialog.IsOpen &&
+            UiPointer.LastInputWasGamepad && GamepadInput.WasPressed(GamepadButton.West) &&
+            refreshRoomButton != null && refreshRoomButton.isActiveAndEnabled && refreshRoomButton.IsInteractable())
+        {
+            refreshRoomButton.onClick.Invoke();
+            return;
+        }
+
+        if (WasConfirmPressed())
         {
             EventSystem eventSystem = EventSystem.current;
             GameObject selected = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
@@ -190,6 +205,11 @@ public class TitleScreen : MonoBehaviour
         AddPage(Page.Create, TitlePartRole.PageCreate);
         AddPage(Page.Settings, TitlePartRole.PageSettings);
         AddPage(Page.Credits, TitlePartRole.PageCredits);
+        if (pages.TryGetValue(Page.MultiMenu, out GameObject multiMenu))
+        {
+            firstMultiMenuButton = ConfigureMultiMenuNavigation(multiMenu);
+        }
+
         if (pages.TryGetValue(Page.Credits, out GameObject credits))
         {
             foreach (TitleMenuButton look in credits.GetComponentsInChildren<TitleMenuButton>(true))
@@ -269,6 +289,13 @@ public class TitleScreen : MonoBehaviour
             }
 
             TitleButtonAction action = look.Action;
+            if (action == TitleButtonAction.RefreshRoomList &&
+                pages.TryGetValue(Page.FindRoom, out GameObject findRoom) &&
+                look.transform.IsChildOf(findRoom.transform))
+            {
+                refreshRoomButton = button;
+            }
+
             button.onClick.AddListener(() => GameAudio.PlayUi(SoundOf(action)));
             button.onClick.AddListener(() => Do(action));
         }
@@ -355,6 +382,43 @@ public class TitleScreen : MonoBehaviour
     // 画面の切り替え
     // ------------------------------------------------------------
 
+    private static Button ConfigureMultiMenuNavigation(GameObject page)
+    {
+        var buttons = new Button[3];
+        foreach (TitleMenuButton look in page.GetComponentsInChildren<TitleMenuButton>(true))
+        {
+            if (!look.TryGetComponent(out Button button))
+            {
+                continue;
+            }
+
+            switch (look.Action)
+            {
+                case TitleButtonAction.QuickPlay: buttons[0] = button; break;
+                case TitleButtonAction.OpenFindRoom: buttons[1] = button; break;
+                case TitleButtonAction.OpenCreate: buttons[2] = button; break;
+                case TitleButtonAction.Back: button.navigation = new Navigation { mode = Navigation.Mode.None }; break;
+            }
+        }
+
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            if (buttons[i] == null)
+            {
+                continue;
+            }
+
+            buttons[i].navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = buttons[(i + buttons.Length - 1) % buttons.Length],
+                selectOnDown = buttons[(i + 1) % buttons.Length],
+            };
+        }
+
+        return buttons[0];
+    }
+
     /// <summary>タブレットに出す画面か（マルチプレイ・部屋を探す・部屋を作る）。</summary>
     private static bool IsTabletPage(Page page)
     {
@@ -429,18 +493,20 @@ public class TitleScreen : MonoBehaviour
         }
 
         GameObject selected = eventSystem.currentSelectedGameObject;
+        bool inMultiMenu = current == Page.MultiMenu && !busy.IsShown && !joinDialog.IsOpen;
         if (selected != null && selected.transform.IsChildOf(scope.transform) &&
             selected.TryGetComponent(out Selectable control) &&
-            control.isActiveAndEnabled && control.IsInteractable())
+            control.isActiveAndEnabled && control.IsInteractable() &&
+            (!inMultiMenu || control.navigation.mode == Navigation.Mode.Explicit))
         {
             return;
         }
 
-        GameObject firstCard = current == Page.FindRoom && !busy.IsShown && !joinDialog.IsOpen
-            ? roomList.FirstCard : null;
-        if (firstCard != null)
+        GameObject initialSelection = inMultiMenu && firstMultiMenuButton != null ? firstMultiMenuButton.gameObject
+            : current == Page.FindRoom && !busy.IsShown && !joinDialog.IsOpen ? roomList.FirstCard : null;
+        if (initialSelection != null)
         {
-            TitleParts.SelectForGamepad(firstCard);
+            TitleParts.SelectForGamepad(initialSelection);
         }
         else
         {

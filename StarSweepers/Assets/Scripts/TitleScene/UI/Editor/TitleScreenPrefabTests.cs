@@ -263,6 +263,122 @@ public class TitleScreenPrefabTests
         yield return new ExitPlayMode();
     }
 
+    [UnityTest]
+    public IEnumerator TitleScene_GamepadLoopsOnlineOptionsAndRefreshesTheRoomList()
+    {
+        yield return new EnterPlayMode();
+        yield return VerifyOnlineGamepadInput();
+        yield return new ExitPlayMode();
+    }
+
+    private static IEnumerator VerifyOnlineGamepadInput()
+    {
+        EditorSceneManager.LoadSceneAsyncInPlayMode(TitleScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+        TitleScreen title = null;
+        float deadline = Time.realtimeSinceStartup + 10f;
+        while (title == null && Time.realtimeSinceStartup < deadline)
+        {
+            yield return null;
+            title = Object.FindFirstObjectByType<TitleScreen>();
+        }
+        Assert.That(title, Is.Not.Null);
+        var parts = new TitleParts(title.gameObject);
+        GameObject onlinePage = parts.Object(TitlePartRole.PageMultiMenu);
+        GameObject findPage = parts.Object(TitlePartRole.PageMulti);
+        Button quick = FindActionButton(onlinePage, TitleButtonAction.QuickPlay);
+        Button find = FindActionButton(onlinePage, TitleButtonAction.OpenFindRoom);
+        Button create = FindActionButton(onlinePage, TitleButtonAction.OpenCreate);
+        Button back = FindActionButton(onlinePage, TitleButtonAction.Back);
+        Button refresh = FindActionButton(findPage, TitleButtonAction.RefreshRoomList);
+        int refreshCount = 0;
+        refresh.onClick.AddListener(() => refreshCount++);
+
+        // 公開・Steam の検索を止め、オンライン接続なしで入力を確かめる。
+        const string publicKey = "StarSweepers.SearchPublic";
+        const string friendsKey = "StarSweepers.SearchFriends";
+        int savedPublic = PlayerPrefs.GetInt(publicKey, -1);
+        int savedFriends = PlayerPrefs.GetInt(friendsKey, -1);
+        Gamepad pad = InputSystem.AddDevice<Gamepad>();
+        bool runInBackground = Application.runInBackground;
+        Application.runInBackground = true;
+        PlayerPrefs.SetInt(publicKey, 0);
+        PlayerPrefs.SetInt(friendsKey, 0);
+        try
+        {
+            EventSystem events = EventSystem.current;
+            Button online = FindActionButton(parts.Object(TitlePartRole.PageMain), TitleButtonAction.OpenMulti);
+            events.SetSelectedGameObject(online.gameObject);
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            Assert.That(onlinePage.activeInHierarchy, Is.True);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(quick.gameObject));
+            Assert.That(back.navigation.mode, Is.EqualTo(Navigation.Mode.None));
+            Assert.That(back.IsInteractable(), Is.True);
+
+            foreach (Button expected in new[] { find, create, quick })
+            {
+                yield return PressTitlePadButton(pad, GamepadButton.DpadDown);
+                Assert.That(events.currentSelectedGameObject, Is.EqualTo(expected.gameObject));
+            }
+
+            yield return PressTitlePadButton(pad, GamepadButton.DpadUp);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(create.gameObject));
+            yield return PressTitlePadButton(pad, GamepadButton.West);
+            Assert.That(refreshCount, Is.Zero);
+
+            yield return PressTitlePadButton(pad, GamepadButton.DpadUp);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(find.gameObject));
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            Assert.That(findPage.activeInHierarchy, Is.True);
+            yield return PressTitlePadButton(pad, GamepadButton.West);
+            Assert.That(refreshCount, Is.EqualTo(1));
+            Assert.That(findPage.activeInHierarchy, Is.True);
+
+            yield return PressTitlePadButton(pad, GamepadButton.South);
+            Assert.That(onlinePage.activeInHierarchy, Is.True);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(quick.gameObject));
+        }
+        finally
+        {
+            Application.runInBackground = runInBackground;
+            InputSystem.RemoveDevice(pad);
+            RestoreSearchPreference(publicKey, savedPublic);
+            RestoreSearchPreference(friendsKey, savedFriends);
+        }
+    }
+
+    private static Button FindActionButton(GameObject page, TitleButtonAction action)
+    {
+        foreach (TitleMenuButton button in page.GetComponentsInChildren<TitleMenuButton>(true))
+        {
+            if (button.Action == action && button.TryGetComponent(out Button control))
+            {
+                return control;
+            }
+        }
+
+        throw new AssertionException($"Button {action} is missing from {page.name}");
+    }
+
+    private static IEnumerator PressTitlePadButton(Gamepad pad, GamepadButton button)
+    {
+        InputSystem.QueueStateEvent(pad, new GamepadState());
+        yield return new WaitForSecondsRealtime(0.08f);
+        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(button));
+        yield return new WaitForSecondsRealtime(0.08f);
+    }
+
+    private static void RestoreSearchPreference(string key, int value)
+    {
+        if (value == -1)
+        {
+            PlayerPrefs.DeleteKey(key);
+        }
+        else
+        {
+            PlayerPrefs.SetInt(key, value);
+        }
+    }
+
     private static void WithTitleScene(System.Action<TitleScreen> verify)
     {
         Scene scene = SceneManager.GetSceneByPath(TitleScenePath);
