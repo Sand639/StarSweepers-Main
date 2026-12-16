@@ -29,6 +29,7 @@ public class TitleScreen : MonoBehaviour
         FindRoom,  // 部屋を探す
         Create,    // 部屋を作る
         Settings,
+        Credits,
     }
 
     [Tooltip("ON：再生したときに、文字をパソコンの日本語フォントに差し替える（日本語が四角にならないように）")]
@@ -141,6 +142,7 @@ public class TitleScreen : MonoBehaviour
         AddPage(Page.FindRoom, TitlePartRole.PageMulti);
         AddPage(Page.Create, TitlePartRole.PageCreate);
         AddPage(Page.Settings, TitlePartRole.PageSettings);
+        AddPage(Page.Credits, TitlePartRole.PageCredits);
 
         inputs = new TitleInputFields(gameObject);
         tablet = new TitleTablet(gameObject);
@@ -251,6 +253,7 @@ public class TitleScreen : MonoBehaviour
             case TitleButtonAction.OpenFindRoom: ShowPage(Page.FindRoom); break;
             case TitleButtonAction.OpenCreate: ShowPage(Page.Create); break;
             case TitleButtonAction.OpenSettings: ShowPage(Page.Settings); break;
+            case TitleButtonAction.OpenCredits: ShowPage(Page.Credits); break;
             case TitleButtonAction.Quit: QuitGame(); break;
             case TitleButtonAction.Back: GoBack(); break;
 
@@ -288,7 +291,7 @@ public class TitleScreen : MonoBehaviour
     /// <summary>タブレットに出す画面か（マルチプレイ・部屋を探す・部屋を作る）。</summary>
     private static bool IsTabletPage(Page page)
     {
-        return page == Page.MultiMenu || page == Page.FindRoom || page == Page.Create;
+        return page == Page.MultiMenu || page == Page.FindRoom || page == Page.Create || page == Page.Credits;
     }
 
     /// <summary>画面を切り替え、中身を今の値で出し直し、コントローラーなら最初の項目を選ぶ。</summary>
@@ -306,8 +309,14 @@ public class TitleScreen : MonoBehaviour
 
         pages.TryGetValue(page, out GameObject shown);
         tablet.Show(shown, tabletPage);
-        parts.SetSelectedLook(TitleButtonAction.OpenMulti, tabletPage);
-        UiPointer.StickScrollTarget = page == Page.FindRoom ? roomList.ScrollRect() : null;
+        parts.SetSelectedLook(TitleButtonAction.OpenMulti, tabletPage && page != Page.Credits);
+        parts.SetSelectedLook(TitleButtonAction.OpenCredits, page == Page.Credits);
+        UiPointer.StickScrollTarget = page switch
+        {
+            Page.FindRoom => roomList.ScrollRect(),
+            Page.Credits => shown?.GetComponentInChildren<ScrollRect>(),
+            _ => null,
+        };
 
         switch (page)
         {
@@ -367,11 +376,23 @@ public class TitleScreen : MonoBehaviour
             case Page.Settings:
                 ShowPage(Page.Main);
                 break;
+            case Page.Credits:
+                if (!tablet.TryRetract(CloseCredits))
+                {
+                    CloseCredits();
+                }
+                break;
             case Page.FindRoom:
             case Page.Create:
                 ShowPage(Page.MultiMenu);
                 break;
         }
+    }
+
+    private void CloseCredits()
+    {
+        ShowPage(Page.Main);
+        TitleParts.SelectForGamepad(parts.Object(TitlePartRole.CreditsButton));
     }
 
     // ------------------------------------------------------------

@@ -1,7 +1,10 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 /// <summary>
 /// タイトル画面のプレハブに、**コードが頼りにしている印の付いた部品**がそろっているかを確かめる。
@@ -13,6 +16,160 @@ using UnityEngine;
 /// </summary>
 public class TitleScreenPrefabTests
 {
+    [Test]
+    public void OnlineMenu_ShowsHighlightWhenSelectedWithoutPointer()
+    {
+        TitleScreenTheme theme = null;
+        foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Title/NotebookThemes.asset"))
+        {
+            if (asset is TitleScreenTheme candidate && candidate.name == "OnlineMenu")
+            {
+                theme = candidate;
+                break;
+            }
+        }
+
+        Assert.That(theme, Is.Not.Null);
+        Assert.That(theme.buttonHover, Is.Not.Null);
+        var fixture = new GameObject("OnlineMenu", typeof(RectTransform), typeof(Image));
+        try
+        {
+            var image = fixture.GetComponent<Image>();
+            var button = fixture.AddComponent<TitleMenuButton>();
+            button.EditorSetup(TitleButtonAction.OpenMulti, image, null);
+            var serialized = new SerializedObject(button);
+            serialized.FindProperty("theme").objectReferenceValue = theme;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            button.OnSelect(null);
+            Assert.That(image.sprite, Is.EqualTo(theme.buttonHover));
+            Assert.That(image.color.a, Is.GreaterThan(0f));
+
+            button.OnDeselect(null);
+            Assert.That(image.color.a, Is.Zero);
+
+            button.SetSelectedLook(true);
+            Assert.That(image.sprite, Is.EqualTo(theme.buttonHover));
+        }
+        finally
+        {
+            Object.DestroyImmediate(fixture);
+        }
+    }
+
+    [Test]
+    public void TitleScene_UsesSeparateNotebookLabelsAndRoomButtonSprites()
+    {
+        WithTitleScene(title =>
+        {
+            int tags = 0;
+            foreach (Text text in title.GetComponentsInChildren<Text>(true))
+            {
+                if (text.gameObject.name != "TagLabel") continue;
+                Assert.That(text.text, Is.EqualTo("オンライン対戦"));
+                Assert.That(text.font, Is.Not.Null);
+                tags++;
+            }
+            Assert.That(tags, Is.EqualTo(3));
+
+            var parts = new TitleParts(title.gameObject);
+            Button submit = parts.Component<Button>(TitlePartRole.CreateRoomButton);
+            Assert.That(submit, Is.Not.Null);
+            Assert.That(submit.transition, Is.EqualTo(Selectable.Transition.SpriteSwap));
+            Assert.That(((Image)submit.targetGraphic).sprite.name, Is.EqualTo("CreateRoomNormal"));
+            Assert.That(submit.spriteState.disabledSprite.name, Is.EqualTo("CreateRoomDisabled"));
+            Assert.That(submit.spriteState.pressedSprite, Is.EqualTo(submit.spriteState.disabledSprite));
+            Assert.That(submit.spriteState.selectedSprite.name, Is.EqualTo("CreateRoomSelected"));
+        });
+    }
+
+    [Test]
+    public void TitleScene_CreditsMenuIsBetweenPracticeAndSettings()
+    {
+        WithTitleScene(title =>
+        {
+            var parts = new TitleParts(title.gameObject);
+            TitleMenuButton credits = parts.Component<TitleMenuButton>(TitlePartRole.CreditsButton);
+            Assert.That(credits, Is.Not.Null);
+            Assert.That(credits.Action, Is.EqualTo(TitleButtonAction.OpenCredits));
+            Assert.That(credits.Label.text, Is.EqualTo("クレジット"));
+            int index = credits.transform.GetSiblingIndex();
+            var siblings = credits.transform.parent;
+            Assert.That(siblings.GetChild(index - 1).GetComponent<TitleMenuButton>().Action,
+                Is.EqualTo(TitleButtonAction.PlaySolo));
+            Assert.That(siblings.GetChild(index + 1).GetComponent<TitleMenuButton>().Action,
+                Is.EqualTo(TitleButtonAction.OpenSettings));
+
+            GameObject page = parts.Object(TitlePartRole.PageCredits);
+            Assert.That(page, Is.Not.Null);
+            Assert.That(page.activeSelf, Is.False);
+            Assert.That(page.GetComponentInChildren<TitleMenuButton>(true).Action, Is.EqualTo(TitleButtonAction.Back));
+            Assert.That(page.GetComponentInChildren<TitleTabletHint>(true), Is.Not.Null);
+            Text body = page.GetComponentInChildren<ScrollRect>(true).content.GetComponent<Text>();
+            Assert.That(body.text, Does.Contain("Time Travel").And.Contain("FLASH☆BEAT"));
+            Assert.That(body.font, Is.Not.Null);
+        });
+    }
+
+    [Test]
+    public void TitleScene_CreditsListScrollsToTheLastAttribution()
+    {
+        WithTitleScene(title =>
+        {
+            var parts = new TitleParts(title.gameObject);
+            var page = Object.Instantiate(parts.Object(TitlePartRole.PageCredits));
+            try
+            {
+                page.SetActive(true);
+                ScrollRect scroll = page.GetComponentInChildren<ScrollRect>();
+                Text body = scroll.content.GetComponent<Text>();
+                Assert.That(body.text, Does.Contain("se/277 「パワーアップ」ミルアージュ")
+                    .And.Contain("ビープ音4（beep4.mp3）")
+                    .And.EndWith("Copyright 2021 Huawei Device Co., Ltd."));
+
+                LayoutRebuilder.ForceRebuildLayoutImmediate(scroll.content);
+                Assert.That(scroll.content.rect.height, Is.GreaterThan(scroll.viewport.rect.height));
+                scroll.verticalNormalizedPosition = 1f;
+                float top = scroll.content.anchoredPosition.y;
+                scroll.verticalNormalizedPosition = 0f;
+                Assert.That(scroll.content.anchoredPosition.y, Is.GreaterThan(top));
+                Assert.That(scroll.verticalNormalizedPosition, Is.EqualTo(0f).Within(0.001f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(page);
+            }
+        });
+    }
+
+    private static void WithTitleScene(System.Action<TitleScreen> verify)
+    {
+        const string scenePath = "Assets/Scenes/MainLoop/StarSweepersTitle.unity";
+        Scene scene = SceneManager.GetSceneByPath(scenePath);
+        bool openedHere = !scene.isLoaded;
+        if (openedHere)
+        {
+            scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+        }
+
+        try
+        {
+            TitleScreen title = null;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                title = root.GetComponentInChildren<TitleScreen>(true);
+                if (title != null) break;
+            }
+
+            Assert.That(title, Is.Not.Null);
+            verify(title);
+        }
+        finally
+        {
+            if (openedHere) EditorSceneManager.CloseScene(scene, true);
+        }
+    }
+
     /// <summary>プレハブを読み込む（開かずに読むだけ。書き換えはしない）。無ければ、そこでテストを失敗にする。</summary>
     private static GameObject LoadPrefab()
     {

@@ -109,6 +109,8 @@ public enum TitlePartRole
     TabletPanel = 93,
     TabletHint = 94,
     SearchNoPasswordCheckIcon = 95,
+    PageCredits = 96,
+    CreditsButton = 97,
 }
 
 /// <summary>
