@@ -328,11 +328,15 @@ public class SpaceJunkGoal : NetworkBehaviour
         bool counted = !IsClosed && material != null && SpaceJunkRound.Current != null
                     && SpaceJunkRound.Current.ServerCollect(OwnerTeam, material.Kind, item.GetComponent<NetworkObject>());
 
+        // 入った点数と投げた人は、「＋1」の演出と活躍ログに渡す（投げた人の記録は消す前に読む。2026/12/16）
+        int points = counted ? SpaceJunkRound.Current.LastCollectPoints : 0;
+        int thrower = netSupply != null ? netSupply.LastThrownByPlayerIndex : -1;
+
         netSupply?.ClearLastThrower();
 
         if (counted)
         {
-            FlashClientRpc();
+            FlashClientRpc(points, thrower);
         }
 
         item.Vanish();
@@ -341,17 +345,36 @@ public class SpaceJunkGoal : NetworkBehaviour
     /// <summary>得点が入った瞬間（全員のPCで呼ばれる）。ゴールの得点の演出（SpaceJunkGoalScoreEffect）が受け取る。</summary>
     public static event System.Action<SpaceJunkGoal> Scored;
 
-    /// <summary>全員の画面で床を一瞬光らせる。</summary>
+    /// <summary>
+    /// 得点が入った瞬間（全員のPCで呼ばれる）の、くわしい知らせ。中身は（ゴール、入った点数、投げた人の参加番号。分からなければ -1）。
+    /// 「＋1」の演出（<see cref="GoalPointPopup"/>）が受け取る（2026/12/16）。
+    /// </summary>
+    public static event System.Action<SpaceJunkGoal, int, int> ScoredDetail;
+
+    /// <summary>全員の画面で床を一瞬光らせる。<paramref name="points"/> は入った点数、<paramref name="thrower"/> は投げた人の参加番号（-1 なら不明）。</summary>
     [ClientRpc]
-    private void FlashClientRpc()
+    private void FlashClientRpc(int points, int thrower)
     {
-        ShowScored();
+        ShowScored(points, thrower);
     }
 
     /// <summary>得点が入ったときの見た目を、このPCで出す（床を一瞬光らせ、得点の演出に知らせる）。検証シーンからも呼ぶ。</summary>
     public void ShowScored()
     {
+        ShowScored(1, -1);
+    }
+
+    /// <summary>得点が入ったときの見た目を、このPCで出す。点数と投げた人も演出と活躍ログに知らせる。</summary>
+    public void ShowScored(int points, int thrower)
+    {
         flashUntil = Time.time + flashSeconds;
         Scored?.Invoke(this);
+        ScoredDetail?.Invoke(this, points, thrower);
+
+        // 活躍ログ（OFF なら何もしない）：左に投げた人、真ん中にゴールの絵、右は無し
+        if (thrower >= 0)
+        {
+            ActivityFeed.Report(ActivityKind.Goal, thrower, -1);
+        }
     }
 }

@@ -38,8 +38,9 @@
 | `SpaceJunkRoundEvents.DebrisSet.cs` | デブリセットのお題・進み具合・ボーナス（通信の値 `set…`）、`serverSetSize`・`MaxSetSize` |
 | `SpaceJunkRoundEvents.Heavy.cs` | 重いデブリの番号・重さ・得点（通信の値 `heavy…`・`stageHeavy…`）、`appliedHeavyIds`・`MinHeavyWeight` |
 | `SpaceJunkRoundEvents.HighValue.cs` | 高価値デブリの種類とボーナス（通信の値 `highValue…`） |
+| `SpaceJunkRound.Collect.cs` | `LastCollectPoints`（最後に数えた1個で入った点数。ホストだけ。ゴールが「＋1」の演出へ渡すために読む。2026/12/16） |
 
-`SpaceJunkRound.Collect.cs`・`Finish.cs`・`GoalOwners.cs`・`IntroSettings.cs` には変数は無い。
+`Finish.cs`・`GoalOwners.cs`・`IntroSettings.cs` には変数は無い。
 
 ## 気をつけること
 
@@ -57,3 +58,4 @@
 | 2026/11/7 | Claude Code | 「変数の置き場所」を足し、ずれやすい行数の列を表から消した（大槻さんの依頼。AIが読んで気づいた弱点の修正） |
 | 2026/11/26 | Claude Code（依頼：大槻 海斗） | イベントをラウンドの始まりに先に選んでおくようにしたので、変数の置き場所に `upcomingEvent`・`serverUpcomingEntry` を足した |
 | 2026/11/27 | Codex（依頼：ソウホイチョン） | 初戦はモニターの演出中に開幕カメラを最初の画で待機させ、完了後に開幕・終了・イベントの時刻を決める。`ServerStartClockAfterMonitor` から `ServerStartRoundClock` を呼ぶ |
+| 2026/12/16 | Claude Code（依頼：小野田 喬） | ゴールの「＋1」の演出のため、`SpaceJunkRound.Collect.cs` に `LastCollectPoints`（最後に数えた1個の点数）を足した。変数の置き場所の表に足した |

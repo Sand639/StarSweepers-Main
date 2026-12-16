@@ -290,7 +290,17 @@ public class ExplosiveObject : MonoBehaviour
 
         if (stun != null && handled.Add(stun.gameObject))
         {
+            bool canStun = stun.CanBeStunned;
             stun.Stun(playerStunSeconds);
+
+            // 活躍ログ（OFF なら何もしない）：左に投げた人、右にスタンした人（爆発は全員のPCで起きる。2026/12/16）
+            if (canStun && ActivityFeed.FeedEnabled)
+            {
+                NetSupply supply = GetComponent<NetSupply>();
+                SweeperNetPlayer victim = stun.GetComponentInParent<SweeperNetPlayer>();
+                ActivityFeed.Report(ActivityKind.BombStun, supply != null ? supply.LastThrownByPlayerIndex : -1,
+                                    victim != null ? victim.PlayerIndex : -1);
+            }
         }
     }
 

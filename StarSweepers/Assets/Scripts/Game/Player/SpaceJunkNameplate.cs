@@ -8,6 +8,7 @@ using UnityEngine.UI;
 /// ・タイトル画面で入れた名前を出す（入れていなければ仮の名前）。名前はホストが全員に配っている
 ///   （<see cref="SpaceJunkSession.NameOf"/>）
 /// ・文字の色は**その人のチームの色**（影は付けない。2026/12/15・小野田さん）
+/// ・文字のまわりを**白く縁取る**（<see cref="UiTextOutline"/>。色が体と同じで見えにくかったため。2026/12/16・小野田さん）
 ///
 /// **2026/12/1 から、画面に重ねる文字（UI）で出している**（大槻さんの依頼）。
 /// 前は 3D の世界に浮かべた文字で、足もとから 2.6m 上に置いていた。斜めに見下ろす遠近のあるカメラでは、
@@ -41,6 +42,13 @@ public class SpaceJunkNameplate : MonoBehaviour
 
     [Tooltip("自分の頭の上にも出すか")]
     [SerializeField] private bool showOwnName = true;
+
+    [Header("縁取り（2026/12/16・小野田さんの依頼。文字の色がプレイヤーの色と同じで見えにくいため）")]
+    [Tooltip("文字のまわりを囲む色")]
+    [SerializeField] private Color outlineColor = Color.white;
+
+    [Tooltip("縁取りの太さ（1920×1080 の画面でのピクセル）。0 で縁取りなし")]
+    [SerializeField] private float outlineWidth = 3f;
 
     /// <summary>名前を出す相手のプレイヤー。いなくなったら、このタグも消す。</summary>
     private SweeperNetPlayer owner;
@@ -204,6 +212,9 @@ public class SpaceJunkNameplate : MonoBehaviour
         label.verticalOverflow = VerticalWrapMode.Overflow;
         label.raycastTarget = false; // 名前の上でもクリックやポインターを邪魔しない
         label.color = fixedColor;
+
+        // まわりを白く囲む（文字がプレイヤーの色のままでも、体や床から浮いて読めるように）
+        textObject.AddComponent<UiTextOutline>().Set(outlineColor, outlineWidth);
 
         return label;
     }
