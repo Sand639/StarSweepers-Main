@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -44,6 +45,7 @@ public partial class PauseMenu
         foreach (SettingTabView view in settingTabs)
         {
             view.button.onClick.AddListener(() => ShowSettingsTab(view.tab));
+            ConnectRowNavigation(view);
         }
 
         // 解像度とスクリーンモードは「適用」を押したときに効く（タイトル画面と同じ）
@@ -69,6 +71,63 @@ public partial class PauseMenu
                 row.PreviousButton.onClick.AddListener(() => StepSetting(row, -1));
                 row.NextButton.onClick.AddListener(() => StepSetting(row, 1));
             }
+        }
+    }
+
+    /// <summary>
+    /// **十字キーの行き先を、行の並びどおりに決める。**（2026/12/16）
+    /// Unity 任せ（位置の近さで決まる）だと、「＜」から右を押したときに、同じ行の「＞」ではなく近くのつまみへ飛ぶため。
+    /// 上下はとなりの行（いちばん下の行からは「もどる」）、左端から左は、そのタブのボタンへ。行は、プレハブの中で上から順に並べておく。
+    /// </summary>
+    private void ConnectRowNavigation(SettingTabView view)
+    {
+        // 1行ごとの、左の部品と右の部品（つまみ・「適用」の行は左右とも同じ物）
+        List<(Selectable left, Selectable right)> lines = new List<(Selectable left, Selectable right)>();
+        foreach (Transform child in view.group.transform)
+        {
+            PauseSettingRow row = child.GetComponent<PauseSettingRow>();
+            if (row == null)
+            {
+                Selectable button = child.GetComponent<Selectable>();
+                lines.Add((button, button));
+            }
+            else if (row.Slider != null)
+            {
+                lines.Add((row.Slider, row.Slider));
+            }
+            else
+            {
+                lines.Add((row.PreviousButton, row.NextButton));
+            }
+        }
+
+        for (int i = 0; i < lines.Count; i++)
+        {
+            (Selectable left, Selectable right) = lines[i];
+            Navigation leftLinks = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = i > 0 ? lines[i - 1].left : null,
+                selectOnDown = i < lines.Count - 1 ? lines[i + 1].left : settingsBackButton,
+            };
+            Navigation rightLinks = leftLinks;
+            rightLinks.selectOnUp = i > 0 ? lines[i - 1].right : null;
+            rightLinks.selectOnDown = i < lines.Count - 1 ? lines[i + 1].right : settingsBackButton;
+
+            // つまみの左右は値を変えるのに使うので、行き先を入れない
+            if (!(left is Slider))
+            {
+                leftLinks.selectOnLeft = view.button;
+            }
+
+            if (left != right)
+            {
+                leftLinks.selectOnRight = right;
+                rightLinks.selectOnLeft = left;
+                right.navigation = rightLinks;
+            }
+
+            left.navigation = leftLinks;
         }
     }
 

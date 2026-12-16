@@ -110,7 +110,8 @@ public sealed class LobbyTestDeparture : MonoBehaviour
                 ShowMark(player);
             }
             else if (!IsBoarding && player.IsOwner && !SpaceJunkSession.IsBotKey(key) &&
-                     !SpaceJunkLobbyScreen.IsSettingsOpen && PauseMenu.Current?.IsOpen != true &&
+                     // BlocksInput は「ポーズを閉じたフレーム」も含む（閉じるのに押した B で準備OKにしない）
+                     !SpaceJunkLobbyScreen.IsSettingsOpen && !GamePause.BlocksInput &&
                      IsOverDeck(player, Deck(session.TeamOf(key))) &&
                      PlayerInputSource.Get(player).WasPressed(Key.Enter, GamepadButton.East))
             {
