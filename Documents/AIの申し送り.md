@@ -382,6 +382,7 @@
 - 入れたら、まず画面なしの Unity で **長さ・大きさ（`GRP_ExportScale_DO_NOT_TOUCH` が 3.3 か）・骨が体に当たるか・前後のアニメーションと最初／最後の形が同じか**を調べると、つなぎ方がすぐ決まる（`AnimationUtility.GetCurveBindings` と `GetEditorCurve(...).Evaluate(t)` で、回転の差を足すだけ）。AN_Bilibili は Start の最後＝Loop の最初＝Over の最初、Over の最後＝Idle の最初だった。
 - **この PC（小野田さん）では `python` が Microsoft Store の入口だけで、動かない**（`Python` と1語出るだけ）。GUID は PowerShell の `[guid]::NewGuid().ToString('N')` で作った。Unity は `C:\Program Files\Unity\Hub\Editor\Editor\Unity.exe`（バージョンのフォルダが無い所にある）。
 - `SweeperAnimationTests.NearPress_PlaysThrow` は、12/8 の時点で元のコードでも落ちる（`git stash` して確かめた）。今回のアニメーションとは関係ない。
+  - （2026/12/16 追記）全部のテストをまとめて流すと「180 秒の時間切れ」で落ち、`-testFilter SweeperAnimationTests` でそれだけ流すと 11 件とも通った（14 秒）。**まとめて流したときだけ落ちる、当てにならないテスト**として扱ってよい。落ちたらそれだけ流し直して確かめる。
 
 ### ビルドの作り方（2026/11/27・β版を作ったときのやり方）
 
@@ -938,3 +939,4 @@
 | 2026/12/15 | Claude Code（依頼：小野田 喬） | `feature/respawn-hologram-invincible` のマージで、大槻さんの行とぶつかったのを両方残して直した |
 | 2026/12/16 | Claude Code（依頼：小野田 喬） | 「ビルドの作り方」に、Git Bash の tar では zip にならないことを足した |
 | 2026/12/16 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に「人のプルリクが止まっているときは、衝突しない“黙って戻る変更”も探す」（呉さんの #58）を足した。PC 名 MSI での Unity の置き場所を足した |
+| 2026/12/16 | Claude Code（依頼：小野田 喬） | `NearPress_PlaysThrow` が、まとめて流したときだけ時間切れで落ちることを足した |
