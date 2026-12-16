@@ -81,14 +81,14 @@ public partial class SpaceJunkLobbyScreen : MonoBehaviour
     /// <summary>ゲーム設定の画面が開いているか。開いている間は、ほかの操作（R で戻る など）を止める。</summary>
     public static bool IsSettingsOpen { get; private set; }
 
-    /// <summary>この画面が Esc／B で閉じたフレーム。同じ Esc でポーズ画面が開かないように持つ。</summary>
-    private static int closedByBackFrame = -1;
+    /// <summary>この画面が閉じたフレーム。閉じるのに押したボタンで、ポーズ画面・設定端末・準備OKなどが動かないように持つ。</summary>
+    private static int closedFrame = -1;
 
     /// <summary>
-    /// **Esc をこの画面が使っているか**（開いている間と、Esc で閉じたフレーム）。ポーズ画面はこれを見て開かない。
+    /// **Esc をこの画面が使っているか**（開いている間と、閉じたフレーム）。ポーズ画面はこれを見て開かない。
     /// 同じキーを2か所で読むと取り合いになるので、持ち主をはっきりさせる（AIの申し送り 2026/9/8・9/16）。
     /// </summary>
-    public static bool BlocksEscape => IsSettingsOpen || closedByBackFrame == Time.frameCount;
+    public static bool BlocksEscape => IsSettingsOpen || closedFrame == Time.frameCount;
 
     /// <summary>
     /// **左上の案内を 1 キーで隠しているか**（テンキーの 1 も可。押すたびに出す／隠すが切り替わる。2026/11/27・大槻さん）。
@@ -222,7 +222,6 @@ public partial class SpaceJunkLobbyScreen : MonoBehaviour
         if (open && WasBackPressed())
         {
             terminal.Close();
-            closedByBackFrame = Time.frameCount;
             open = false;
         }
 
@@ -239,6 +238,10 @@ public partial class SpaceJunkLobbyScreen : MonoBehaviour
                 mapRowsSignature = string.Empty;
                 ResetPasswordSection();
                 SelectFirstForGamepad();
+            }
+            else
+            {
+                closedFrame = Time.frameCount;
             }
         }
 
@@ -259,14 +262,16 @@ public partial class SpaceJunkLobbyScreen : MonoBehaviour
     /// <summary>Esc（キーボード）か B（コントローラー）が押されたか。ポーズ画面が開いている間は見ない。</summary>
     private static bool WasBackPressed()
     {
-        // 打ち込み中の Esc は「入力をやめる」に使う（画面までは閉じない）
-        if (GamePause.BlocksInput || IsTyping || wasTyping)
+        if (GamePause.BlocksInput)
         {
             return false;
         }
 
+        // 打ち込み中の Esc は「入力をやめる」に使う（画面までは閉じない）。
+        // コントローラーは打ち込み中でも閉じる（開いたときに入力欄が選ばれるので、止めると閉じられない。2026/12/16）
         Keyboard keyboard = Keyboard.current;
-        return (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) || GamepadInput.WasPressed(GamepadButton.East);
+        bool escape = !IsTyping && !wasTyping && keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
+        return escape || GamepadInput.WasPressed(GamepadButton.East);
     }
 
     // ------------------------------------------------------------
