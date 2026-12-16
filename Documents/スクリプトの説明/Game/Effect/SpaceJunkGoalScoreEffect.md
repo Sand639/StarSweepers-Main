@@ -59,9 +59,11 @@
 - 光っている途中の物は各PCで別々に持つ（通信しない）。時刻は各PCの `Time.time`。
 - 光の粒の形（Spark Count）を再生中に変えると、形を作り直す。
 - 得点を数える処理（`TryCollect`・`ServerCollect`）には触っていない。`SpaceJunkGoal` に足したのは `Scored` と `ShowScored` だけ。
+- 2026/12/16 から、`FlashClientRpc` は入った点数と投げた人の参加番号も配り、`ShowScored(点数, 投げた人)` が `Scored` のあとに `ScoredDetail` も出す（ゴールの「＋1」 `GoalPointPopup` と活躍ログ `ActivityFeed` が受け取る）。引数なしの `ShowScored()` は今までどおり（点数 1・投げた人なし）。
 
 ## 変更ログ
 
 | 日付 | 変更者 | 内容 |
 | --- | --- | --- |
 | 2026/11/12 | Claude Code（依頼：大槻 海斗） | 新規作成 |
+| 2026/12/16 | Claude Code（依頼：小野田 喬） | `SpaceJunkGoal` の得点の知らせに点数と投げた人（`ScoredDetail`）が足されたことを書いた（この演出の動きは変わらない） |

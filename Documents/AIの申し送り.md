@@ -215,6 +215,24 @@
 
 ## 失敗したこと・気をつけること
 
+### シーンのモデルを差し替える前に、「部品の付いていない飾り」も同じ場所にないか見る（2026/12/16）
+
+ロビーの白いボタン（`SM_ButtonSet`）を色付きのプレハブにしたとき、名前を変える端末は「赤い箱だけ」だと思って、その上に新しくボタンを置いた。
+ところが箱の上には、**端末の部品が付いていない飾りの `SM_ButtonSet (2)` がもう載っていた**（働きは下の箱の `NameChangeTerminal`）。同じ場所に2つ重なり、白いほうが見えていた。
+
+- 調べるときは、部品（スクリプト）で探すだけでなく、**同じ位置（横 1m 以内）にある Renderer を全部出す**とよい（画面なしの Unity で `FindObjectsByType<Renderer>` を位置で絞って `Debug.Log`）
+- いまの道具（`LobbyButtonSetup`）は、ボタンに端末の部品が無ければ「真下 1m 以内の端末」で種類を決めて差し替えるので、新しくは置かない
+- モデルの差し替えは `PrefabUtility.ReplacePrefabAssetOfPrefabInstance`（Unity 2022.2〜）がよい。シーンで付け足した部品（通信の NetworkObject も）・位置・大きさ・名前の上書きがそのまま残り、シーンの差分も「元のプレハブの GUID が変わった」行だけになる。`ObjectMatchMode.ByHierarchy` で、土台をモデルのバリアントにしておけば子の対応も崩れない
+- **作ったプレハブを `SaveAsPrefabAsset` で作り直すと、シーンの差し替え先の中身の番号が変わるおそれがある。** 置いたあとで値を変えるときは、作り直さずにプレハブを直接（または YAML の値を）直した
+
+### 画面なしの Unity で、3D の文字や画面の UI の見た目を画像にする（2026/12/16）
+
+- `-batchmode` だけ（`-nographics` を付けない）なら、カメラを `RenderTexture` に描いて PNG にできる。ロビーの `Main Camera` は (0,12,-8)・60 度見下ろし
+- 遊んでいる間に作る物（`Start` で作る文字など）は、エディタでは動かないので、リフレクションで `Start` を呼んでから撮った。向きを合わせる `LateUpdate` も動かないので、`transform.rotation = cam.transform.rotation` を手で入れる
+- 画面に重ねる Canvas（Screen Space - Overlay）はカメラの絵に入らない。撮るときだけ `renderMode = ScreenSpaceCamera`・`worldCamera = cam`・`planeDistance = 1` にし、`Canvas.ForceUpdateCanvases()` と `LayoutRebuilder.ForceRebuildLayoutImmediate` を呼んでから撮る
+- `TextMesh` の見た目の字の高さは「`characterSize × fontSize × 0.1`」より**かなり小さい**（0.18・64 で、18m 先から 15 ピクセルくらいだった）。大きさは画像を見て決める
+- ロビーの床は白いので、白い縁取りは床に溶けて見えなくなる。ロビーに浮かべる文字は濃い色で縁取った
+
 ### 人のプルリクが「止まっている」ときは、衝突だけでなく「黙って戻る変更」も探す（2026/12/16）
 
 呉さんの #58 は衝突が2件だったが、本当に危なかったのは**衝突しなかったファイル**だった。
@@ -940,3 +958,4 @@
 | 2026/12/16 | Claude Code（依頼：小野田 喬） | 「ビルドの作り方」に、Git Bash の tar では zip にならないことを足した |
 | 2026/12/16 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に「人のプルリクが止まっているときは、衝突しない“黙って戻る変更”も探す」（呉さんの #58）を足した。PC 名 MSI での Unity の置き場所を足した |
 | 2026/12/16 | Claude Code（依頼：小野田 喬） | `NearPress_PlaysThrow` が、まとめて流したときだけ時間切れで落ちることを足した |
+| 2026/12/16 | Claude Code（依頼：小野田 喬） | 「失敗したこと」に、モデルを差し替える前に飾りの重なりを見ること（ReplacePrefabAssetOfPrefabInstance の使い方）と、画面なしの Unity で 3D の文字・UI を画像にする方法を足した |
