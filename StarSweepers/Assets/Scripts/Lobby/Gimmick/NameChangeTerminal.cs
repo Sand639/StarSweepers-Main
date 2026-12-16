@@ -57,7 +57,7 @@ public class NameChangeTerminal : MonoBehaviour
     private void Update()
     {
         IsPlayerNearby = false;
-        bool blocked = GamePause.BlocksInput || SpaceJunkLobbyScreen.IsTyping
+        bool blocked = GamePause.BlocksInput || SpaceJunkLobbyScreen.IsTyping || SpaceJunkLobbyScreen.BlocksEscape
             || (SpaceJunkLobbyTerminal.Current != null && SpaceJunkLobbyTerminal.Current.IsOpen);
 
         foreach (SweeperNetPlayer player in SweeperNetPlayer.All)

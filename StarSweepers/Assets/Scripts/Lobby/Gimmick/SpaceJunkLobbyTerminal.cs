@@ -94,8 +94,9 @@ public class SpaceJunkLobbyTerminal : MonoBehaviour
         bool inputBlocked = GamePause.BlocksInput || SpaceJunkLobbyScreen.IsTyping;
 
         // **開いている間は、コントローラーの A では閉じない。**（2026/10/6 から設定画面はボタンを A で押すため。
-        // 閉じるのは B／Esc／「戻る」。<see cref="SpaceJunkLobbyScreen"/> が受け持つ）
-        bool pressed = WasPressed(interactKey) || (!IsOpen && GamepadInput.WasPressed(interactButton));
+        // 閉じるのは B／Esc／「戻る」。<see cref="SpaceJunkLobbyScreen"/> が受け持つ。
+        // BlocksEscape は閉じたフレームも含むので、「戻る」を A で押して閉じたとき、同じ A で開き直さない。2026/12/16）
+        bool pressed = WasPressed(interactKey) || (!IsOpen && !SpaceJunkLobbyScreen.BlocksEscape && GamepadInput.WasPressed(interactButton));
 
         if (IsHostNearby && !inputBlocked && pressed)
         {

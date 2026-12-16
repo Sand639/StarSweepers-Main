@@ -26,9 +26,10 @@ using UnityEngine.UI;
 /// ゲームプレイ：操作タイプ・レティクル・投げ方・名前の匿名化。
 /// 値は <see cref="GameSettings"/> に入れる（PCに保存され、次に遊ぶときも残る）。
 ///
-/// ## コントローラーで戻る（B ボタン）
+/// ## コントローラーの決定と戻る（2026/12/16・大槻さん）
 ///
-/// 確かめる画面・設定の画面 → 最初の画面へ。最初の画面 → 閉じる。
+/// **決定は東のボタン（Xbox の B）、戻るは南のボタン（Xbox の A）。** タイトルとロビーの設定画面は今までどおり（南で決定、東で戻る）。
+/// 戻る：確かめる画面・設定の画面 → 最初の画面へ。最初の画面 → 閉じる。
 ///
 /// ## 画面はプレハブ（2026/12/15）
 ///
@@ -55,8 +56,8 @@ public partial class PauseMenu : MonoBehaviour
     [Tooltip("ポーズ画面を開く／閉じる、コントローラーのボタン（Xbox の Start）")]
     [SerializeField] private GamepadButton pauseButton = GamepadButton.Start;
 
-    [Tooltip("ひとつ前へ戻る、コントローラーのボタン（East＝Xbox の B）。設定の画面なら最初の画面へ、最初の画面なら閉じる")]
-    [SerializeField] private GamepadButton backButton = GamepadButton.East;
+    [Tooltip("ひとつ前へ戻る、コントローラーのボタン（South＝Xbox の A）。設定の画面なら最初の画面へ、最初の画面なら閉じる")]
+    [SerializeField] private GamepadButton backButton = GamepadButton.South;
 
     [Tooltip("ONだと、開いている間は**世界の時間も止まる**（1人用）。\n" +
              "**オンラインのシーンでは OFF にすること。** 自分のPCだけ時間を止めても" +
@@ -132,6 +133,11 @@ public partial class PauseMenu : MonoBehaviour
     private CursorLockMode cursorLockBeforeOpen = CursorLockMode.Locked;
     private bool cursorVisibleBeforeOpen;
 
+    // 開いている間だけ使う「決定」（東のボタンと Enter）と、閉じたときに戻す元の割り当て
+    private InputActionReference eastConfirm;
+    private InputActionReference submitBeforeOpen;
+    private InputSystemUIInputModule uiModule;
+
     private void Awake()
     {
         SetVisible(false);
@@ -202,7 +208,7 @@ public partial class PauseMenu : MonoBehaviour
 
     /// <summary>
     /// 毎フレーム、開く・閉じる・戻るのボタンを見る。
-    /// Escape／Start は開く・閉じるの切り替え、B は「ひとつ前へ戻る」。
+    /// Escape／Start は開く・閉じるの切り替え、南のボタン（Xbox の A）は「ひとつ前へ戻る」。
     /// </summary>
     private void Update()
     {
@@ -281,6 +287,7 @@ public partial class PauseMenu : MonoBehaviour
         // シーンが切り替わると、シーンに置かれていた EventSystem は消えてしまう。
         // 無ければここで作り直さないと、ボタンが反応しない
         EnsureEventSystem();
+        UseEastToConfirm(true);
 
         // 「ロビーに戻る」「タイトルに戻る」を出すかは、開くときの状況で変わる。
         // 並びと枠の高さは、プレハブの並べる部品（VerticalLayoutGroup）が出ているボタンの数に合わせる
@@ -311,6 +318,7 @@ public partial class PauseMenu : MonoBehaviour
 
         IsOpen = false;
 
+        UseEastToConfirm(false);
         SetVisible(false);
         GamePause.SetPaused(false);
 
@@ -353,6 +361,34 @@ public partial class PauseMenu : MonoBehaviour
     private void SetVisible(bool visible)
     {
         root.SetActive(visible);
+    }
+
+    /// <summary>
+    /// **開いている間だけ、「決定」を東のボタン（Xbox の B）にする。**（2026/12/16・大槻さん）
+    /// Unity の標準は南（Xbox の A）で、UI を受け取る仕組みはタイトルやロビーの画面と共通なので、閉じたら元に戻す。
+    /// </summary>
+    private void UseEastToConfirm(bool use)
+    {
+        if (!use)
+        {
+            if (uiModule != null)
+            {
+                uiModule.submit = submitBeforeOpen;
+            }
+            return;
+        }
+
+        if (eastConfirm == null)
+        {
+            InputActionAsset asset = ScriptableObject.CreateInstance<InputActionAsset>();
+            InputAction action = asset.AddActionMap("PauseMenu").AddAction("Confirm", InputActionType.Button, "<Keyboard>/{Submit}");
+            action.AddBinding("<Gamepad>/buttonEast");
+            eastConfirm = InputActionReference.Create(action);
+        }
+
+        uiModule = EventSystem.current.GetComponent<InputSystemUIInputModule>();
+        submitBeforeOpen = uiModule.submit;
+        uiModule.submit = eastConfirm;
     }
 
     /// <summary>
