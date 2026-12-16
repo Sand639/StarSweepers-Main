@@ -69,3 +69,10 @@ MonoBehaviour:
     sceneName: STAGE_Diamond4
     scenePath: Assets/Scenes/Stage/STAGE_Diamond4.unity
     goalMask: 15
+  - scene: {fileID: 102900000, guid: f026699f6cac54e4d9bca8e32dd9602a, type: 3}
+    showInLobby: 1
+    displayName: "長いステージ"
+    thumbnail: {fileID: 0}
+    sceneName: longstage02
+    scenePath: Assets/Scenes/WuStage/stage/longstage02.unity
+    goalMask: 10
