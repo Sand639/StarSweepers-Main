@@ -259,6 +259,132 @@ public class SweeperOnlineTests
         yield return new ExitPlayMode();
     }
 
+    /// <summary>
+    /// **ほかの人の画面の引っ張るアニメーション**（2026/12/16）：両手で持って前へ投げたときは、投げ終わっても引っ張る動き（Pull）にならない。
+    /// 後ろへ引っ張ったときだけ Pull（左へ引くなら PullReverse）になる。前は光線の段階が「巻き取り → 何もしていない」に変わるたびに Pull を流していた。
+    /// </summary>
+    [UnityTest]
+    public IEnumerator RemoteBody_PullsOnlyWhenOwnerPullsBack()
+    {
+        yield return new EnterPlayMode();
+
+        GameObject playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+        GameObject supplyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(SupplyPrefabPath);
+        GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        ground.transform.localScale = new Vector3(10f, 1f, 10f);
+
+        var managers = new List<NetworkManager>();
+        try
+        {
+            NetworkManager host = CreateManager("SweeperTestHost", playerPrefab, supplyPrefab);
+            managers.Add(host);
+            Assert.That(host.StartHost(), Is.True);
+            NetworkManager client = CreateManager("SweeperTestClient", playerPrefab, supplyPrefab);
+            managers.Add(client);
+            Assert.That(client.StartClient(), Is.True);
+            yield return WaitFor("connect", () => client.IsConnectedClient && FindPlayer(client, client.LocalClientId) != null
+                && FindPlayer(host, client.LocalClientId) != null);
+
+            SweeperNetPlayer owner = FindPlayer(client, client.LocalClientId);
+            SweeperNetPlayer copy = FindPlayer(host, client.LocalClientId);
+            yield return WaitFor("index", () => owner.PlayerIndex >= 0);
+            Animator copyAnimator = copy.GetComponentInChildren<Animator>();
+            SweeperShooter shooter = owner.GetComponent<SweeperShooter>();
+            SweeperReel reel = owner.GetComponent<SweeperReel>();
+            shooter.FollowSettings = false;
+            shooter.Style = SweeperShooter.ShotStyle.Whip;
+            // 参加者の光線には、ホスト側の物資が見えないようにする（1つの Unity の中に同じ物資が2つあるため）
+            typeof(SweeperShooter).GetField("hitMask", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(shooter, (LayerMask)~(1 << 2));
+            yield return Wait(0.5f);
+
+            // ---- 手前（Near Throw Distance の中）の物資をつかむ → 押さなくても両手で持って前へ投げる（Auto Carry On Grab） ----
+            NetSupply near = null;
+            yield return SpawnSupplyAhead(host, client, owner, 0.9f, supply => near = supply);
+            float grabDistance = Vector3.Distance(Flat(near.transform.position), Flat(owner.transform.position));
+            yield return Grab(shooter, near, owner);
+            yield return WaitFor("carry", () => reel.IsCarrying || !reel.IsActive);
+            Assert.That(reel.IsCarrying, Is.True, $"手前でつかんだのに、両手で持たなかった（テストになっていない。つかむ前の距離 {grabDistance:F2}m・結果 {reel.LastResult}）");
+
+            bool sawThrow = false;
+            float until = Time.realtimeSinceStartup + 2f;
+            while (Time.realtimeSinceStartup < until)
+            {
+                yield return null;
+                string state = CopyState(copyAnimator);
+                sawThrow |= state == "Throw";
+                Assert.That(state, Is.Not.EqualTo("Pull").And.Not.EqualTo("PullReverse"),
+                    "両手で前へ投げただけなのに、ほかの人の画面で引っ張る動きになった");
+            }
+            Assert.That(reel.IsActive, Is.False, "投げ終わっていない");
+            Assert.That(sawThrow, Is.True, "ほかの人の画面で、投げる動き（Throw）が流れなかった");
+
+            // ---- 3m 先の物資をつかみ、すぐ押す → 後ろへ引っ張る ----
+            yield return Wait(1f); // 次を撃てるようになるまで
+            NetSupply far = null;
+            yield return SpawnSupplyAhead(host, client, owner, 3f, supply => far = supply);
+            yield return Grab(shooter, far, owner);
+            reel.Press();
+            Assert.That(reel.IsActive, Is.False, "3m 先で押したのに、後ろへ引っ張らなかった（テストになっていない）");
+            yield return WaitFor("remote-pull", () => CopyState(copyAnimator) == "Pull" || CopyState(copyAnimator) == "PullReverse");
+        }
+        finally
+        {
+            for (int i = managers.Count - 1; i >= 0; i--)
+            {
+                if (managers[i] == null) continue;
+                managers[i].Shutdown();
+                Object.Destroy(managers[i].gameObject);
+            }
+            Object.Destroy(ground);
+        }
+
+        yield return null;
+        yield return new ExitPlayMode();
+    }
+
+    /// <summary>参加者の狙う向きの <paramref name="distance"/> m 先に、ホストが物資を出す（参加者に届き、床に落ち着くまで待つ）。</summary>
+    private static IEnumerator SpawnSupplyAhead(NetworkManager host, NetworkManager client, SweeperNetPlayer owner, float distance,
+        System.Action<NetSupply> done)
+    {
+        GameObject supplyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(SupplyPrefabPath);
+        SweeperAim aim = owner.GetComponent<SweeperAim>();
+        Vector3 target = owner.transform.position + aim.Direction * distance + Vector3.up * 0.5f;
+        GameObject supplyObject = Object.Instantiate(supplyPrefab, target, Quaternion.identity);
+        NetworkObject network = supplyObject.GetComponent<NetworkObject>();
+        network.Spawn();
+        ulong id = network.NetworkObjectId;
+        yield return WaitFor("supply-" + distance, () => client.SpawnManager.SpawnedObjects.ContainsKey(id));
+
+        Physics.IgnoreCollision(supplyObject.GetComponent<Collider>(), client.SpawnManager.SpawnedObjects[id].GetComponent<Collider>());
+        supplyObject.layer = 2;
+        yield return Wait(0.5f);
+        done(supplyObject.GetComponent<NetSupply>());
+    }
+
+    /// <summary>参加者が光線を撃ち、物資をつかんで、ホストに認められるまで待つ。</summary>
+    private static IEnumerator Grab(SweeperShooter shooter, NetSupply hostSupply, SweeperNetPlayer owner)
+    {
+        Invoke(shooter, "BeginCharge");
+        yield return Wait(0.3f);
+        Invoke(shooter, "Fire");
+        yield return WaitFor("reeling", () => shooter.Phase == SweeperShooter.ShotPhase.Reeling);
+        yield return WaitFor("claimed", () => hostSupply.HookedByPlayerIndex == owner.PlayerIndex);
+        // 参加者の側にも「認められた」が届くまで（届く前に押しても無視される）
+        yield return Wait(0.1f);
+    }
+
+    /// <summary>ほかの人の画面の体が、いま流している（つないでいる先の）状態の名前。</summary>
+    private static string CopyState(Animator animator)
+    {
+        AnimatorStateInfo now = animator.IsInTransition(0) ? animator.GetNextAnimatorStateInfo(0) : animator.GetCurrentAnimatorStateInfo(0);
+        foreach (string name in new[] { "Idle", "Walk", "AimWalk", "Shoot", "Pull", "PullReverse", "Throw", "Drop", "DropLoot", "Fall", "Rise" })
+        {
+            if (now.IsName(name)) return name;
+        }
+        return "?";
+    }
+
     /// <summary>0.8 秒のあいだ動かし続け、ほかの人の画面で体が動いたのに Idle のままかを見る。</summary>
     private static IEnumerator ExpectNoWalk(SweeperNetPlayer owner, SweeperNetPlayer copy, Animator copyAnimator, string label, System.Action<float> move)
     {

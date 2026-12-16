@@ -18,7 +18,8 @@ using UnityEngine;
 /// **歩く・落ちるは、体を動かしている本人のPCが決めて配る（2026/12/1）。** 位置が動いたかどうかでは決めないので、
 /// 運ばれる・流される・吹き飛ばされる・瞬間移動では歩かない（Idle のまま）。
 ///
-/// 撃つ・巻き取る・やめるは <see cref="SweeperShooter"/> が呼ぶ。引っ張ったは <see cref="SweeperReel.PulledBack"/> から（ほかの人の体は <see cref="SweeperShooter"/> から）。
+/// 撃つ・巻き取る・やめるは <see cref="SweeperShooter"/> が呼ぶ。引っ張ったは <see cref="SweeperReel.PulledBack"/> から
+/// （ほかの人の体は、本人のPCが引っ張った瞬間に送る知らせから。<see cref="SweeperNetSync"/>。2026/12/16）。
 /// 落ちる・スタン・両手で持つは、ここで毎フレーム調べる。
 /// Animator が無い・その名前の状態が無いときは、何もしない（エラーにもしない）。
 /// 詳しい説明は Documents/機能ドキュメント/プレイヤーの動きのアニメーション.md。
@@ -321,12 +322,12 @@ public class SweeperAnimation : MonoBehaviour
 
     /// <summary>
     /// 物資を後ろへ引っ張った（Pull を1回流す）。<paramref name="launchDelay"/> は物資が実際に飛び出すまでの秒数（クリティカルの一瞬止まる間）。
-    /// 「いちばん引く所」が飛び出す瞬間に来るよう、Pull を途中から流す。
-    /// 右へ引くか左へ引くかは、ほかの人の体なら本人が配った向き（<see cref="SweeperNetSync.PullReversed"/>）、それ以外はいつもの Pull。
+    /// 「いちばん引く所」が飛び出す瞬間に来るよう、Pull を途中から流す。いつもの Pull（右へ引く）を流す。
+    /// （ほかの人の体は、本人のPCから届いた向きで <see cref="PlayPullRelease(float, bool)"/> が呼ばれる。<see cref="SweeperNetSync"/>）
     /// </summary>
     public void PlayPullRelease(float launchDelay)
     {
-        PlayPullRelease(launchDelay, IsRemote && netSync != null && netSync.PullReversed);
+        PlayPullRelease(launchDelay, false);
     }
 
     /// <summary>
@@ -358,7 +359,7 @@ public class SweeperAnimation : MonoBehaviour
         return toRight != pullSwingsRight;
     }
 
-    /// <summary>最後に引っ張ったとき PullReverse を選んだか。<see cref="SweeperNetSync"/> がほかの人の画面へ配る。</summary>
+    /// <summary>最後に引っ張ったとき PullReverse を選んだか。</summary>
     public bool LastPullReversed { get; private set; }
 
     /// <summary>自分の体で物資を後ろへ引っ張った（<see cref="SweeperReel.PulledBack"/>）。物資が横へ動く向きで Pull ／ PullReverse を選ぶ。</summary>
