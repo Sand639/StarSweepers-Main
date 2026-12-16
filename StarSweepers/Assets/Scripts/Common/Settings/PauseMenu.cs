@@ -11,50 +11,35 @@ using UnityEngine.UI;
 /// | 項目 | 押すとどうなるか |
 /// | --- | --- |
 /// | **ゲームをつづける** | 画面を閉じて、続きから遊ぶ |
-/// | **設定** | 音量・マウス感度・操作タイプ・レティクル・投げ方・プレイヤーの体を変える画面へ（下の表） |
+/// | **設定** | タイトル画面と同じ設定の画面へ（下の「設定の画面」） |
 /// | **ロビーに戻る** | **宇宙ごみの試合中だけ出る。** 確かめてから試合を抜けてロビーへ（ホストなら全員で戻る）。`SpaceJunkLeaveMatch` |
 /// | **タイトルに戻る** | ロビーと試合で出る。確かめてからタイトルへ（ホストなら全員がタイトルへ）。`SpaceJunkLeaveMatch` |
 /// | **ゲームをやめる** | 確かめてから、ゲームを終了する（エディタでは再生を止める） |
 ///
-/// **マウスで選ぶ。** 項目に重なると**色が変わり、少し大きくなり、左に「▶」が出る**
+/// **マウスで選ぶ。** 項目に重なると**金色の画像になり、少し大きくなる**
 /// （<see cref="MenuHoverHighlight"/>）。
 ///
 /// ## 設定の画面
 ///
+/// **タイトル画面の設定と同じタブと項目**（2026/12/15・大槻さん）。項目の一覧と値の読み書きは <see cref="SettingValues"/> にあり、タイトル画面と共通。
+/// 左にタブ（サウンド／グラフィック／ゲーム全般／ゲームプレイ）と「もどる」、右に選んだタブの項目が並ぶ。
+/// ゲームプレイ：操作タイプ・レティクル・投げ方・名前の匿名化。
 /// 値は <see cref="GameSettings"/> に入れる（PCに保存され、次に遊ぶときも残る）。
-///
-/// | 項目 | 変わるもの | 使う側 |
-/// | --- | --- | --- |
-/// | **音量**（スライダー） | ゲーム全体の音の大きさ（0〜1） | <see cref="GameSettings.Volume"/> |
-/// | **マウス感度**（スライダー） | 視点を回す速さの倍率（0.2〜3） | カメラ |
-/// | **操作タイプ：タイプA／B** | コントローラーの移動・向きの操作と、フックの引き寄せ方 | FishingPlayerController・PlayerAimController・ThrowController |
-/// | **レティクル：タイプA／B** | 溜めている間の狙いの見せ方 | HookChargeStrip |
-/// | **投げ方：左右で使い分け／ZRワンボタン** | 宇宙ごみ式のフックの撃ち方・投げ方 | HookController・ThrowController |
-///
-/// 切り替えの項目は、押すたびにもう片方へ変わり、**設定の画面を作り直して**新しい文字を見せる
-/// （<see cref="BuildSettingsPageRefresh"/>）。
 ///
 /// ## コントローラーで戻る（B ボタン）
 ///
 /// 確かめる画面・設定の画面 → 最初の画面へ。最初の画面 → 閉じる。
 ///
-/// ## 画面はコードで組み立てている
+/// ## 画面はプレハブ（2026/12/15）
 ///
-/// **プレハブに画面を作り込んでいない。** 再生したときに、この部品が自分で作る。
-///
-/// 理由は**日本語のため。** Unityに最初から入っている文字は日本語を持っていないので、
-/// そのままだと項目名が四角（□□□）になってしまう。
-/// **パソコンに入っている日本語フォントを、再生したときに借りてくる**必要があり、
-/// それは保存できない（プレハブに残らない）ので、作るところまで含めてコードにしてある。
+/// 枠・文字・ボタンは全部 `Assets/Resources/PauseMenu.prefab` の中にある。**見た目を変えたいときは、プレハブを開いて直す。**
+/// このスクリプトは、プレハブの部品に「押したときの処理」をつなぎ、場面に合わせて出し入れするだけ。
+/// ボタンは全部 `Assets/Prefabs/UI/PauseMenuButton.prefab` なので、そちらを直すと全部のボタンが変わる。
 ///
 /// ## 置き方
 ///
-/// **空のゲームオブジェクトにこの部品を付けるだけ。**
-/// カメラもUIも要らない（足りない物はこちらで作る）。
-/// メニューの `Tools > StarSweepers > アーカイブ > 共通の部品 > ポーズ画面を置く` でも置ける。
-///
-/// **置き忘れても動く。** シーンのどこにも無ければ、再生したときに自分で1つ作る
-/// （<see cref="AutoCreate"/>）。
+/// **置かなくてよい。** シーンのどこにも無ければ、再生したときにプレハブから1つ作る（<see cref="AutoCreate"/>）。
+/// そのシーンだけ変えたいときは、メニューの `Tools > StarSweepers > アーカイブ > 共通の部品 > ポーズ画面を置く` で置く。
 ///
 /// ファイルの分け方と変数の置き場所は Documents/スクリプトの説明/Common/Settings/PauseMenu.md。
 /// </summary>
@@ -83,30 +68,30 @@ public partial class PauseMenu : MonoBehaviour
              "シーンにすでに EventSystem があるなら空でもよい")]
     [SerializeField] private InputActionAsset inputActions;
 
-    [Header("文字")]
-    [Tooltip("使いたい日本語フォントの名前。上から順に、パソコンに入っているものを探す")]
-    [SerializeField]
-    private string[] fontNames =
-    {
-        "Yu Gothic UI", "Yu Gothic", "Meiryo UI", "Meiryo", "MS UI Gothic", "Noto Sans CJK JP",
-    };
+    [Header("画面の部品（プレハブの中の物）")]
+    [Tooltip("画面いっぱいの入れ物（Canvas）。開く・閉じるは、これを出し入れするだけ")]
+    [SerializeField] private GameObject root;
 
-    [Header("見た目")]
-    [Tooltip("後ろを暗くする色")]
-    [SerializeField] private Color backdropColor = new Color(0f, 0f, 0f, 0.65f);
+    [Tooltip("最初の画面")]
+    [SerializeField] private GameObject mainPage;
 
-    [Tooltip("項目の色（ふだん）")]
-    [SerializeField] private Color itemColor = new Color(0.16f, 0.18f, 0.22f, 0.95f);
+    [Tooltip("設定の画面")]
+    [SerializeField] private GameObject settingsPage;
 
-    [Tooltip("項目の色（マウスが重なったとき）")]
-    [SerializeField] private Color itemHoverColor = new Color(0.30f, 0.55f, 0.85f, 1f);
+    [Tooltip("確かめる画面（ロビー・タイトルに戻る、ゲームをやめる）")]
+    [SerializeField] private GameObject confirmPage;
 
-    [Tooltip("文字の色")]
-    [SerializeField] private Color textColor = Color.white;
+    [Header("最初の画面のボタン（プレハブの中の物）")]
+    [SerializeField] private Button continueButton;
+    [SerializeField] private Button settingsButton;
 
-    [Tooltip("項目の文字の大きさ")]
-    [Range(14, 60)]
-    [SerializeField] private int fontSize = 28;
+    [Tooltip("試合中だけ出る")]
+    [SerializeField] private Button returnToLobbyButton;
+
+    [Tooltip("タイトルへ戻れる場面だけ出る")]
+    [SerializeField] private Button returnToTitleButton;
+
+    [SerializeField] private Button quitButton;
 
     /// <summary>いまポーズ画面が開いているか。</summary>
     public bool IsOpen { get; private set; }
@@ -140,30 +125,17 @@ public partial class PauseMenu : MonoBehaviour
     /// <summary>「タイトルにもどる」を決定したときに呼ぶ処理。ホストなら全員がタイトルに戻る。</summary>
     public static System.Action ReturnToTitle;
 
-    /// <summary>画面いっぱいの入れ物（Canvas）。開く・閉じるは、これを出し入れするだけ。</summary>
-    private GameObject root;
-
-    /// <summary>最初の画面・設定の画面・確かめる画面。どれか1つだけを出す。</summary>
-    private GameObject mainPage;
-    private GameObject settingsPage;
-
-    /// <summary>確かめる画面。出すたびに作り、閉じたら消すので、出ていない間は null。</summary>
-    private GameObject confirmPage;
-
-    /// <summary>パソコンから借りてきた日本語フォント（<see cref="FindFont"/>）。</summary>
-    private Font font;
+    /// <summary>画面のプレハブ（Resources フォルダの中の名前）。</summary>
+    public const string PrefabResourcePath = "PauseMenu";
 
     // 開く前のカーソルの状態（閉じたときに戻すため）
     private CursorLockMode cursorLockBeforeOpen = CursorLockMode.Locked;
     private bool cursorVisibleBeforeOpen;
 
-    // 画面の作り。1920x1080 を基準にした大きさ
-    private const float ItemWidth = 420f;
-    private const float ItemHeight = 72f;
-    private const float ItemGap = 16f;
-
     private void Awake()
     {
+        SetVisible(false);
+
         // **1つだけにする。** 2つあると Escape で開いた直後に閉じてしまう
         if (Current != null && Current != this)
         {
@@ -175,10 +147,27 @@ public partial class PauseMenu : MonoBehaviour
 
         Current = this;
 
-        font = FindFont();
+        ApplyBlackFont();
+        EnsureEventSystem();
 
-        Build();
-        SetVisible(false);
+        continueButton.onClick.AddListener(Close);
+        settingsButton.onClick.AddListener(() => ShowSettings(true));
+        returnToLobbyButton.onClick.AddListener(ConfirmReturnToLobby);
+        returnToTitleButton.onClick.AddListener(ConfirmReturnToTitle);
+        quitButton.onClick.AddListener(ConfirmQuit);
+        confirmCancelButton.onClick.AddListener(Close);
+        ConnectSettingsPage();
+    }
+
+    /// <summary>画面の文字を全部、太い HarmonyOS Sans SC Black にする（プレハブには Regular で入っている。太字の指定は外す）。</summary>
+    private void ApplyBlackFont()
+    {
+        Font black = UiFont.FindBlack(32);
+        foreach (Text text in GetComponentsInChildren<Text>(true))
+        {
+            text.font = black;
+            text.fontStyle = UiFont.WithoutBold(text.fontStyle);
+        }
     }
 
     private void OnDestroy()
@@ -190,7 +179,7 @@ public partial class PauseMenu : MonoBehaviour
     }
 
     /// <summary>
-    /// **シーンにポーズ画面が無ければ、再生したときに自分で作る。**
+    /// **シーンにポーズ画面が無ければ、再生したときにプレハブから作る。**
     ///
     /// 置き忘れると「Escape を押しても何も起きない」ことになり、
     /// 原因が分かりにくいため。手で置いてあれば何もしない。
@@ -204,8 +193,8 @@ public partial class PauseMenu : MonoBehaviour
             return;
         }
 
-        GameObject created = new GameObject("PauseMenu (自動)");
-        created.AddComponent<PauseMenu>();
+        GameObject created = Instantiate(Resources.Load<GameObject>(PrefabResourcePath));
+        created.name = "PauseMenu (自動)";
         DontDestroyOnLoad(created);
 
         Debug.Log("[UI] シーンにポーズ画面が無かったので、自動で用意しました。Escape で開きます。");
@@ -236,12 +225,12 @@ public partial class PauseMenu : MonoBehaviour
         }
         else if (IsOpen && GamepadInput.WasPressed(backButton))
         {
-            if (confirmPage != null && confirmPage.activeSelf)
+            if (confirmPage.activeSelf)
             {
                 // 確かめる画面からは、最初の画面へ戻る
                 ShowSettings(false);
             }
-            else if (settingsPage != null && settingsPage.activeSelf)
+            else if (settingsPage.activeSelf)
             {
                 ShowSettings(false);
             }
@@ -293,8 +282,10 @@ public partial class PauseMenu : MonoBehaviour
         // 無ければここで作り直さないと、ボタンが反応しない
         EnsureEventSystem();
 
-        // 「ロビーに戻る」を出すかは、開くときの状況（試合中か）で変わるので、毎回作り直す
-        RebuildMainPage();
+        // 「ロビーに戻る」「タイトルに戻る」を出すかは、開くときの状況で変わる。
+        // 並びと枠の高さは、プレハブの並べる部品（VerticalLayoutGroup）が出ているボタンの数に合わせる
+        returnToLobbyButton.gameObject.SetActive(IsInMatch());
+        returnToTitleButton.gameObject.SetActive(CanGoToTitle());
 
         SetVisible(true);
         ShowSettings(false);
@@ -331,17 +322,15 @@ public partial class PauseMenu : MonoBehaviour
     /// <summary>設定の画面と、最初の画面を切り替える。</summary>
     public void ShowSettings(bool show)
     {
-        if (mainPage != null)
-        {
-            mainPage.SetActive(!show);
-        }
+        mainPage.SetActive(!show);
+        settingsPage.SetActive(show);
+        confirmPage.SetActive(false);
 
-        if (settingsPage != null)
+        // 開くたびに、前に開いていたタブを今の値で出し直す
+        if (show)
         {
-            settingsPage.SetActive(show);
+            ShowSettingsTab(settingTab);
         }
-
-        CloseConfirm();
 
         SelectFirstForGamepad(show ? settingsPage : mainPage);
     }
@@ -363,10 +352,7 @@ public partial class PauseMenu : MonoBehaviour
 
     private void SetVisible(bool visible)
     {
-        if (root != null)
-        {
-            root.SetActive(visible);
-        }
+        root.SetActive(visible);
     }
 
     /// <summary>

@@ -189,6 +189,9 @@ public class SpaceJunkLobbyUI : MonoBehaviour
         if (labelStyle == null)
         {
             labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, wordWrap = true };
+
+            // 小窓の文字（帯の名前・ボタン・ラベル）は HarmonyOS Sans SC Black
+            localPlayersPanel.Font = UiFont.FindBlack(13);
         }
 
         // 「_」は窓の番号（GUI.WindowFunction の引数）。ここでは使わない

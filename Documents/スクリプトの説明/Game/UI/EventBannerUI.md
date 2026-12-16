@@ -13,7 +13,7 @@
 ## 流れ
 
 1. `CreateOnStart`（`RuntimeInitializeOnLoadMethod`。ゲームの開始時に1回）… シーンにまだ無ければ、`Resources/EventBannerUI.prefab` から作って `DontDestroyOnLoad` にする
-2. `Awake` … 2つ目なら消える。帯の元の濃さと、3つの文字（`Label`・`EventTitle`・`EventSubtitle`）の元の位置を覚え、フォント（Font が空ならパソコンの日本語フォント `UiFont.Find`）を入れる。最初は隠す
+2. `Awake` … 2つ目なら消える。帯の元の濃さと、3つの文字（`Label`・`EventTitle`・`EventSubtitle`）の元の位置を覚え、フォント（Font が空なら太い字の `UiFont.FindBlack`。太字の指定は外す）を入れる。最初は隠す
 3. `Update` … 毎フレーム
    1. `ReadSecondsShown` … 出始めてからの秒数（始まる Lead Seconds 秒前が 0）と、起きるイベントの種類（始まっていれば `ActiveEvent`、まだなら `UpcomingEvent`）。ラウンドがあれば、試合中で `SecondsUntilEvent` が 0〜Lead Seconds なら「Lead Seconds − 残り」、始まったあとは「Lead Seconds ＋ `SecondsSinceEventStarted`」。どちらでもなければ -1。ラウンドが無く Test Mode がオンなら、Test Interval 秒ごとにくり返す秒数（回ごとに Event Messages の種類を順に使う）
    2. 0 以上で Fade At + Fade Seconds 秒より前なら出し、`Draw` で見た目を決める。それ以外は隠す
@@ -51,3 +51,4 @@ EventBannerUI（Canvas：画面に重ねる・並び順 30、CanvasScaler：1920
 | 2026/11/26 | Claude Code（依頼：大槻 海斗） | デザイン案の演出（点滅2回 → 入れ替わり → 消える）に作り替えたのに合わせて、流れとプレハブの作りを書き直した（`EventTitle`・`EventSubtitle`・`IsBlinkOff`） |
 | 2026/11/26 | Claude Code（依頼：大槻 海斗） | 時間割りを5秒版にした（Lead Seconds 5、全部で 4.5 秒） |
 | 2026/11/26 | Claude Code（依頼：大槻 海斗） | 文字の高さを、帯の赤い部分の真ん中に見えるように上げた（帯の影とフォントの余白のぶん。`LabelOffsetY` など） |
+| 2026/12/15 | Claude Code（依頼：小野田 喬） | 文字のフォントを Black（`UiFont.FindBlack`）にしたので直した |

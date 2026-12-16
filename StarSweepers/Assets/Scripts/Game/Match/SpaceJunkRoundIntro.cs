@@ -513,7 +513,7 @@ public class SpaceJunkRoundIntro : MonoBehaviour
         scaler.matchWidthOrHeight = 0.5f;
 
         // 大きな文字は画面の真ん中より 60 上、小さな文字は 110 下（文字の大きさは 160 と 56）
-        Font font = UiFont.Find(64);
+        Font font = UiFont.FindBlack(64);
         bigText = CreateText("Big", font, 160, new Vector2(0f, 60f), new Vector2(1800f, 260f));
         subText = CreateText("Sub", font, 56, new Vector2(0f, -110f), new Vector2(1800f, 90f));
         countdownImage = RoundCountdownImage.Create(overlay.transform);
@@ -537,7 +537,6 @@ public class SpaceJunkRoundIntro : MonoBehaviour
         Text text = textObject.GetComponent<Text>();
         text.font = font;
         text.fontSize = size;
-        text.fontStyle = FontStyle.Bold;
         text.alignment = TextAnchor.MiddleCenter;
         text.color = Color.white;
         // 長いマップの名前でも折り返さず、枠からはみ出して出す。

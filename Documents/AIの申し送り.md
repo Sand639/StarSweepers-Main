@@ -215,6 +215,27 @@
 
 ## 失敗したこと・気をつけること
 
+### 再生中にコードで組み立てていた画面を、プレハブに移すときの確かめ方（2026/12/15）
+
+- 勝利演出・リアクション・画面のポインターをプレハブにした。**直す前の版で先に画像を撮り、直した後に同じ道具で撮って、画素で比べる**と、位置や色のずれを見落とさない（今回は全部 0 だった）。
+- **同じフレームの中で、消してすぐ次を作って撮らない。** `Destroy` はフレームの終わりまで残るので、勝利演出の青と赤を続けて撮ったら、赤の画像に青の体が写り込み、「直す前と後で違う」ように見えた。1つずつ別に撮ったら一致した。
+- 画面なしの Unity が再生に入ったまま進まなかった。前からの注意（下の「ホスト役と参加者役の Unity…」の Error Pause）と同じ原因で、`EditorApplication.update` で毎回 `EditorApplication.isPaused = false` にしたら進んだ。
+- 大槻さんの PC の Unity は、いまは `D:/011_Unity/Editor/6000.3.14f1/Editor/Unity.exe`（`C:/Program Files/Unity/Hub/…` には無い）。
+- まだコードで組み立てている画面：ラウンドの始まりの文字（`SpaceJunkRoundIntro`・`SpaceJunkGoalFlyIntro`・`SpaceJunkLandingIntro` の `BuildOverlay`。Kyo さんも触ったファイル。**2026/12/15 に大槻さんに確認し、「今はしない」と決まった**ので、頼まれるまで触らない）。
+
+### プレイヤーの体を `renderer.enabled = false` で隠しても、アニメーションが毎フレーム戻すので隠れない（2026/12/15）
+
+- 復活の演出で、本物の体（`SK_Character`）を `enabled = false` にしてホログラムの写しを出したら、**撮った画像では本物の体がずっと見えていた**。体のアニメーションのクリップが見た目の部品の `m_Enabled`（銃 `Gun` の出し入れなど）を持っていて、Animator が毎フレーム書き戻すため（銃は消え、体は出る、のように部品ごとに違う）。
+- **`renderer.forceRenderingOff = true` で描画だけ止めると隠れた**（アニメーションは触らない）。輪郭線の写し（`SweeperBodyOutline`）は元の `enabled` を見て出し入れしているので、そちらも `forceRenderingOff` で一緒に止めること。`SweeperRespawnEffect.SetBodyRendering` がそのやり方。
+- 自動テストで「`enabled` が false になった」を見ても、次のフレームには戻っていることがある。**見た目は画像で確かめる**（`調査の道具/復活の演出を画像で確かめる.cs.txt`。画面なしでも、カメラを RenderTexture に描けば撮れる）。
+- この PC（小野田さん）には Python が入っていない（`python` は Microsoft Store の入口だけ）。ファイルの書き換えは編集の道具か `sed` で行う。
+
+### 画面ありのエディタを起動したら、マップの一覧に「ワープルーム」（STAGE_Diamond4）の行が勝手に1つ増えた（2026/12/15）
+
+- 5キーの小窓の画面を撮るため、画面ありの Unity エディタを `-executeMethod` で起動した（`調査の道具/5キーの小窓の画面を撮る.cs.txt`。OnGUI の小窓は画面なし（-batchmode）では描かれないので、画面ありで起動して `ScreenCapture.CaptureScreenshot` で撮った。起動から終わりまで2分ほど）
+- 終わったあと `Assets/Scenes/SpaceJunkMapList.asset` の最後に、**STAGE_Diamond4 の行がもう1つ足されていた**（ロビーのマップの候補に「ワープルーム」が2つ並ぶ）。スクリプトに Diamond4 の名前は出てこないので、原因は分かっていない。**`git checkout` で戻した**
+- 画面ありのエディタを動かしたあとは、`git status` でマップの一覧が変わっていないか見ること。人がエディタを開いたときにも同じことが起きるかもしれない
+
 > こういう手順でやったら失敗した、という記録。次に来たAIへの警告。
 
 ### 実行中に `GameObject.CreatePrimitive` で作った形は、ビルドでピンクになる（2026/12/12）
@@ -532,6 +553,7 @@
 
 | 日付 | 書いたAI | 場面 | やり方 |
 | --- | --- | --- | --- |
+| 2026/12/15 | Claude Code | **「フォントが反映されていない所がある」と言われ、どこかを探した**（小野田さんのPC。Python も Node も無い） | ①コード：`UiFont.Find` を呼んでいるスクリプトと、`AddComponent<Text>`・`typeof(Text)`・`TextMeshProUGUI`・`void OnGUI` を grep して突き合わせる。**`OnGUI` の文字と TextMeshPro の文字は `UiFont` を通らない**のが抜けやすい所だった。②シーン・プレハブ：PowerShell で `.unity`・`.prefab` を `--- !u!` で区切り、Text（スクリプトの guid `5f7201a12d95ffc409449d95f23cf332`）の `m_Font` と、TextMeshPro（`f4688fdb7df04437aeb418b961361dc5`）の `m_fontAsset` を数える。`m_Font` の guid `0000000000000000e000000000000000` は Unity の標準の文字。標準の文字でも、起動時に差し替えるスクリプト（`TitleScreen`・`SpaceJunkLobbyScreen`・`DebrisSetUI`・`EventBannerUI`）が付いていれば問題ない。③見た目：`調査の道具/フォントの反映を画像で確かめる.cs.txt` を画面ありの Unity で動かして撮る。**OnGUI で `GUILayout.Button` などまでフォントを替えるには、小窓の中を描く間だけ `GUI.skin.font` を差し替えて finally で戻す**（`DraggableGuiPanel.Font`）。帯の名前は `GUILayout.Window` に font を入れた `GUIStyle` を渡す |
 | 2026/12/8 | Claude Code | **カメラに「上から足す」演出（画面揺れなど）を入れたい**。カメラを動かす部品が、切り替え（`SpaceJunkCameraModeSwitch`）・始まりの演出（実行順 10000）・名前の札（11000）といくつもあり、`LateUpdate` でカメラに書き込むと順番の取り合いになる | **URP の `RenderPipelineManager.beginCameraRendering` でカメラの向きをずらし、`endCameraRendering` で戻す**（`CameraShake.cs`）。ゲームの処理からは揺れていない向きしか見えないので、追いかけの補間に揺れが混ざらない。画面なしの Unity で、`RenderPipeline.SubmitRenderRequest` で画像に描いて比べ、「描く直前に5度回した絵」と「本当に5度回した絵」が**違う画素 0** なのを確かめた（`-nographics` を付けずに起動する）。シーンビュー・`targetTexture` 付き・Overlay のカメラは除くこと |
 | 2026/11/13 | Claude Code | **ボットの動きを直したとき、良くなったかを数字で確かめたい**（ガラス・ベルト・列車などのギミック対応。小野田さんのPC） | `Documents/調査の道具/ボットの試合を数字で測る.cs.txt` を一時的に `Assets/Scripts/Game/Player/Editor/TempBotGimmickProbe.cs` として置き、`Unity.exe -batchmode -projectPath … -executeMethod TempBotGimmickProbe.Run -probeMap STAGE_GlassFull -probeSeconds 60 -logFile …` で動かす（1ステージ約2.5分）。ホスト＋ボット3人の試合を始め、ボットごとの**落ちた回数・投げた回数・止まっていた秒数**と点を10秒ごとにログの `[PROBE]` に出す。落ちたときは、そのときの光線の段階と足もとのガラスの状態も出る（「巻き取り中にゆっくりしか歩けず、自分で割ったガラスで落ちる」はこれで分かった）。**直す前に全部のステージで1回測っておく**と比べられる。**60秒1回の結果はかなりぶれる**（同じコードで投げた回数が 2 回と 20 回になったことがある）ので、悪くなったように見えたら、もう一度測ってから判断する。終わったら `.cs` と `.meta` を消す |
 | 2026/11/12 | Claude Code | **もらった 3D モデル（FBX）の形を AI が直すとき**（輸送機 `SM_Transporter` の手すりを4方向にして、1枚ずつ別の部品に分けた。小野田さんのPC） | ①小野田さんのPCには **Blender 4.4**（`C:/Program Files/Blender Foundation/Blender 4.4/blender.exe`）が入っていて、`-b --factory-startup -P スクリプト.py -- 引数` で画面なしで動く。**本物の Python は無いが、Blender の中の Python（`Blender 4.4/4.4/python/bin/python.exe`）は単体でも使える**（シーンの YAML を調べるのに使った）。②Hans さんの FBX は Maya 形式（Y が上・センチ単位・UnitScaleFactor 1）。**読み込む前に `scene.unit_settings.scale_length = 0.01` にし、書き出しは `axis_up="Y"`・`axis_forward="-Z"`・`apply_unit_scale=True`・`global_scale=1`** にすると、元と同じ設定の FBX になる（差は回転 0.000004 度だけ。Unity では 0）。形の中の点の座標・UV・法線（custom normals）はそのまま残る。③**シーンからの参照が外れないかは、別の空の Unity プロジェクト（同じ 6000.3.14f1。`C:/Program Files/Unity/Hub/Editor/Editor/Unity.exe`）に新旧の FBX を入れて、`AssetDatabase.TryGetGUIDAndLocalFileIdentifier` で本体の GameObject・Transform・MeshRenderer・MeshFilter・Mesh の番号を比べる**。本体の名前とメッシュの名前を変えず、子を足すだけなら、番号は変わらなかった（`.meta` の `fileIdsGeneration: 2`）。④**画面なしの Unity で `EditorApplication.EnterPlaymode()` しても、フレームが進まなかった**（Time.time が 0 のまま、1フレームだけ）。動きは、編集モードで `Awake`・`Start`・`Update` をリフレクションで呼び、時刻は代役の部品から渡して確かめた。⑤開いている本物のプロジェクトでは画面なしの Unity を動かせない（2026/11/10 の失敗）ので、確かめは全部この空のプロジェクトでした（スクラッチ用フォルダに作った） |
@@ -617,6 +639,15 @@
 ---
 
 ## 次のAIへの伝言
+
+### 📌 ロビー・試合・ポーズ画面の文字は Black にした。`feature/code-built-ui-prefabs` をマージするときに注意（2026/12/15・小野田さんの依頼）
+
+> ※ **マージ済み・解決済み（2026/12/15・大槻さんの確認）。** 勝利演出とリアクションのプレハブの文字を Black に替え、太字の指定も外した。マージの前の develop と画像を画素で比べて一致した。
+> **この2つの文字のフォントは、コードではなくプレハブで決まる**（`UiFont.FindBlack` は通らない）。フォントを変えるときは `Resources/MatchVictoryShowcase.prefab`・`Prefabs/UI/ReactionSystem.prefab`・`ReactionCard.prefab`・`ReactionBubble.prefab` を直す。
+
+- develop では、ロビーと試合とポーズ画面の文字を **HarmonyOS Sans SC Black**（`UiFont.FindBlack`）にした。太字の指定は `UiFont.WithoutBold` で外す。頭の上の名前の影もやめた（`制作ログ.md` の 12/15）
+- 大槻さんのまだマージしていないブランチ `feature/code-built-ui-prefabs`（勝利演出・リアクション・ポインターのプレハブ化）は、**`MatchVictoryShowcase.cs` を作り直し、`ReactionUi.cs` を消している**。develop ではこの2つの文字を Black に変えたので、マージするとぶつかる
+- ぶつかったら自分で直さず、大槻さんに見せる。直すときは、**プレハブに保存した文字のフォントが Regular だと、勝利演出とリアクションだけ Regular に戻る**ので、Black（`Assets/Art/Title/HarmonyOS_Sans_SC_Black.ttf`）にするか、起動時に `UiFont.FindBlack` で入れ替える（`PauseMenu.ApplyBlackFont` と同じやり方）
 
 ### 📌 ロビーのシーンが `Lobby` に変わった（2026/11/11・大槻さんの依頼）
 
@@ -886,3 +917,10 @@
 | 2026/12/12 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「√ のような印を名前タグの部品で作ってプレイヤーの子に付けない」「本体のフォルダにほかのセッションの変更があった」を足した |
 | 2026/12/12 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「実行中に CreatePrimitive で作った形は、ビルドでピンクになる」を足した |
 | 2026/12/12 | Claude Code（依頼：大槻 海斗） | 目印 `DebrisPassesBarrier` をやめて全部のステージで物資がバリアを抜けるようにしたことを、ベルトの角の項目に書き足した |
+| 2026/12/15 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「画面ありのエディタを起動したら、マップの一覧にワープルームの行が勝手に増えた」を足した |
+| 2026/12/15 | Claude Code（依頼：小野田 喬） | 「うまくいったやり方」の先頭に「フォントが反映されていない所の探し方」を足した |
+| 2026/12/15 | Claude Code（依頼：小野田 喬） | 「次のAIへの伝言」の先頭に、文字を Black にしたことと `feature/code-built-ui-prefabs` をマージするときの注意を足した |
+| 2026/12/15 | Claude Code（依頼：大槻 海斗） | 「失敗したこと」の先頭に「コードで組み立てていた画面を、プレハブに移すときの確かめ方」を足した |
+| 2026/12/15 | Claude Code（依頼：大槻 海斗） | 「Black にした」の注意書きに、マージが済んで解決したことと、勝利演出とリアクションのフォントはプレハブで決まることを足した |
+| 2026/12/15 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に「体を enabled で隠してもアニメーションが戻す（forceRenderingOff で隠す）」を足した |
+| 2026/12/15 | Claude Code（依頼：小野田 喬） | `feature/respawn-hologram-invincible` のマージで、大槻さんの行とぶつかったのを両方残して直した |

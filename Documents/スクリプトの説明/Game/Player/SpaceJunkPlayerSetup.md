@@ -18,7 +18,7 @@
 | `SpaceJunkPlayerSetup.cs` | **入口**（設定の値・状態・出入り・Unity から呼ばれる関数・共通の補助） |
 | `SpaceJunkPlayerSetup.LobbyReveal.cs` | ロビーで体を隠す・見せる |
 | `SpaceJunkPlayerSetup.Placement.cs` | シーンが切り替わったときの置き直し |
-| `SpaceJunkPlayerSetup.Respawn.cs` | 復活時間 |
+| `SpaceJunkPlayerSetup.Respawn.cs` | 復活時間（2026/12/15 から、復活の演出と無敵も始める：`PlayRespawnVisuals`・`StopRespawnVisuals`・`CancelRespawnLock`。ほかの人の画面へは `RespawnStarted` → `SweeperNetSync`） |
 | `SpaceJunkPlayerSetup.Spawn.cs` | 出てくる場所を決める。検証用ロビーでは出発する輸送機にプレイヤーを乗せる |
 
 ## 変数の置き場所
@@ -46,3 +46,4 @@
 | 2026/11/7 | Claude Code | 「変数の置き場所」を足し、ずれやすい行数の列を表から消した（大槻さんの依頼。AIが読んで気づいた弱点の修正） |
 | 2026/11/12 | Claude Code | レーダーを Show Radar（初期値オフ）がオンのときだけ付けるようにしたことを書いた（大槻さんの依頼で一旦出さないため） |
 | 2026/11/17 | Codex | 検証ロビーで輸送機に乗る処理を追記 |
+| 2026/12/15 | Claude Code（依頼：小野田 喬） | Respawn.cs の行に、復活の演出と無敵（`SweeperRespawnEffect`・`PlayerStun.BeginRespawn`）を始めることを足した |

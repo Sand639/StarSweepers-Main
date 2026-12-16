@@ -13,15 +13,17 @@ public enum TitleSettingKind
     VSync = 6,
     Quality = 7,
     AimReticle = 8,
+    ThrowOperation = 9,
+    AnonymizeNames = 10,
 }
 
 /// <summary>
 /// **タイトル画面の設定の1行に「何の設定か」を付ける印。**
 ///
 /// ・つまみ（Slider）を入れた行 … 音量・マウス感度・フレームレート上限
-/// ・＜ ＞ のボタンを入れた行 … 操作タイプ・レティクル・解像度・スクリーンモード・垂直同期・画質
+/// ・＜ ＞ のボタンを入れた行 … 操作タイプ・レティクル・投げ方・名前の匿名化・解像度・スクリーンモード・垂直同期・画質
 ///
-/// 値の読み書きは <see cref="TitleScreen"/> がする。Value Text に、いまの値（「80 %」など）が入る。
+/// 値の読み書きは <see cref="TitleSettingsPage"/> がする（中身はポーズ画面と同じ <see cref="SettingValues"/>）。Value Text に、いまの値（「80 %」など）が入る。
 /// </summary>
 public class TitleSettingRow : MonoBehaviour
 {
@@ -45,6 +47,12 @@ public class TitleSettingRow : MonoBehaviour
     public Slider Slider => slider;
     public Button Previous => previous;
     public Button Next => next;
+
+    /// <summary>何の設定かを変える（行を写して別の項目にするとき。<see cref="TitleSettingsPage"/>）。</summary>
+    public void SetKind(TitleSettingKind value)
+    {
+        kind = value;
+    }
 
 #if UNITY_EDITOR
     /// <summary>プレハブを作るツールが中身を決める。</summary>

@@ -1,0 +1,107 @@
+using System.Reflection;
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+/// <summary>【一時的。コミットしない】5キーの小窓を開き、プルダウンを開いた画面を保存する（画面ありのエディタで動かす）。</summary>
+[InitializeOnLoad]
+public static class TempStagePlanShot
+{
+    private const string Flag = "TempStagePlanShot.Active";
+    private const string StepKey = "TempStagePlanShot.Step";
+    private const string TimeKey = "TempStagePlanShot.T";
+    private const string OutDir = "C:/Users/yziku/AppData/Local/Temp/claude/s/659472248757/scratchpad/";
+
+    static TempStagePlanShot()
+    {
+        if (SessionState.GetBool(Flag, false)) EditorApplication.update += Tick;
+    }
+
+    public static void Run()
+    {
+        SessionState.SetBool(Flag, true);
+        SessionState.SetInt(StepKey, 0);
+        SessionState.SetFloat(TimeKey, 0f);
+        EditorSceneManager.OpenScene("Assets/Scenes/MainLoop/StarSweepersTitle.unity");
+        EditorApplication.update += Tick;
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static float Now => (float)EditorApplication.timeSinceStartup;
+
+    private static void Next(int step)
+    {
+        SessionState.SetInt(StepKey, step);
+        SessionState.SetFloat(TimeKey, Now);
+        Debug.Log($"[SPSHOT] step -> {step}");
+    }
+
+    private static void SetField(object target, string name, object value)
+    {
+        target.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(target, value);
+    }
+
+    private static void Tick()
+    {
+        if (!EditorApplication.isPlaying) return;
+        AudioListener.volume = 0f;
+        Application.runInBackground = true;
+
+        if (SessionState.GetFloat(TimeKey, 0f) <= 0f) { SessionState.SetFloat(TimeKey, Now); return; }
+        int step = SessionState.GetInt(StepKey, 0);
+        float waited = Now - SessionState.GetFloat(TimeKey, 0f);
+        StagePlanDebugPanel panel = Object.FindFirstObjectByType<StagePlanDebugPanel>();
+
+        try
+        {
+            switch (step)
+            {
+                case 0:
+                    if (waited < 3f) return;
+                    NetworkManager.Singleton.GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 17998, "127.0.0.1");
+                    NetworkManager.Singleton.StartHost();
+                    Next(1);
+                    break;
+                case 1:
+                    if (waited < 6f || SpaceJunkSession.Current == null) return;
+                    SpaceJunkSession.Current.ServerSetTeamCount(2);
+                    SpaceJunkSession.Current.ServerSetRoundsToWin(2);
+                    StagePlanDebugSettings.SetEnabled(true);
+                    StagePlanDebugSettings.Get(1).stage = "STAGE_GlassChecker";
+                    StagePlanDebugSettings.Get(1).eventKind = (int)SpaceJunkEventKind.HeavyDebris;
+                    SetField(panel, "hiddenByKey", false);
+                    SetField(panel, "openDropdown", "stage2");
+                    Next(2);
+                    break;
+                case 2:
+                    if (waited < 2f) return;
+                    ScreenCapture.CaptureScreenshot(OutDir + "dropdown_stage.png");
+                    Next(3);
+                    break;
+                case 3:
+                    if (waited < 2f) return;
+                    SetField(panel, "openDropdown", "event1");
+                    Next(4);
+                    break;
+                case 4:
+                    if (waited < 2f) return;
+                    ScreenCapture.CaptureScreenshot(OutDir + "dropdown_event.png");
+                    Next(5);
+                    break;
+                case 5:
+                    if (waited < 3f) return;
+                    SessionState.SetBool(Flag, false);
+                    EditorApplication.Exit(0);
+                    break;
+            }
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError("[SPSHOT] " + e);
+            SessionState.SetBool(Flag, false);
+            EditorApplication.Exit(1);
+        }
+    }
+}

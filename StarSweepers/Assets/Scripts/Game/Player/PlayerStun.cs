@@ -10,6 +10,12 @@ using UnityEngine;
 /// 痺れは、びりびりのアニメーション（<see cref="SweeperAnimation"/>）と体に走る電気（<see cref="ElectricSparks"/>）で見せるため。
 /// 動けない・光線が出せないのは、ふつうのスタンと同じ。
 ///
+/// **無敵は2種類ある（2026/12/15・小野田さんの依頼）。**
+/// | 無敵 | いつ | 防ぐもの | 見た目 |
+/// | --- | --- | --- | --- |
+/// | スタン後の無敵 | スタンが解けてから Invincible Seconds | **スタンだけ**（電車・爆弾・ぶつかった物の吹き飛ばしは受ける） | 白く点滅 |
+/// | 復活の無敵 | 復活してから、動けるようになって決まった秒数まで（<see cref="BeginRespawn"/>） | スタンも吹き飛ばしも | 動けるようになってから白く点滅 |
+///
 /// 「動けない」の判定を持つだけで、移動を止めるのは <see cref="FishingPlayerController"/>、
 /// フックを止めるのは <see cref="HookController"/> の側で <see cref="IsStunned"/> を見て行う。
 /// </summary>
@@ -57,8 +63,9 @@ public class PlayerStun : MonoBehaviour
     [Tooltip("星に使うマテリアル（Art/Materials/SweeperRing.mat）。空なら再生したときに作るが、ビルドでは出ないことがある")]
     [SerializeField] private Material starMaterial;
 
-    [Header("スタン後の無敵（2026/11/27）")]
-    [Tooltip("スタンが解けてから、この秒数のあいだは新しくスタンしない・吹き飛ばされない（続けてスタンし続けないように）")]
+    [Header("スタン後の無敵（2026/11/27。12/15 からスタンだけ防ぐ）")]
+    [Tooltip("スタンが解けてから、この秒数のあいだは新しくスタンしない（続けてスタンし続けないように）。" +
+             "電車・爆弾・ぶつかった物の吹き飛ばしは受けるので、画面の外へ飛ばされることはある（2026/12/15）")]
     [Min(0f)]
     [SerializeField] private float invincibleSeconds = 2f;
 
@@ -119,14 +126,47 @@ public class PlayerStun : MonoBehaviour
     // 無敵の点滅中か（終わったら色を戻すため）
     private bool invincibleBlinking;
 
-    /// <summary>スタンが解けたあとの無敵の間か（新しくスタンしない・吹き飛ばされない）。</summary>
-    public bool IsInvincible => !IsStunned && Time.time < invincibleUntil;
+    // この時刻までは復活の無敵（スタンも吹き飛ばしも受けない。2026/12/15）
+    private float respawnInvincibleUntil = -100f;
+
+    // 復活の無敵のうち、この時刻から点滅させる（動けるようになった瞬間。それまではホログラムで生まれている最中）
+    private float respawnBlinkFrom = -100f;
+
+    /// <summary>スタンが解けたあとの無敵の間か（**新しくスタンしないだけ**。吹き飛ばしは受ける。2026/12/15）。</summary>
+    public bool IsStunInvincible => !IsStunned && Time.time < invincibleUntil;
+
+    /// <summary>復活の無敵の間か（スタンも吹き飛ばしも受けない。<see cref="BeginRespawn"/> で始まる。2026/12/15）。</summary>
+    public bool IsRespawnInvincible => Time.time < respawnInvincibleUntil;
+
+    /// <summary>どちらかの無敵の間か。</summary>
+    public bool IsInvincible => IsStunInvincible || IsRespawnInvincible;
+
+    /// <summary>いま新しくスタンするか。復活の無敵・スタン後の無敵・スタン中（食らい始めの Stack Window を過ぎたあと）は false。</summary>
+    public bool CanBeStunned => !IsRespawnInvincible && (IsStunned ? Time.time - stunStartTime <= stackWindow : !IsStunInvincible);
 
     /// <summary>
-    /// いま新しくスタン・吹き飛ばしを受けるか。無敵の間・スタン中（食らい始めの Stack Window を過ぎたあと）は false。
-    /// 吹き飛ばしの共通の入口（<see cref="MeteorStrikeEvent.ApplyPlayerImpact"/>）と、引っ張った物の当たり判定が見る。
+    /// いま吹き飛ばしの共通の入口（<see cref="MeteorStrikeEvent.ApplyPlayerImpact"/>）で吹き飛ぶか。
+    /// 復活の無敵・スタン中（食らい始めを過ぎたあと）は false。**スタン後の無敵の間は吹き飛ぶ**（スタンだけしない。2026/12/15）。
     /// </summary>
-    public bool CanTakeHit => IsStunned ? Time.time - stunStartTime <= stackWindow : !IsInvincible;
+    public bool CanBeLaunched => !IsRespawnInvincible && (!IsStunned || Time.time - stunStartTime <= stackWindow);
+
+    /// <summary>前からある名前。<see cref="CanBeLaunched"/> と同じ。</summary>
+    public bool CanTakeHit => CanBeLaunched;
+
+    /// <summary>
+    /// この体が復活の無敵の間か。電車・吹き飛ばす爆弾のように、<see cref="MeteorStrikeEvent.ApplyPlayerImpact"/> を通らずに
+    /// 直接 Launch する所が見る。PlayerStun が無い体は false。
+    /// </summary>
+    public static bool IsRespawnProtected(Component body)
+    {
+        if (body == null)
+        {
+            return false;
+        }
+
+        PlayerStun stun = body.GetComponentInParent<PlayerStun>();
+        return stun != null && stun.IsRespawnInvincible;
+    }
 
     /// <summary>スタン後の無敵の秒数（インスペクターの値）。</summary>
     public float InvincibleSeconds => invincibleSeconds;
@@ -306,7 +346,7 @@ public class PlayerStun : MonoBehaviour
 
         // 無敵の間・スタン中（食らい始めを過ぎたあと）は食らわない（2026/11/27）。
         // ほかの人の画面の見た目だけのスタン（notify が false）は、本人のPCで決まったことなのでそのまま出す
-        if (notify && !CanTakeHit)
+        if (notify && !CanBeStunned)
         {
             return;
         }
@@ -345,6 +385,41 @@ public class PlayerStun : MonoBehaviour
         {
             Stunned?.Invoke(seconds);
         }
+    }
+
+    /// <summary>
+    /// **復活した**（2026/12/15）。いまのスタンは終わりにして、<paramref name="lockSeconds"/>（動けない間）＋
+    /// <paramref name="invincibleAfter"/>（動けるようになってから）のあいだ、スタンも吹き飛ばしも受けない。
+    /// 点滅は動けるようになってから（動けない間はホログラムで生まれている最中なので点滅させない）。
+    /// 本人のPCは <see cref="SpaceJunkPlayerSetup"/> から、ほかの人の体は <see cref="SweeperNetSync"/> から（見た目のため）呼ばれる。
+    /// </summary>
+    public void BeginRespawn(float lockSeconds, float invincibleAfter)
+    {
+        // スタン中・点滅中なら、元の色に戻してから終わらせる
+        if (IsStunned || invincibleBlinking)
+        {
+            RestoreColors();
+            invincibleBlinking = false;
+        }
+
+        remaining = 0f;
+        shock = false;
+        shockMarkTime = -100f;
+        invincibleUntil = -100f;
+        ShowMarker(false);
+
+        // 点滅で戻す色を控える（一度もスタンしていない体でも点滅できるように）
+        CaptureColors();
+
+        respawnBlinkFrom = Time.time + Mathf.Max(0f, lockSeconds);
+        respawnInvincibleUntil = respawnBlinkFrom + Mathf.Max(0f, invincibleAfter);
+    }
+
+    /// <summary>復活の無敵を終わりにする（新しいラウンドの始まりなど）。</summary>
+    public void EndRespawn()
+    {
+        respawnInvincibleUntil = -100f;
+        respawnBlinkFrom = -100f;
     }
 
     /// <summary>
@@ -435,7 +510,9 @@ public class PlayerStun : MonoBehaviour
     /// <summary>無敵の間は体を白っぽく点滅させ、終わったら元の色に戻す。</summary>
     private void UpdateInvincibleBlink()
     {
-        bool active = blinkWhileInvincible && IsInvincible;
+        // 復活の無敵は、動けるようになってから点滅させる（それまではホログラムで生まれている最中）
+        bool active = blinkWhileInvincible
+            && (IsStunInvincible || (IsRespawnInvincible && Time.time >= respawnBlinkFrom));
         if (!active)
         {
             if (invincibleBlinking)

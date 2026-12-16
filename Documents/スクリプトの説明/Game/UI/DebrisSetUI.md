@@ -14,7 +14,7 @@
 ## 流れ
 
 1. `CreateOnStart`（`RuntimeInitializeOnLoadMethod`。ゲームの開始時に1回）… シーンにまだ無ければ、`Resources/DebrisSetUI.prefab` から作って `DontDestroyOnLoad` にする
-2. `Awake` … 2つ目なら消える。チームごとの状態（`TeamState`）を作り、文字のフォント（Title Font、空なら `UiFont.Find`）を入れる。最初は隠す
+2. `Awake` … 2つ目なら消える。チームごとの状態（`TeamState`）を作り、文字のフォント（Title Font、空なら太い字の `UiFont.FindBlack`。太字の指定は外す）を入れる。最初は隠す
 3. `Update` → `Tick(Time.unscaledTime)` … 毎フレーム
    1. `TryRead` … ラウンドがあれば、デブリセットが起きている間だけ、チームごとのお題（`SetSizeOf`・`SetItemAt`）とそろえた回数（`SetsCompletedOf`）を読む。ラウンドが無く Test Mode がオンなら、テスト用のお題を使う（Test Event Running がオフなら「イベントなし」）
    2. `Receive` … お題が前と違えば覚え直し、`StartSpin` でスロットを始める。**このイベントで初めて見たお題は、イベントの開始時刻（`SecondsSinceEventStarted`）を `introStart` にし、スロットは「腕と枠の演出（Arm Slide Seconds ＋ Open Seconds）」のあとから始める**（途中から見え始めたら、もう止まっている）
@@ -124,3 +124,4 @@ DebrisSetUI（Canvas：画面に重ねる・並び順 20、CanvasScaler：1920×
 | 2026/11/26 | Claude Code（依頼：大槻 海斗） | お題の枠の置き場所を、画面の枠の内側（画面の端から 20）にしたことを書いた |
 | 2026/11/26 | Claude Code（依頼：大槻 海斗） | お題の枠の置き場所を -20 に戻したことを書いた（画面の枠を UI のいちばん後ろにしたため） |
 | 2026/12/3 | Claude Code（依頼：大槻 海斗） | 物資の画像をデザイナーさんのアイコンにしたので、`EnsureSprite`（仮の画像を描く）をやめて `ItemIcons`・`ItemPath` の説明にした。Tint Card By Item の初期値はオフになった |
+| 2026/12/15 | Claude Code（依頼：小野田 喬） | 文字のフォントを Black（`UiFont.FindBlack`）にしたので直した |

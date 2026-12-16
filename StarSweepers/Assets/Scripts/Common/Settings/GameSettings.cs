@@ -71,9 +71,9 @@ public enum BeamOperationType
 /// | **操作タイプ**（<see cref="ControllerOperation"/>） | コントローラーの移動・向き、フックの引き寄せ方 |
 /// | **レティクル**（<see cref="AimReticle"/>） | 溜めている間の狙いの見せ方（HookChargeStrip） |
 /// | **投げ方**（<see cref="ThrowOperation"/>） | 宇宙ごみ式のフックの撃ち方・投げ方（HookController・ThrowController） |
-/// | **名前・フレームレート・垂直同期・画質** | タイトル画面で変える（下のほうにまとめてある。2026/10/6） |
+/// | **名前・名前の匿名化・フレームレート・垂直同期・画質** | 下のほうにまとめてある（2026/10/6。匿名化は 2026/12/15） |
 ///
-/// 上の5つはポーズ画面（<see cref="PauseMenu"/>）の設定で変える（音量・マウス感度・操作タイプは、タイトル画面でも変えられる）。
+/// 設定の画面はタイトル画面とポーズ画面で共通（項目の一覧は <see cref="SettingValues"/>。2026/12/15）。
 ///
 /// **値は次に遊ぶときも残る**（`PlayerPrefs` に保存している）。
 /// 保存の名前（`StarSweepers.〜` のキー）を変えると、今までの保存が読めなくなるので変えないこと。
@@ -85,7 +85,7 @@ public enum BeamOperationType
 ///
 /// ## 足したいとき
 ///
-/// ここに項目を1つ足して、<see cref="PauseMenu"/> の設定画面にスライダーを1本足せばよい。
+/// ここに項目を1つ足して、<see cref="SettingValues"/> の一覧と読み書きに足せばよい（ポーズ画面にはそれだけで出る）。
 /// **設定を使う側は「この値を掛ける」だけ**にしておくと、増やしても壊れない。
 /// </summary>
 public static class GameSettings
@@ -273,6 +273,22 @@ public static class GameSettings
                 trimmed = trimmed.Substring(0, PlayerNameMaxLength);
             }
             PlayerPrefs.SetString(PlayerNameKey, trimmed);
+            PlayerPrefs.Save();
+        }
+    }
+
+    private const string AnonymizeNamesKey = "StarSweepers.AnonymizeNames";
+
+    /// <summary>
+    /// **名前の匿名化**（2026/12/15・大槻さん）。ON なら、この PC の画面に出るプレイヤーの名前を「P1」「P2」…にする（<see cref="SweeperNetPlayer.DisplayName"/>）。
+    /// ほかの人の画面には効かない。ボットの「BOT 1」などはそのまま。
+    /// </summary>
+    public static bool AnonymizeNames
+    {
+        get => PlayerPrefs.GetInt(AnonymizeNamesKey, 0) == 1;
+        set
+        {
+            PlayerPrefs.SetInt(AnonymizeNamesKey, value ? 1 : 0);
             PlayerPrefs.Save();
         }
     }

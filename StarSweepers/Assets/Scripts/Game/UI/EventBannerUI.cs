@@ -328,7 +328,8 @@ public sealed class EventBannerUI : MonoBehaviour
             return Vector2.zero;
         }
 
-        text.font = font != null ? font : UiFont.Find(text.fontSize);
+        text.font = font != null ? font : UiFont.FindBlack(text.fontSize);
+        text.fontStyle = UiFont.WithoutBold(text.fontStyle);
         return text.rectTransform.anchoredPosition;
     }
 

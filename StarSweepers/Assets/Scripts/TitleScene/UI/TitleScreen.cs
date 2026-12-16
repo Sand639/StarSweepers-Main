@@ -276,9 +276,10 @@ public class TitleScreen : MonoBehaviour
             case TitleButtonAction.SetPlayerLimit6: createRoom.SetMaxPlayers(6); break;
             case TitleButtonAction.SetPlayerLimit8: createRoom.SetMaxPlayers(8); break;
 
-            case TitleButtonAction.TabSound: settings.ShowTab(TitleSettingsPage.Tab.Sound); break;
-            case TitleButtonAction.TabGraphics: settings.ShowTab(TitleSettingsPage.Tab.Graphics); break;
-            case TitleButtonAction.TabGeneral: settings.ShowTab(TitleSettingsPage.Tab.General); break;
+            case TitleButtonAction.TabSound: settings.ShowTab(SettingTab.Sound); break;
+            case TitleButtonAction.TabGraphics: settings.ShowTab(SettingTab.Graphics); break;
+            case TitleButtonAction.TabGeneral: settings.ShowTab(SettingTab.General); break;
+            case TitleButtonAction.TabGameplay: settings.ShowTab(SettingTab.Gameplay); break;
             case TitleButtonAction.ApplyScreen: settings.ApplyScreen(); break;
         }
     }

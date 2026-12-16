@@ -44,6 +44,7 @@ public enum TitleButtonAction
     TabGraphics = 31,
     TabGeneral = 32,
     ApplyScreen = 33,
+    TabGameplay = 34,
 
     // 2026/10/13 からのタイトル画面（名前とスタート → 1人プレイ／マルチプレイ → 部屋の一覧）
     Start = 40,
@@ -155,6 +156,12 @@ public class TitleMenuButton : MonoBehaviour,
 
     /// <summary>押したときにすること。</summary>
     public TitleButtonAction Action => action;
+
+    /// <summary>押したときにすることを変える（ボタンを写して別のボタンにするとき。<see cref="TitleSettingsPage"/>）。</summary>
+    public void SetAction(TitleButtonAction value)
+    {
+        action = value;
+    }
 
     /// <summary>ボタンの文字（「満員」などに書き換えるとき用）。</summary>
     public Text Label => label;

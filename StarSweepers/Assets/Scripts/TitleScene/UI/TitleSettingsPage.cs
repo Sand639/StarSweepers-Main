@@ -1,40 +1,31 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
-/// <summary>タイトル画面の「設定」（サウンド・グラフィック・ゲーム全般のタブと、設定の行）。</summary>
+/// <summary>
+/// タイトル画面の「設定」（サウンド・グラフィック・ゲーム全般・ゲームプレイのタブと、設定の行）。
+/// 項目と値の読み書きはポーズ画面と共通（<see cref="SettingValues"/>）。
+///
+/// **ゲームプレイのタブは、シーンに無ければ再生したときに作る**（2026/12/15）。シーン（StarSweepersTitle）を直さずに済むよう、
+/// 「ゲーム全般」のタブのボタンと「操作タイプ」の行を写して作るので、見た目はシーンの物と同じになる（<see cref="AddGameplayTab"/>）。
+/// </summary>
 public class TitleSettingsPage
 {
-    public enum Tab
-    {
-        Sound,
-        Graphics,
-        General,
-    }
-
-    private static readonly FullScreenMode[] ScreenModes =
-        { FullScreenMode.ExclusiveFullScreen, FullScreenMode.FullScreenWindow, FullScreenMode.Windowed };
-
     private readonly TitleParts parts;
-    private readonly Dictionary<Tab, GameObject> groups = new Dictionary<Tab, GameObject>();
+    private readonly Dictionary<SettingTab, GameObject> groups = new Dictionary<SettingTab, GameObject>();
     private readonly List<TitleSettingRow> rows = new List<TitleSettingRow>();
-    private Tab tab = Tab.Sound;
-
-    /// <summary>選べる解像度（同じ大きさはまとめてある）。</summary>
-    private readonly Resolution[] resolutions;
-
-    // 選んでいる解像度と画面モード（「適用」を押すまで画面には効かせない）
-    private int resolutionIndex;
-    private FullScreenMode pendingScreenMode;
+    private readonly SettingValues values = new SettingValues();
+    private SettingTab tab = SettingTab.Sound;
 
     /// <summary>root の下のタブと設定の行を集め、スライダーと「＜」「＞」に処理をつなぐ。</summary>
     public TitleSettingsPage(GameObject root, TitleParts parts)
     {
         this.parts = parts;
-        resolutions = UniqueResolutions();
 
-        AddGroup(Tab.Sound, TitlePartRole.SettingsSound);
-        AddGroup(Tab.Graphics, TitlePartRole.SettingsGraphics);
-        AddGroup(Tab.General, TitlePartRole.SettingsGeneral);
+        AddGroup(SettingTab.Sound, TitlePartRole.SettingsSound);
+        AddGroup(SettingTab.Graphics, TitlePartRole.SettingsGraphics);
+        AddGroup(SettingTab.General, TitlePartRole.SettingsGeneral);
+        AddGameplayTab(root);
 
         foreach (TitleSettingRow row in root.GetComponentsInChildren<TitleSettingRow>(true))
         {
@@ -46,7 +37,7 @@ public class TitleSettingsPage
                 SetupSliderRange(row);
                 row.Slider.onValueChanged.AddListener(value =>
                 {
-                    SetSliderValue(target.Kind, value);
+                    SettingValues.SetSliderValue(target.Kind, value);
                     RefreshRow(target);
                 });
             }
@@ -56,7 +47,7 @@ public class TitleSettingsPage
                 row.Previous.onClick.AddListener(() =>
                 {
                     GameAudio.PlayUi(UiSound.Confirm);
-                    Step(target.Kind, -1);
+                    values.Step(target.Kind, -1);
                     RefreshRow(target);
                 });
             }
@@ -66,7 +57,7 @@ public class TitleSettingsPage
                 row.Next.onClick.AddListener(() =>
                 {
                     GameAudio.PlayUi(UiSound.Confirm);
-                    Step(target.Kind, 1);
+                    values.Step(target.Kind, 1);
                     RefreshRow(target);
                 });
             }
@@ -80,22 +71,22 @@ public class TitleSettingsPage
     }
 
     /// <summary>タブを切り替え、全部の行を今の値で出し直す。</summary>
-    public void ShowTab(Tab value)
+    public void ShowTab(SettingTab value)
     {
         tab = value;
 
-        foreach (KeyValuePair<Tab, GameObject> pair in groups)
+        foreach (KeyValuePair<SettingTab, GameObject> pair in groups)
         {
             pair.Value.SetActive(pair.Key == value);
         }
 
-        parts.SetSelectedLook(TitleButtonAction.TabSound, value == Tab.Sound);
-        parts.SetSelectedLook(TitleButtonAction.TabGraphics, value == Tab.Graphics);
-        parts.SetSelectedLook(TitleButtonAction.TabGeneral, value == Tab.General);
+        parts.SetSelectedLook(TitleButtonAction.TabSound, value == SettingTab.Sound);
+        parts.SetSelectedLook(TitleButtonAction.TabGraphics, value == SettingTab.Graphics);
+        parts.SetSelectedLook(TitleButtonAction.TabGeneral, value == SettingTab.General);
+        parts.SetSelectedLook(TitleButtonAction.TabGameplay, value == SettingTab.Gameplay);
 
         // まだ「適用」していない解像度・画面モードの選択は、今の画面の値に戻る
-        resolutionIndex = Mathf.Max(0, FindCurrentResolution(resolutions));
-        pendingScreenMode = Screen.fullScreenMode;
+        values.ResetPendingScreen();
 
         foreach (TitleSettingRow row in rows)
         {
@@ -106,18 +97,10 @@ public class TitleSettingsPage
     /// <summary>「解像度／スクリーンモードを適用」。選んだ解像度と画面モードを画面に効かせる。</summary>
     public void ApplyScreen()
     {
-        if (resolutions.Length > 0)
-        {
-            Resolution chosen = resolutions[resolutionIndex];
-            Screen.SetResolution(chosen.width, chosen.height, pendingScreenMode);
-        }
-        else
-        {
-            Screen.fullScreenMode = pendingScreenMode;
-        }
+        values.ApplyScreen();
     }
 
-    private void AddGroup(Tab value, TitlePartRole role)
+    private void AddGroup(SettingTab value, TitlePartRole role)
     {
         GameObject target = parts.Object(role);
         if (target != null)
@@ -126,174 +109,151 @@ public class TitleSettingsPage
         }
     }
 
+    /// <summary>
+    /// **「ゲームプレイ」のタブと中身を作る。**
+    /// タブのボタンは「ゲーム全般」のボタンを写して、その下（グラフィック → ゲーム全般 と同じ間隔）に置く。
+    /// 中身は「ゲーム全般」と同じ場所に入れ物を作り、「操作タイプ」の行をそこへ移して、残りの項目はその行を写して並べる
+    /// （行の間隔は、ゲーム全般の1行目から操作タイプの行までと同じ）。
+    /// 部品が見つからない（作りの違う古いプレハブなど）ときは何もしない。
+    /// </summary>
+    private void AddGameplayTab(GameObject root)
+    {
+        GameObject general = parts.Object(TitlePartRole.SettingsGeneral);
+        TitleMenuButton generalTab = FindTabButton(root, TitleButtonAction.TabGeneral);
+        TitleMenuButton graphicsTab = FindTabButton(root, TitleButtonAction.TabGraphics);
+        if (general == null || generalTab == null || FindTabButton(root, TitleButtonAction.TabGameplay) != null)
+        {
+            return;
+        }
+
+        TitleSettingRow controllerRow = null;
+        foreach (TitleSettingRow row in general.GetComponentsInChildren<TitleSettingRow>(true))
+        {
+            if (row.Kind == TitleSettingKind.ControllerType)
+            {
+                controllerRow = row;
+            }
+        }
+
+        if (controllerRow == null)
+        {
+            return;
+        }
+
+        // タブのボタン
+        RectTransform generalTabRect = (RectTransform)generalTab.transform;
+        GameObject gameplayTab = Object.Instantiate(generalTab.gameObject, generalTabRect.parent, false);
+        gameplayTab.name = "GameplayTab";
+        RectTransform gameplayTabRect = (RectTransform)gameplayTab.transform;
+        Vector2 tabStep = graphicsTab != null
+            ? generalTabRect.anchoredPosition - ((RectTransform)graphicsTab.transform).anchoredPosition
+            : new Vector2(0f, -generalTabRect.rect.height);
+        gameplayTabRect.anchoredPosition = generalTabRect.anchoredPosition + tabStep;
+        gameplayTabRect.SetSiblingIndex(generalTabRect.GetSiblingIndex() + 1);
+
+        TitleMenuButton gameplayLook = gameplayTab.GetComponent<TitleMenuButton>();
+        gameplayLook.SetAction(TitleButtonAction.TabGameplay);
+        if (gameplayLook.Label != null)
+        {
+            gameplayLook.Label.text = SettingValues.TabName(SettingTab.Gameplay);
+        }
+
+        // 中身の入れ物（ゲーム全般と同じ場所・大きさ）
+        RectTransform generalRect = (RectTransform)general.transform;
+        GameObject gameplay = new GameObject("GameplayGroup", typeof(RectTransform));
+        RectTransform gameplayRect = (RectTransform)gameplay.transform;
+        gameplayRect.SetParent(generalRect.parent, false);
+        gameplayRect.anchorMin = generalRect.anchorMin;
+        gameplayRect.anchorMax = generalRect.anchorMax;
+        gameplayRect.pivot = generalRect.pivot;
+        gameplayRect.anchoredPosition = generalRect.anchoredPosition;
+        gameplayRect.sizeDelta = generalRect.sizeDelta;
+        gameplayRect.SetSiblingIndex(generalRect.GetSiblingIndex() + 1);
+        gameplay.SetActive(false);
+        groups[SettingTab.Gameplay] = gameplay;
+
+        // 行の位置：1行目はゲーム全般のいちばん上の行の位置、間隔は操作タイプの行とそのすぐ上の行の差
+        RectTransform controllerRect = (RectTransform)controllerRow.transform;
+        Vector2 controllerPosition = controllerRect.anchoredPosition;
+        Vector2 firstRow = controllerPosition;
+        Vector2 rowStep = new Vector2(0f, -(controllerRect.rect.height + 12f));
+        float nearestAbove = float.MaxValue;
+        foreach (TitleSettingRow row in general.GetComponentsInChildren<TitleSettingRow>(true))
+        {
+            Vector2 position = ((RectTransform)row.transform).anchoredPosition;
+            if (position.y > firstRow.y)
+            {
+                firstRow = position;
+            }
+
+            if (position.y > controllerPosition.y && position.y < nearestAbove)
+            {
+                nearestAbove = position.y;
+                rowStep = controllerPosition - position;
+            }
+        }
+
+        // 操作タイプの行は、ゲーム全般からゲームプレイへ移す
+        controllerRect.SetParent(gameplayRect, false);
+        controllerRect.anchoredPosition = firstRow;
+
+        int index = 0;
+        foreach (SettingValues.Item item in SettingValues.Items)
+        {
+            if (item.Tab != SettingTab.Gameplay)
+            {
+                continue;
+            }
+
+            RectTransform rowRect = item.Kind == TitleSettingKind.ControllerType
+                ? controllerRect
+                : (RectTransform)Object.Instantiate(controllerRow.gameObject, gameplayRect, false).transform;
+            rowRect.name = item.Label;
+            rowRect.anchoredPosition = firstRow + rowStep * index;
+            rowRect.GetComponent<TitleSettingRow>().SetKind(item.Kind);
+
+            Text label = rowRect.Find("Label")?.GetComponent<Text>();
+            if (label != null)
+            {
+                label.text = item.Label;
+            }
+
+            index++;
+        }
+    }
+
+    private static TitleMenuButton FindTabButton(GameObject root, TitleButtonAction action)
+    {
+        foreach (TitleMenuButton look in root.GetComponentsInChildren<TitleMenuButton>(true))
+        {
+            if (look.Action == action)
+            {
+                return look;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>スライダーの端の値を決める（プレハブの値を上書きする）。</summary>
     private static void SetupSliderRange(TitleSettingRow row)
     {
-        switch (row.Kind)
-        {
-            case TitleSettingKind.Volume:
-                row.Slider.minValue = 0f;
-                row.Slider.maxValue = 1f;
-                break;
-            case TitleSettingKind.MouseSensitivity:
-                row.Slider.minValue = 0.2f;
-                row.Slider.maxValue = 3f;
-                break;
-            case TitleSettingKind.FrameRateLimit:
-                row.Slider.minValue = 30f;
-                row.Slider.maxValue = 240f;
-                break;
-        }
-    }
-
-    /// <summary>スライダーを動かした値を GameSettings に入れる（すぐ効く）。</summary>
-    private static void SetSliderValue(TitleSettingKind kind, float value)
-    {
-        switch (kind)
-        {
-            case TitleSettingKind.Volume:
-                GameSettings.Volume = value;
-                break;
-            case TitleSettingKind.MouseSensitivity:
-                GameSettings.MouseSensitivity = value;
-                break;
-            case TitleSettingKind.FrameRateLimit:
-                GameSettings.FrameRateLimit = Mathf.RoundToInt(value / 10f) * 10;
-                break;
-        }
-    }
-
-    /// <summary>「＜」（-1）「＞」（+1）で値を1つ進める（端まで行ったら反対の端へ回る）。</summary>
-    private void Step(TitleSettingKind kind, int delta)
-    {
-        switch (kind)
-        {
-            case TitleSettingKind.ControllerType:
-                GameSettings.ControllerOperation = GameSettings.ControllerOperation == ControllerOperationType.TypeA
-                    ? ControllerOperationType.TypeB
-                    : ControllerOperationType.TypeA;
-                break;
-
-            case TitleSettingKind.Resolution:
-                if (resolutions.Length > 0)
-                {
-                    resolutionIndex = (resolutionIndex + delta + resolutions.Length) % resolutions.Length;
-                }
-                break;
-
-            case TitleSettingKind.ScreenMode:
-                // 選べる3つに無い画面モードのときは、先頭から
-                int index = System.Array.IndexOf(ScreenModes, pendingScreenMode);
-                index = index < 0 ? 0 : (index + delta + ScreenModes.Length) % ScreenModes.Length;
-                pendingScreenMode = ScreenModes[index];
-                break;
-
-            case TitleSettingKind.VSync:
-                GameSettings.VSync = !GameSettings.VSync;
-                break;
-
-            case TitleSettingKind.Quality:
-                string[] qualities = QualitySettings.names;
-                if (qualities.Length > 0)
-                {
-                    GameSettings.QualityLevel = (QualitySettings.GetQualityLevel() + delta + qualities.Length) % qualities.Length;
-                }
-                break;
-        }
+        SettingValues.SliderRange(row.Kind, out float min, out float max);
+        row.Slider.minValue = min;
+        row.Slider.maxValue = max;
     }
 
     /// <summary>設定の1行に、今の値を出す。</summary>
     private void RefreshRow(TitleSettingRow row)
     {
-        string text;
-        float? sliderValue = null;
-
-        switch (row.Kind)
-        {
-            case TitleSettingKind.Volume:
-                sliderValue = GameSettings.Volume;
-                text = $"{Mathf.RoundToInt(GameSettings.Volume * 100f)} %";
-                break;
-            case TitleSettingKind.MouseSensitivity:
-                sliderValue = GameSettings.MouseSensitivity;
-                text = $"{GameSettings.MouseSensitivity:0.0} 倍";
-                break;
-            case TitleSettingKind.FrameRateLimit:
-                sliderValue = GameSettings.FrameRateLimit;
-                text = $"{GameSettings.FrameRateLimit} fps";
-                break;
-            case TitleSettingKind.ControllerType:
-                text = GameSettings.ControllerOperation == ControllerOperationType.TypeB ? "タイプB" : "タイプA";
-                break;
-            case TitleSettingKind.Resolution:
-                text = resolutions.Length == 0
-                    ? "—"
-                    : $"{resolutions[resolutionIndex].width}x{resolutions[resolutionIndex].height}";
-                break;
-            case TitleSettingKind.ScreenMode:
-                text = ScreenModeName(pendingScreenMode);
-                break;
-            case TitleSettingKind.VSync:
-                text = GameSettings.VSync ? "ON" : "OFF";
-                break;
-            default: // 画質
-                string[] qualities = QualitySettings.names;
-                text = qualities.Length == 0
-                    ? "—"
-                    : qualities[Mathf.Clamp(QualitySettings.GetQualityLevel(), 0, qualities.Length - 1)];
-                break;
-        }
-
         if (row.ValueText != null)
         {
-            row.ValueText.text = text;
+            row.ValueText.text = values.Text(row.Kind);
         }
 
-        if (sliderValue.HasValue && row.Slider != null)
+        if (SettingValues.IsSlider(row.Kind) && row.Slider != null)
         {
-            row.Slider.SetValueWithoutNotify(sliderValue.Value);
-        }
-    }
-
-    /// <summary>同じ大きさの解像度を1つにまとめた一覧。</summary>
-    private static Resolution[] UniqueResolutions()
-    {
-        List<Resolution> list = new List<Resolution>();
-        foreach (Resolution r in Screen.resolutions)
-        {
-            if (!list.Exists(x => x.width == r.width && x.height == r.height))
-            {
-                list.Add(r);
-            }
-        }
-        return list.ToArray();
-    }
-
-    /// <summary>今の画面の大きさが一覧の何番目か（無ければ最後、一覧が空なら -1）。</summary>
-    private static int FindCurrentResolution(Resolution[] list)
-    {
-        for (int i = 0; i < list.Length; i++)
-        {
-            if (list[i].width == Screen.width && list[i].height == Screen.height)
-            {
-                return i;
-            }
-        }
-        return list.Length - 1;
-    }
-
-    private static string ScreenModeName(FullScreenMode mode)
-    {
-        switch (mode)
-        {
-            case FullScreenMode.ExclusiveFullScreen:
-                return "フルスクリーン";
-            case FullScreenMode.FullScreenWindow:
-                return "ウィンドウフルスクリーン";
-            case FullScreenMode.MaximizedWindow:
-                return "最大化ウィンドウ";
-            default:
-                return "ウィンドウ";
+            row.Slider.SetValueWithoutNotify(SettingValues.SliderValue(row.Kind));
         }
     }
 }
