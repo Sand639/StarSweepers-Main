@@ -31,6 +31,8 @@
 - Unity から呼ばれる関数（`Awake`・`Update` など）は、入口のファイルにまとめてある。
 - 変数がどのファイルにあるかは、上の「変数の置き場所」を見る。**新しい変数は、使う機能のファイルに置き、上の表にも足す。**
 - クラスの説明（`///` のコメント）は、入口のファイルの先頭にある。
+- **決定を東のボタンにするのは、開いている間だけ（`UseEastToConfirm`・`PauseMenu.cs`）。** UI を受け取る仕組み（`EventSystem`）はタイトル・ロビーの画面と共通なので、閉じるときに必ず元へ戻す。右スティックのポインターの「押す」は `UiPointer.cs` が別に読んでいるので、ボタンを変えるときは両方を直す。
+- **設定の行の十字キーの行き先は、`ConnectRowNavigation`（`PauseMenu.Settings.cs`）が再生したときに決める。** プレハブの部品の Navigation は Automatic のままでよい（書き換わる）。行は、プレハブの中で見た目の上から順に並べておく。
 
 ## 変更ログ
 
@@ -42,3 +44,5 @@
 | 2026/12/15 | Claude Code（依頼：大槻 海斗） | 設定の画面をタイトルと共通のタブと項目にした。変数の置き場所を直した |
 | 2026/12/15 | Claude Code（依頼：大槻 海斗） | 枠とボタンを素材の画像で作るようにした（`PauseMenuArtwork`） |
 | 2026/12/15 | Claude Code（依頼：大槻 海斗） | 画面をプレハブにした。`PauseMenu.Build.cs` を `PauseMenu.Settings.cs` に変え、部品づくりの `PauseMenu.Widgets.cs` と `PauseMenuArtwork` を無くした |
+| 2026/12/16 | Claude Code（依頼：大槻 海斗） | 十字キーの行き先を決める `ConnectRowNavigation` を足したことを書いた |
+| 2026/12/16 | Claude Code（依頼：大槻 海斗） | 開いている間だけ決定を東のボタンにする `UseEastToConfirm` を足したことを書いた |

@@ -11,10 +11,10 @@ using UnityEngine.UI;
 /// ・**タイトル画面・ロビーの設定画面・ポーズ画面**では、画面にこの絵を出す
 ///   （遊んでいる間は、プレイヤーの照準 <see cref="PlayerAimController"/> が地面に同じ絵を出すので、こちらは出さない）
 /// ・**マウス**…マウスの位置に出る。クリックはいつもどおり
-/// ・**コントローラー**…**右スティックで動かし、LT（左クリックと同じ）か A で押す**。LB／RB でスクロール
+/// ・**コントローラー**…**右スティックで動かし、LT（左クリックと同じ）か A で押す**（ポーズ画面では A の代わりに B）。LB／RB でスクロール
 ///   （**<see cref="StickScrollTarget"/> の一覧がスクロールの要る長さのときは、右スティックの上下でその一覧をスクロールする**。2026/10/27）
 /// ・最後に触ったのがコントローラーか（<see cref="LastInputWasGamepad"/>）を覚えておく。操作の案内の出し分けに使う
-/// ・**左スティック・十字キーでは選択肢を選ぶ**（何も選ばれていなければ、いちばん上の選択肢から。A で決定。<see cref="UpdateNavigation"/>）
+/// ・**左スティック・十字キーでは選択肢を選ぶ**（何も選ばれていなければ、いちばん上の選択肢から。A で決定（ポーズ画面では B）。<see cref="UpdateNavigation"/>）
 /// ・画面のポインターは**白**で出す（絵の形だけを使って白く塗る。暗い画面で見やすいように）
 ///
 /// ## コントローラーで押せる仕組み
@@ -107,6 +107,9 @@ public class UiPointer : MonoBehaviour
 
     // 左スティック・十字キーで選択肢を選んでいるか（その間はポインターを隠す）
     private bool navigating;
+
+    // 南のボタンが、ポーズ画面の「戻る」に使われてから、まだ離されていないか
+    private bool southWasBack;
 
     /// <summary>前のフレームで左スティックが倒れていたか。「倒した瞬間」を知るために覚えておく。</summary>
     private bool leftStickWasOut;
@@ -294,7 +297,7 @@ public class UiPointer : MonoBehaviour
         }
     }
 
-    /// <summary>右スティックでポインターを動かし、LT／A で押す。LB／RB でスクロールする。</summary>
+    /// <summary>右スティックでポインターを動かし、LT／A（ポーズ画面では B）で押す。LB／RB でスクロールする。</summary>
     private void UpdateStick(Mouse realMouse)
     {
         Gamepad pad = Gamepad.current;
@@ -303,6 +306,16 @@ public class UiPointer : MonoBehaviour
             usingStick = false;
             RemoveVirtualMouse();
             return;
+        }
+
+        // ポーズ画面の南（A）は「戻る」。閉じたあとも、離すまでは「押す」に数えない
+        if (GamePause.IsPaused)
+        {
+            southWasBack = true;
+        }
+        else if (!pad.buttonSouth.isPressed)
+        {
+            southWasBack = false;
         }
 
         Vector2 stick = pad.rightStick.ReadValue();
@@ -334,7 +347,8 @@ public class UiPointer : MonoBehaviour
             stickPosition.y = Mathf.Clamp(stickPosition.y, 0f, Screen.height);
         }
 
-        bool left = pad.leftTrigger.isPressed || pad.buttonSouth.isPressed;
+        bool confirm = GamePause.IsPaused ? pad.buttonEast.isPressed : pad.buttonSouth.isPressed && !southWasBack;
+        bool left = pad.leftTrigger.isPressed || confirm;
 
         // 十字キーは選択肢を選ぶのに使うので、スクロールは LB（上）／RB（下）
         float scrollDirection = (pad.leftShoulder.isPressed ? 1f : 0f) - (pad.rightShoulder.isPressed ? 1f : 0f);
