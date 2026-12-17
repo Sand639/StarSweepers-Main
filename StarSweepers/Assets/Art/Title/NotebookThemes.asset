@@ -138,7 +138,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f66bec690b03425baf784f154965b951, type: 3}
   m_Name: QuickMatch
   m_EditorClassIdentifier: Assembly-CSharp::TitleScreenTheme
-  button: {fileID: 21300000, guid: 2abeda65a630ab647836453d8ac007b9, type: 3}
+  button: {fileID: 21300000, guid: 6b70bf150f386f7bb5df93487a89f8ce, type: 3}
   buttonHover: {fileID: 21300000, guid: 2abeda65a630ab647836453d8ac007b9, type: 3}
   useHoverSpriteWhenSelected: 0
   pointerHighlightOnly: 0
