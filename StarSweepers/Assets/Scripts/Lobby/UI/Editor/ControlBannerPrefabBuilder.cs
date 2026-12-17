@@ -27,11 +27,15 @@ public static class ControlBannerPrefabBuilder
 
         var gamepad = CreateGroup("GamepadGroup", rect, 1f);
         var keyboard = CreateGroup("KeyboardMouseGroup", rect, 0f);
+        var labels = new GameObject("Labels", typeof(RectTransform));
+        var labelsRect = (RectTransform)labels.transform;
+        labelsRect.SetParent(rect, false);
+        labelsRect.sizeDelta = rect.sizeDelta;
         var fader = root.AddComponent<ControlBannerFader>();
         AssignFaderGroups(fader, gamepad, keyboard);
 
-        BuildRows(gamepad.transform, new[] { "Tutorial_02_A.png", "Tutorial_02_B.png", "Tutorial_02_C.png" });
-        BuildRows(keyboard.transform, new[] { "Tutorial_03_A.png", "Tutorial_03_B.png", "Tutorial_03_C.png" });
+        BuildRows(gamepad.transform, labels.transform, new[] { "Tutorial_02_A.png", "Tutorial_02_B.png", "Tutorial_02_C.png" });
+        BuildRows(keyboard.transform, labels.transform, new[] { "Tutorial_03_A.png", "Tutorial_03_B.png", "Tutorial_03_C.png" });
 
         PrefabUtility.SaveAsPrefabAsset(root, OutputPath);
         Object.DestroyImmediate(root);
@@ -52,19 +56,19 @@ public static class ControlBannerPrefabBuilder
         return group;
     }
 
-    private static void BuildRows(Transform parent, string[] icons)
+    private static void BuildRows(Transform iconParent, Transform labelParent, string[] icons)
     {
         string[] labels = { "移動", "狙う/回転", "取る/投げる" };
         Font font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Art/Title/HarmonyOS_Sans_SC_Black.ttf");
         for (int i = 0; i < icons.Length; i++)
         {
             float centerX = -270f + i * 270f;
-            var icon = CreateImage("Icon_" + (i + 1), parent, icons[i], new Vector2(86f, 86f), new Vector2(centerX - 47f, 0f));
+            var icon = CreateImage("Icon_" + (i + 1), iconParent, icons[i], new Vector2(86f, 86f), new Vector2(centerX - 47f, 0f));
             icon.preserveAspect = true;
 
             var textObject = new GameObject("Label_" + (i + 1), typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
             var textRect = (RectTransform)textObject.transform;
-            textRect.SetParent(parent, false);
+            textRect.SetParent(labelParent, false);
             textRect.sizeDelta = new Vector2(145f, 70f);
             textRect.anchoredPosition = new Vector2(centerX + 55f, 0f);
             var text = textObject.GetComponent<Text>();
