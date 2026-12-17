@@ -56,7 +56,7 @@ MonoBehaviour:
     scenePath: Assets/Scenes/Stage/STAGE_Conveyor3B.unity
     goalMask: 15
   - scene: {fileID: 102900000, guid: ed78dcc94462e4d46b224fc1fbd13079, type: 3}
-    showInLobby: 0
+    showInLobby: 1
     displayName: "\u7D42\u7740\u70B9"
     thumbnail: {fileID: 0}
     sceneName: STAGE_Diamond3
