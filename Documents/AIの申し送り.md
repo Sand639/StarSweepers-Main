@@ -414,6 +414,8 @@
 
 - Unity エディタを閉じた状態で、一時的なエディタ用スクリプト（既存の `Assets/Scripts/Game/Match/Editor/` に置いた）から `BuildPipeline.BuildPlayer` を呼んだ。`Unity.exe -batchmode -nographics -projectPath … -executeMethod クラス.Run -logFile …`。終わったら .cs と .meta を消す。この PC では Unity は `C:/Program Files/Unity/Hub/Editor/6000.3.14f1/Editor/Unity.exe`。ビルドは約2分。
 - **ビルドの一覧（`EditorBuildSettings.asset`）に、検証用の `Assets/Scenes/Test/LobbyTestVersion.unity` が入っている**（11/5 のコミット 5ff4e78 から）。README の「検証用シーンは製品のビルドに含めない」に合わせ、スクリプト側で `Assets/Scenes/Test/` を外して作った。一覧そのものを直すかは、入れた人に確かめてから。
+  - （2026/12/17 追記）**大槻さんの依頼で、ビルドの一覧そのものを12シーンに絞った**（`Test/` のシーンと、マップの一覧に無い古いステージを外した）。今は一覧どおりにビルドすればよく、`Test/` を外す処理は要らない。**`STAGE_Simple` はマップの一覧に無いが外さないこと**：初めて遊ぶPC（保存が無い）ではマップのチェックが空で、ロビーの出発（`LobbyTestDeparture.defaultStage`）が `STAGE_Simple` を予備に使う。一覧に無いと出発できない。ステージを足すときはマップの一覧に足せば、ビルドの一覧にも自動で入る（`SpaceJunkMapList.RegisterInBuildSettings`）。
+  - （2026/12/17 追記）ビルドの前に、**前のビルドのフォルダを消さない**。大槻さんがそのビルドを起動して遊んでいる最中に、Git Bash の `rm -rf` で中身を消してしまった（実行中の exe でも消えてしまい、フォルダだけ残った）。作り直すときは、新しい名前のフォルダに作る。消すなら先に `tasklist` で `StarSweepers.exe` が動いていないか見る
 - 出力は `StarSweepers/Builds/`（`.gitignore` 済み）。`StarSweepers_BurstDebugInformation_DoNotShip` は配らないので、zip には入れない（`tar.exe -a -c -f x.zip --exclude "*_DoNotShip" フォルダ`）。
 - **（2026/12/16 追記）zip は Bash から作るときも `/c/Windows/System32/tar.exe` を名前まで書いて呼ぶ。** Git Bash で `tar.exe` とだけ書くと Git に付いてくる GNU の tar が動き、`-a` を無視して**圧縮なしの tar（名前だけ .zip）**ができる（412MB のまま。正しく作ると 94MB）。`file x.zip` で「Zip archive」と出るか確かめる
 - 画面なしの Unity を動かすと、`ProjectSettings/Packages/com.unity.probuilder/Settings.json` に既定値が1項目書き足される。中身に意味は無いので `git checkout` で戻した。
@@ -968,3 +970,4 @@
 | 2026/12/16 | Claude Code（依頼：小野田 喬） | `NearPress_PlaysThrow` が、まとめて流したときだけ時間切れで落ちることを足した |
 | 2026/12/16 | Claude Code（依頼：小野田 喬） | 「失敗したこと」に、モデルを差し替える前に飾りの重なりを見ること（ReplacePrefabAssetOfPrefabInstance の使い方）と、画面なしの Unity で 3D の文字・UI を画像にする方法を足した |
 | 2026/12/16 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に、ほかの人の画面の一瞬の動きは推し量らずに本人のPCから知らせること（引っ張るの不具合）と、両手投げをテストで起こす方法を足した |
+| 2026/12/17 | Claude Code（依頼：大槻 海斗） | 「ビルドの作り方」に、ビルドの一覧を12シーンに絞ったこと・`STAGE_Simple` を外さない理由・前のビルドのフォルダを消さないことを足した |
