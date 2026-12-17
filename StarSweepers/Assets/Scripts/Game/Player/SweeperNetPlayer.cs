@@ -130,14 +130,17 @@ public class SweeperNetPlayer : NetworkBehaviour
         return -1;
     }
 
-    /// <summary>画面に出す名前。設定の「名前の匿名化」が ON なら「P1」「P2」…（参加の番号＋1。2026/12/15）。</summary>
+    /// <summary>
+    /// 画面に出す名前。設定の「名前の匿名化」が ON なら「P1」「P2」…（2026/12/15）。
+    /// 番号は**ボットを数えない、参加した順の連番**（<see cref="AnonymousNumber"/>）。ボットは「BOT 1」など（2026/12/16）。
+    /// </summary>
     public string DisplayName
     {
         get
         {
             if (GameSettings.AnonymizeNames && playerIndex.Value >= 0)
             {
-                return $"P{playerIndex.Value + 1}";
+                return SpaceJunkSession.IsBotKey(PlayerKey) ? SpaceJunkSession.BotNameOf(PlayerKey) : $"P{AnonymousNumber()}";
             }
 
             string generated = GetNameDatabase()?.GetName(NamePrefixIndex, NameConnectorIndex, NameSuffixIndex);
@@ -145,6 +148,26 @@ public class SweeperNetPlayer : NetworkBehaviour
                 ? generated
                 : playerIndex.Value < 0 ? "参加中…" : $"プレイヤー{playerIndex.Value + 1}";
         }
+    }
+
+    /// <summary>
+    /// 匿名の名前に使う番号（1から）。自分より参加番号が小さい人を、ボットを除いて数える。
+    /// 参加番号はホストが全員に配っているので、どのPCで数えても同じになる。途中で人が抜けると、後ろの人の番号が詰まる。
+    /// </summary>
+    private int AnonymousNumber()
+    {
+        int number = 1;
+        foreach (SweeperNetPlayer player in All)
+        {
+            if (player != null && player.IsSpawned && player.NetworkManager == NetworkManager
+                && !SpaceJunkSession.IsBotKey(player.PlayerKey)
+                && player.PlayerIndex >= 0 && player.PlayerIndex < PlayerIndex)
+            {
+                number++;
+            }
+        }
+
+        return number;
     }
 
     /// <summary>NetworkManagerにある一覧を使う。古い検証シーンに無ければ同じ部品を補う。</summary>

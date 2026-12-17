@@ -34,6 +34,12 @@ public partial class SpaceJunkSession
         return LocalMultiplayer.SeatOf(key) >= BotSeatStart;
     }
 
+    /// <summary>ボットの表示名（「BOT 1」など）。</summary>
+    public static string BotNameOf(ulong key)
+    {
+        return $"BOT {LocalMultiplayer.SeatOf(key) - BotSeatStart + 1}";
+    }
+
     /// <summary>いま出ているボットの数。</summary>
     public int BotCount
     {

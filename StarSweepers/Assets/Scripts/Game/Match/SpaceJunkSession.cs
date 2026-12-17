@@ -483,7 +483,7 @@ public partial class SpaceJunkSession : NetworkBehaviour
         // デバッグ用のボットは、従来どおり番号で見分ける。
         if (IsBotKey(clientId))
         {
-            return $"BOT {LocalMultiplayer.SeatOf(clientId) - BotSeatStart + 1}";
+            return BotNameOf(clientId);
         }
 
         foreach (SweeperNetPlayer player in SweeperNetPlayer.All)
