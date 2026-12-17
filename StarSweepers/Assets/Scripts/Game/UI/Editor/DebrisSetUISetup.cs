@@ -34,10 +34,10 @@ public static class DebrisSetUISetup
     private const float ItemSize = 72f;
 
     // 1チームの表示の大きさ（画像の元の大きさに対する倍率。1920×1080 の画面での値）と置き場所
-    private const float PanelScale = 0.825f;
+    private const float PanelScale = 0.96f;
     private const float PanelSide = -20f; // マイナス＝画面の外。腕の付け根（棒の先）が画面に見えないように
-    private const float PanelTop = 150f;
-    private const float PanelRowGap = 176f;
+    private const float PanelTop = 127f;
+    private const float PanelRowGap = 205f;
 
     // プレハブを開いたときに見本として出すカードの数（ゲーム中はお題の数に合わせる）
     private const int PreviewSlots = 3;

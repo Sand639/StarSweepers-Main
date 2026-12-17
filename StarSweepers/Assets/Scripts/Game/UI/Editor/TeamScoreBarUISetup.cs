@@ -53,7 +53,8 @@ public static class TeamScoreBarUISetup
     private const float FrameImageWidth = 2170f;
     private const float FrameImageHeight = 725f;
     private const float FrameWidth = 900f;
-    private const float FrameTop = 8f;
+    private const float FrameTop = -28f;  // マイナス＝画像の上の透明な所を画面の外へ出す
+    private const float FrameScale = 0.8f;
 
     // 画像の中の場所（ピクセル。左上が 0）：得点の枠の内側・ラウンドの板・時間の板
     private static readonly Rect FillPixels = Rect.MinMaxRect(126f, 263f, 2043f, 487f);
@@ -342,6 +343,7 @@ public static class TeamScoreBarUISetup
         // フレーム全体（画像の縦横比のまま、画面の上の真ん中）
         RectTransform frame = CreateRect("Frame", content);
         AnchorTopCenter(frame, new Vector2(FrameWidth, FrameWidth * FrameImageHeight / FrameImageWidth), FrameTop);
+        frame.localScale = new Vector3(FrameScale, FrameScale, 1f);
 
         // 色の帯を入れる所（得点の枠の内側）。RectMask2D で四角の外を切る。大きさは手で変えてよい
         RectTransform fillArea = CreateRect("FillArea", frame);
