@@ -122,6 +122,29 @@ public class HookableObject : MonoBehaviour
     /// <summary>引っ張られ始めた時刻（このPCで引っ掛けた・オンラインで誰かが引っ掛けたと届いた時刻）。</summary>
     public float PulledSince { get; private set; } = -100f;
 
+    /// <summary>
+    /// 引っ張るのをやめた（離した・投げた）時刻。ベルトコンベアが、離した直後の物を運ばないのに使う（2026/12/17・大槻さん）。
+    /// </summary>
+    public float ReleasedAt { get; private set; } = -100f;
+
+    /// <summary>
+    /// **いま誰かが引っ張っているか。** このPCでつかんでいる（<see cref="IsHooked"/>）か、
+    /// オンラインで誰かがつかんでいる・引っ張り合いの最中（ホストのPCでは、ほかの人がつかんでいても IsHooked にならないため）。
+    /// </summary>
+    public bool IsBeingPulled
+    {
+        get
+        {
+            if (IsHooked)
+            {
+                return true;
+            }
+
+            NetSupply netSupply = GetComponent<NetSupply>();
+            return netSupply != null && netSupply.IsSpawned && (netSupply.IsClaimed || netSupply.IsTugging);
+        }
+    }
+
     private Vector3 lastSpeedPosition;
     private bool hasSpeedSample;
 
@@ -221,6 +244,12 @@ public class HookableObject : MonoBehaviour
         PulledSince = Time.time;
     }
 
+    /// <summary>引っ張るのをやめたことを記録する（<see cref="NetSupply"/> がオンラインで誰かが離したと知ったときにも呼ぶ）。</summary>
+    public void NoteReleased()
+    {
+        ReleasedAt = Time.time;
+    }
+
     /// <summary>消えていない物資が、いまシーンにいくつあるか。</summary>
     public static int CountActive()
     {
@@ -241,6 +270,10 @@ public class HookableObject : MonoBehaviour
         if (hooked && !IsHooked)
         {
             NotePulled();
+        }
+        else if (!hooked && IsHooked)
+        {
+            NoteReleased();
         }
 
         // だれも持たなくなったら、引っ張り合いの負けのロックも外れる

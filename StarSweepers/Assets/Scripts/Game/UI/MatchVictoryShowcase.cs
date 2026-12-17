@@ -178,10 +178,21 @@ public sealed class MatchVictoryShowcase : MonoBehaviour
         List<Member> members = new List<Member>();
         foreach (SweeperPlayer player in players)
         {
-            members.Add(new Member { Name = player.PlayerName, Model = FindModel(player.transform), Root = player.transform });
+            members.Add(new Member { Name = NameOf(player), Model = FindModel(player.transform), Root = player.transform });
         }
 
         return members;
+    }
+
+    /// <summary>
+    /// 紹介に出す名前。**試合中の頭の上の名前（<see cref="SpaceJunkNameplate"/>）と同じ <see cref="SpaceJunkSession.NameOf"/> を使う**。
+    /// 体の部品の名前（<see cref="SweeperPlayer.PlayerName"/>）は、ボットだとランダムな名前になっているため（2026/12/17 の不具合）。
+    /// </summary>
+    private static string NameOf(SweeperPlayer player)
+    {
+        SpaceJunkSession session = SpaceJunkSession.Current;
+        SweeperNetPlayer net = player.GetComponentInParent<SweeperNetPlayer>();
+        return session != null && net != null && net.IsSpawned ? session.NameOf(net.PlayerKey) : player.PlayerName;
     }
 
     /// <summary>体のモデル（Animator の付いた物）。</summary>

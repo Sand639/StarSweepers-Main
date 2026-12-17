@@ -21,6 +21,12 @@ public class SpaceJunkConveyorCorner : MonoBehaviour
     [Tooltip("ベルトの上面から、どの高さまでを「乗っている」とみなすか（m）")]
     [SerializeField] private float carryHeight = 1.2f;
 
+    [Tooltip("物資を運ぶのは、ベルトの上面からこの高さまでに体が届いている物だけ（m）。これより上に浮いている物は運ばない（2026/12/17）")]
+    [SerializeField] private float itemContactHeight = 0.25f;
+
+    [Tooltip("引っ張るのをやめてから、この秒数の間は運ばない（引っ張っている間も運ばない。2026/12/17）")]
+    [SerializeField] private float releasedGraceSeconds = 1f;
+
     [Header("大きさ")]
     [Tooltip("カーブの外側の半径（m）。内側の角から外側の縁まで（ロビーの曲がる部品は 2.75）")]
     [SerializeField] private float radius = 2.75f;
@@ -124,7 +130,7 @@ public class SpaceJunkConveyorCorner : MonoBehaviour
     /// <summary>角の上に立っている（自分のPCで動かしている）プレイヤーを、円に沿って動かす。</summary>
     private void Update()
     {
-        int count = OverlapAbove();
+        int count = OverlapAbove(carryHeight);
         for (int i = 0; i < count; i++)
         {
             SweeperMover player = overlapBuffer[i].GetComponentInParent<SweeperMover>();
@@ -155,7 +161,8 @@ public class SpaceJunkConveyorCorner : MonoBehaviour
     /// <summary>物資を円に沿って運ぶ。物理を動かしているPCでだけ効く（ほかのPCでは Is Kinematic になっている）。</summary>
     private void FixedUpdate()
     {
-        int count = OverlapAbove();
+        // 上面の近くまで体が届いている物だけを集める（浮いている物は運ばない。2026/12/17）
+        int count = OverlapAbove(itemContactHeight);
         pushedThisStep.Clear();
         inCornerThisStep.Clear();
         float dt = Time.fixedDeltaTime;
@@ -171,7 +178,8 @@ public class SpaceJunkConveyorCorner : MonoBehaviour
             }
 
             HookableObject item = body.GetComponent<HookableObject>();
-            if (item != null && (item.IsHooked || item.IsVanished))
+            // 引っ張っている物・離してすぐの物は、フックと投げの動きに任せる（2026/12/17）
+            if (item != null && (item.IsVanished || SpaceJunkConveyor.IsLeftToPull(item, releasedGraceSeconds)))
             {
                 continue;
             }
@@ -248,11 +256,11 @@ public class SpaceJunkConveyorCorner : MonoBehaviour
     }
 
     /// <summary>角の上の箱（4分の1の円を囲む四角）に入っている当たり判定を集める。数を返す。</summary>
-    private int OverlapAbove()
+    private int OverlapAbove(float height)
     {
         float zSign = turnRight ? -1f : 1f;
-        Vector3 center = transform.position + transform.rotation * new Vector3(-radius * 0.5f, carryHeight * 0.5f, zSign * radius * 0.5f);
-        Vector3 halfExtents = new Vector3(radius * 0.5f + Margin, carryHeight * 0.5f, radius * 0.5f + Margin);
+        Vector3 center = transform.position + transform.rotation * new Vector3(-radius * 0.5f, height * 0.5f, zSign * radius * 0.5f);
+        Vector3 halfExtents = new Vector3(radius * 0.5f + Margin, height * 0.5f, radius * 0.5f + Margin);
         return Physics.OverlapBoxNonAlloc(center, halfExtents, overlapBuffer, transform.rotation, ~0, QueryTriggerInteraction.Ignore);
     }
 
