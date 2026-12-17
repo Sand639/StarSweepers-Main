@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -221,14 +222,14 @@ public static class DebrisSetUISetup
         RectTransform titleRect = CreateRect("Title", body);
         titleRect.pivot = new Vector2(0f, 1f);
         titleRect.sizeDelta = new Vector2(320f, 34f);
-        var title = titleRect.gameObject.AddComponent<Text>();
+        // TextMeshPro にする（枠ごと縮めたり回したりしても、文字がぼやけない）
+        var title = titleRect.gameObject.AddComponent<TextMeshProUGUI>();
         title.text = "特注依頼...";
         title.fontSize = 24;
-        title.fontStyle = FontStyle.Bold;
         title.color = Color.white;
-        title.alignment = TextAnchor.UpperLeft;
-        title.horizontalOverflow = HorizontalWrapMode.Overflow;
-        title.verticalOverflow = VerticalWrapMode.Overflow;
+        title.alignment = TextAlignmentOptions.TopLeft;
+        title.textWrappingMode = TextWrappingModes.NoWrap;
+        title.overflowMode = TextOverflowModes.Overflow;
         title.raycastTarget = false;
 
         property.FindPropertyRelative("root").objectReferenceValue = root.gameObject;

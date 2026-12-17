@@ -94,6 +94,7 @@
 - 数字の大きさを変えるとき（`TeamScoreFlameEffect`）は `fontSize` を使う。`localScale` だと、帯いっぱいに広がった文字の枠ごと大きくなり、数字がずれる
 - 数字の文字のマテリアルは、TextMeshPro の Mobile のシェーダーなので **`OUTLINE_ON` が入っていないと縁取りが出ない**
 - 得点の数字は、起動したとき（`Awake`）に **HarmonyOS Sans SC Black** に替える（`UiFont.ApplyBlack`。縁取りのマテリアル `TeamScoreNumber.mat` の見た目を写した Black 用のマテリアルを作って付ける。太字の指定は外す）。ただしフレーム版は数字を出さない設定（`showScoreNumbers` が off）
+- **ラウンドと時間の文字（`roundText`・`timeText`）も、`Awake` で HarmonyOS Sans SC Black に替える**（2026/12/17・大槻さんの指示でフォントを統一。プレハブには DSEG が入ったままだが、起動したときに替わる）。DSEG 用の字間・単語の間（`wordSpacing = 60`）は 0 にする
 - `OccupiedScreenHeight` は static。バーが消えたとき（`OnDisable`・表示しないとき）は 0 に戻す
 
 ## 変更ログ
@@ -107,3 +108,4 @@
 | 2026/11/17 | Claude Code（依頼：ソウホイチョン） | ステージに置くメニューを、フレーム版を全ステージに置く（今までの版と入れ替える）形に直したので書き直した |
 | 2026/11/26 | Claude Code（依頼：大槻 海斗） | 仮の画面が `OccupiedScreenHeight` を見て行うことを、残り時間を出さないことだけに直した（イベントの一行などをやめたため） |
 | 2026/12/15 | Claude Code（依頼：小野田 喬） | 得点の数字を HarmonyOS Sans SC Black にしたことを「気をつけること」に書いた |
+| 2026/12/17 | Claude Code（依頼：大槻 海斗） | ラウンドと時間の文字も `Awake` で Black に替えるようにした（フォントの統一）。フレーム版の枠の画像が 12/14 に 704×125 の別の画像になっていたので、メニューの寸法（画像の大きさ・帯と文字の場所）を合わせ、画像に描かれた「ROUND 01」「000」を隠す板（`RoundCover`・`TimeCover`）を作るようにした |

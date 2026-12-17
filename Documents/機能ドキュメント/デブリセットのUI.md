@@ -76,10 +76,10 @@
 - アイコンは色の付いた絵なので、カードの地を物資の色に染めるのはやめた（**Tint Card By Item をオフ**）。カードはデザインどおりの水色
 - 前の仮の画像（`Art/Sprites/DebrisSetItem1〜5.png`）は消した（Unity の中で消した）
 
-### 文字のフォント（仮）
+### 文字のフォント
 
-設計図に「フォントはデザイナーさん指定のもの」とある。まだ届いていないので、**パソコンに入っている日本語のフォント（Yu Gothic UI など）を借りて出している**（`UiFont`）。
-届いたら、フォントのファイル（.ttf / .otf）を入れて、プレハブの `DebrisSetUI` の **Title Font** に入れる。
+**HarmonyOS Sans SC Black にそろえている**（2026/12/17・大槻さんの指示。`UiFont.ApplyBlack`）。「特注依頼...」の文字は **TextMeshPro**（2026/12/17 から。前の Unity の Text は、枠ごと縮めたり回したりすると文字がぼやけていた）。
+別のフォントにするときは、TextMeshPro のフォント（Font Asset）を作って、プレハブの `DebrisSetUI` の **Title Font** に入れる。
 
 ---
 
@@ -120,10 +120,10 @@
 | Item Sprites | 物資の画像（上から物資1〜5） | デザイナーさんのアイコン（上の「物資のアイコン」） |
 | **Tint Card By Item** | **オンなら、カードの地を物資の色に染める**（アイコンが来るまでの目印だった） | オフ（2026/12/3 から） |
 | Card Sprite / Plain Card Sprite | 染めないときのカードの地（`UI_SET_02`）／染めるときのカードの地（白い `UI_SET_01`） | 素材 |
-| Title Font / Title Text | 文字のフォント（空ならパソコンの日本語フォント）／文字（後ろに点が付く） | 空／特注依頼 |
+| Title Font / Title Text | 文字のフォント（TextMeshPro のフォント。空なら HarmonyOS Sans SC Black）／文字（後ろに点が付く） | 空／特注依頼 |
 | Follow Goal Side | オンなら、チームのゴールが画面の左右どちらに見えるかで、枠を置く側を決める | オン |
 | Swap Left Right | ゴールで決められないときの並び。オンなら 左＝赤・右＝青 | オン |
-| 並べ方（Arm Image Left・Rod Center・Panel Left・Body Center Y・Closed Width・Bracket Overlap・Card Margin・Card Pitch・Card Center Y・Reel Step・Title Offset・Arm Hide Distance・Arm Joint） | 腕・棒・枠・金具・カード・文字の位置（**画像の元の大きさのピクセル。棒の左端（腕と棒が1枚の画像だったころの左端）から測る**）。毎フレームこの値で並べ直すので、**位置を変えたいときは、シーンで動かさずにここを変える**。Arm Joint は棒と腕のつなぎ目（オレンジの金具の中）で、腕も棒もここを中心に回る | 27・(25.5, -103.5)・72・82・24・12・11・112・95・124・(16, 4)・160・(40, -82) |
+| 並べ方（Arm Image Left・Rod Center・Panel Left・Body Center Y・Closed Width・Bracket Overlap・Card Margin・Card Pitch・Card Center Y・Reel Step・Title Offset・Arm Hide Distance・Arm Joint） | 腕・棒・枠・金具・カード・文字の位置（**画像の元の大きさのピクセル。棒の左端（腕と棒が1枚の画像だったころの左端）から測る**）。毎フレームこの値で並べ直すので、**位置を変えたいときは、シーンで動かさずにここを変える**。Arm Joint は棒と腕のつなぎ目（オレンジの金具の中）で、腕も棒もここを中心に回る | 27・(25.5, -103.5)・72・82・24・17・11・112・95・124・(16, 4)・160・(40, -82) |
 | Arm Slide Seconds | 腕が画面の外から入ってきて、揺れが落ち着くまでの秒数 | 0.7 |
 | Arm Swing Angle / Arm Overshoot Angle / Arm Upright Ratio | 入ってくるときの腕の傾き（度。プラス＝上の端が画面の外の側）／起き上がったあと反対側へ揺れる傾き（度。0＝揺れない）／腕が入りきってまっすぐになる時刻（Arm Slide Seconds に対する割合） | 25／20／0.45 |
 | Rod Start Angle / Rod Rest Angle | 入ってくるときの棒の向き／落ち着いたときの棒の向き（どちらも度。画像の向きから。プラス＝下へ垂れる。-45 で水平） | 30／-45 |
@@ -190,3 +190,4 @@
 | 2026/11/26 | Claude Code（依頼：大槻 海斗） | 画面の枠を UI のいちばん後ろにしたので、お題の枠の置き場所を 20 → -20 に戻した |
 | 2026/12/3 | Claude Code（依頼：大槻 海斗） | **物資の画像を、デザイナーさんのデブリのアイコン（`EventUI/DebrisIcon/`）にした。** 5種類それぞれのデブリのモデルのアイコンを選んだ（対応表は「物資のアイコン」）。カードの地を物資の色に染めるのをやめた（Tint Card By Item をオフ）。アイコンのミップマップをオンにした。前の仮の画像（`DebrisSetItem1〜5`・`DebrisSetCheck`・`DebrisSetFrame`）を Unity の中で消した。プレハブを作るメニューは、仮の画像を描かずにアイコンを読むようにした |
 | 2026/12/17 | Claude Code（依頼：大槻 海斗） | **枠を見本の大きさ・高さに合わせた**（見本：プランナーのネオさんの 12/10 の画像（Discord）。）。Scale 0.825 → 0.96、画面の上から 150 → 127、2段目の間隔 176 → 205。横は見本より 40 ほど右のまま（合わせると、画面の外に隠してある腕の付け根が見えるため）。プレハブを作るメニューの数値もそろえた。画面なしの Unity で、テストの動きを画像にして見本と並べた |
+| 2026/12/17 | Claude Code（依頼：大槻 海斗） | **枠の外側の透き間をなくした**（大槻さんの依頼「外側の枠が空白がある」）。枠の画像の端は 4 ほど透けていて、反対側の金具の棒との間に暗い透き間が見えていたので、Bracket Overlap を 12 → 17 にして棒で隠した。**「特注依頼...」の文字のぼやけを直した**（Unity の Text → TextMeshPro。フォントは HarmonyOS Sans SC Black。Title Font は TextMeshPro のフォントの欄に変えた）。プレハブの置きかえは画面なしの Unity で行い、画像で確かめた |

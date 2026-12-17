@@ -166,6 +166,18 @@ public sealed class TeamScoreBarUI : MonoBehaviour
                 label.fontStyle &= ~FontStyles.Bold;
             }
         }
+
+        // ラウンドと時間の文字も同じ Black にそろえる（2026/12/17・大槻さんの依頼。前はデジタル数字風の DSEG）
+        foreach (TMP_Text label in new[] { roundText, timeText })
+        {
+            if (label != null)
+            {
+                UiFont.ApplyBlack(label);
+                label.fontStyle &= ~FontStyles.Bold;
+                label.characterSpacing = 0f;
+                label.wordSpacing = 0f;
+            }
+        }
     }
 
     private void OnEnable()
