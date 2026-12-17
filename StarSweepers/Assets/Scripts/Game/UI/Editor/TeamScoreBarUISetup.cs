@@ -50,15 +50,22 @@ public static class TeamScoreBarUISetup
     private const string DsegCharacters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ :.-";
 
     // フレームの画像の大きさ（ピクセル）と、画面での幅
-    private const float FrameImageWidth = 2170f;
-    private const float FrameImageHeight = 725f;
+    // （2026/12/14 に、板に「ROUND 01」「000」が描かれた 704×125 の画像に差し替わった）
+    private const float FrameImageWidth = 704f;
+    private const float FrameImageHeight = 125f;
     private const float FrameWidth = 900f;
-    private const float FrameTop = 8f;
+    private const float FrameTop = 28.35f;
+    private const float FrameScale = 0.8f;
 
-    // 画像の中の場所（ピクセル。左上が 0）：得点の枠の内側・ラウンドの板・時間の板
-    private static readonly Rect FillPixels = Rect.MinMaxRect(126f, 263f, 2043f, 487f);
-    private static readonly Rect RoundPixels = Rect.MinMaxRect(758f, 190f, 1412f, 276f);
-    private static readonly Rect TimePixels = Rect.MinMaxRect(848f, 406f, 1322f, 502f);
+    // 画像の中の場所（ピクセル。左上が 0）：得点の枠の内側（枠の下に少しもぐらせる）・ラウンドの板・時間の板
+    private static readonly Rect FillPixels = Rect.MinMaxRect(24f, 31f, 680f, 110f);
+    private static readonly Rect RoundPixels = Rect.MinMaxRect(252f, 9f, 452f, 35f);
+    private static readonly Rect TimePixels = Rect.MinMaxRect(282f, 83f, 422f, 111f);
+
+    // 画像に描かれた「ROUND 01」「000」を、板と同じ色で隠す所（ゲームの文字と重ならないように）
+    private static readonly Rect RoundCoverPixels = Rect.MinMaxRect(285f, 11f, 420f, 35f);
+    private static readonly Rect TimeCoverPixels = Rect.MinMaxRect(300f, 83f, 404f, 110f);
+    private static readonly Color32 PlateColor = new Color32(24, 54, 68, 255);
 
     // フレーム版の炎で、得点の枠の下から何割を帯にするか（残りは炎の舌が立ちのぼる所）
     private const float FrameFireBarRatio = 0.5f;
@@ -342,6 +349,7 @@ public static class TeamScoreBarUISetup
         // フレーム全体（画像の縦横比のまま、画面の上の真ん中）
         RectTransform frame = CreateRect("Frame", content);
         AnchorTopCenter(frame, new Vector2(FrameWidth, FrameWidth * FrameImageHeight / FrameImageWidth), FrameTop);
+        frame.localScale = new Vector3(FrameScale, FrameScale, 1f);
 
         // 色の帯を入れる所（得点の枠の内側）。RectMask2D で四角の外を切る。大きさは手で変えてよい
         RectTransform fillArea = CreateRect("FillArea", frame);
@@ -373,6 +381,13 @@ public static class TeamScoreBarUISetup
         Stretch(frameImage, 0f);
         Image frameGraphic = AddImage(frameImage, Color.white, frameSprite);
         frameGraphic.preserveAspect = true;
+
+        foreach (var (name, pixels) in new[] { ("RoundCover", RoundCoverPixels), ("TimeCover", TimeCoverPixels) })
+        {
+            RectTransform cover = CreateRect(name, frame);
+            AnchorToFramePixels(cover, pixels);
+            AddImage(cover, PlateColor, null);
+        }
 
         TMP_FontAsset roundFont = EnsureDsegFont(RoundFontSourcePath, RoundFontAssetPath);
         TMP_FontAsset timeFont = EnsureDsegFont(TimeFontSourcePath, TimeFontAssetPath);

@@ -1,4 +1,5 @@
 using System;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -84,7 +85,7 @@ public sealed class DebrisSetUI : MonoBehaviour
         public Image bracket;
 
         [Tooltip("「特注依頼…」の文字")]
-        public Text title;
+        public TMP_Text title;
 
         [Tooltip("お題のマス。左から順に、最大8つ")]
         public SlotParts[] slots = new SlotParts[MaxSlots];
@@ -103,8 +104,8 @@ public sealed class DebrisSetUI : MonoBehaviour
     [Tooltip("物資の色に染めるときのカードの地の画像。色がそのまま出るよう、白い画像を使う")]
     [SerializeField] private Sprite plainCardSprite;
 
-    [Tooltip("文字のフォント。空ならパソコンに入っている日本語のフォントを使う（デザイナーさんの指定のフォントが来たら入れる）")]
-    [SerializeField] private Font titleFont;
+    [Tooltip("文字のフォント（TextMeshPro）。空ならゲームの太い字（HarmonyOS Sans SC Black）を使う（デザイナーさんの指定のフォントが来たら入れる）")]
+    [SerializeField] private TMP_FontAsset titleFont;
 
     [Tooltip("枠の上に出す文字（後ろに点が増えたり減ったりして付く）")]
     [SerializeField] private string titleText = "特注依頼";
@@ -140,7 +141,7 @@ public sealed class DebrisSetUI : MonoBehaviour
     [SerializeField] private float closedWidth = 24f;
 
     [Tooltip("枠の右端に、反対側の金具がどれだけかぶるか")]
-    [SerializeField] private float bracketOverlap = 12f;
+    [SerializeField] private float bracketOverlap = 17f; // 枠の画像の端は 4 ほど透けているので、金具の棒でそこを隠す
 
     [Tooltip("枠の左端から1枚目のカードまでのすき間")]
     [SerializeField] private float cardMargin = 11f;
@@ -1055,13 +1056,12 @@ public sealed class DebrisSetUI : MonoBehaviour
 
     private void ApplyFont()
     {
-        Font font = titleFont != null ? titleFont : UiFont.FindBlack(24);
         foreach (PanelParts parts in panels)
         {
             if (parts != null && parts.title != null)
             {
-                parts.title.font = font;
-                parts.title.fontStyle = UiFont.WithoutBold(parts.title.fontStyle);
+                if (titleFont != null) parts.title.font = titleFont;
+                else UiFont.ApplyBlack(parts.title);
             }
         }
     }

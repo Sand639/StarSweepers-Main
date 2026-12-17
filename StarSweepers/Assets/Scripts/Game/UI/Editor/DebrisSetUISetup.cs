@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -34,10 +35,10 @@ public static class DebrisSetUISetup
     private const float ItemSize = 72f;
 
     // 1チームの表示の大きさ（画像の元の大きさに対する倍率。1920×1080 の画面での値）と置き場所
-    private const float PanelScale = 0.825f;
+    private const float PanelScale = 0.96f;
     private const float PanelSide = -20f; // マイナス＝画面の外。腕の付け根（棒の先）が画面に見えないように
-    private const float PanelTop = 150f;
-    private const float PanelRowGap = 176f;
+    private const float PanelTop = 127f;
+    private const float PanelRowGap = 205f;
 
     // プレハブを開いたときに見本として出すカードの数（ゲーム中はお題の数に合わせる）
     private const int PreviewSlots = 3;
@@ -221,14 +222,14 @@ public static class DebrisSetUISetup
         RectTransform titleRect = CreateRect("Title", body);
         titleRect.pivot = new Vector2(0f, 1f);
         titleRect.sizeDelta = new Vector2(320f, 34f);
-        var title = titleRect.gameObject.AddComponent<Text>();
+        // TextMeshPro にする（枠ごと縮めたり回したりしても、文字がぼやけない）
+        var title = titleRect.gameObject.AddComponent<TextMeshProUGUI>();
         title.text = "特注依頼...";
         title.fontSize = 24;
-        title.fontStyle = FontStyle.Bold;
         title.color = Color.white;
-        title.alignment = TextAnchor.UpperLeft;
-        title.horizontalOverflow = HorizontalWrapMode.Overflow;
-        title.verticalOverflow = VerticalWrapMode.Overflow;
+        title.alignment = TextAlignmentOptions.TopLeft;
+        title.textWrappingMode = TextWrappingModes.NoWrap;
+        title.overflowMode = TextOverflowModes.Overflow;
         title.raycastTarget = false;
 
         property.FindPropertyRelative("root").objectReferenceValue = root.gameObject;
