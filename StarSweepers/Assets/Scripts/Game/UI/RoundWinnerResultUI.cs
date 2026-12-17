@@ -10,6 +10,8 @@ public sealed class RoundWinnerResultUI : MonoBehaviour
     private static readonly Color Gold = new Color(1f, 0.78f, 0.25f);
     private readonly RectTransform[] badges = new RectTransform[2];
     private readonly RawImage[] badgeArtwork = new RawImage[2];
+    private readonly RectTransform[] badgeLights = new RectTransform[2];
+    private readonly RectTransform[] badgeShadows = new RectTransform[2];
     private RoundResultArtwork artwork;
     private readonly List<WinnerResultSymbol>[] stars =
         { new List<WinnerResultSymbol>(), new List<WinnerResultSymbol>() };
@@ -31,6 +33,11 @@ public sealed class RoundWinnerResultUI : MonoBehaviour
     private bool released;
     private const int ResultLayer = 30;
     private static readonly Vector3 ResultOrigin = new Vector3(0, 0, -1000);
+    private const float BadgeSize = 280;
+    /// <summary>土台の下の影を、右下へずらす量（丸が等倍のとき）。</summary>
+    private static readonly Vector2 ShadowOffset = new Vector2(5, -10);
+    /// <summary>背景の紙の絵1枚の大きさ。四角の切り替え（横5列）の1マスとそろえ、切り替わりで絵がずれないようにする。</summary>
+    private const float CoverTile = 1920f / 5;
 
     public bool IsVisible => root != null && root.gameObject.activeSelf;
     public bool IsFinished { get; private set; }
@@ -45,8 +52,11 @@ public sealed class RoundWinnerResultUI : MonoBehaviour
         EnsureUI();
         winner = winnerTeam;
         style = animation;
-        background.color = winner < 0 ? new Color(0.2f, 0.22f, 0.26f) :
-            Color.Lerp(SpaceJunkTeams.TeamColor(winner), new Color(0.10f, 0.11f, 0.15f), 0.4f);
+        // 背景は勝ったチームの紙の絵（引き分けは灰色）
+        Sprite cover = winner < 0 ? null : artwork.CoverForTeam(winner);
+        background.sprite = cover;
+        background.color = cover != null ? Color.white : new Color(0.2f, 0.22f, 0.26f);
+        if (cover != null) background.pixelsPerUnitMultiplier = cover.rect.width / CoverTile;
         totals[0] = blueWins;
         totals[1] = redWins;
         awarded = false;
@@ -116,24 +126,31 @@ public sealed class RoundWinnerResultUI : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920, 1080);
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
-        background = Rect("Background", root, Vector2.zero, Vector2.zero).gameObject.AddComponent<Image>();
+        // 紙の絵を、四角の切り替えのマスと同じ位置・大きさで敷き詰める（縦長・横長の画面も覆えるよう、横7・縦5マス）
+        background = Rect("Background", root, Vector2.zero, new Vector2(CoverTile * 7, CoverTile * 5)).gameObject.AddComponent<Image>();
+        background.type = Image.Type.Tiled;
         background.color = new Color(0.10f, 0.11f, 0.15f);
         background.raycastTarget = false;
-        background.rectTransform.anchorMin = Vector2.zero;
-        background.rectTransform.anchorMax = Vector2.one;
-        background.rectTransform.sizeDelta = Vector2.zero;
 
         artwork = Resources.Load<RoundResultArtwork>("RoundResultArtwork");
         motion = Rect("Animation", root, Vector2.zero, new Vector2(1920, 1080));
+        // 影は両チームの丸より後ろに敷く。丸について動くが、回さない
+        for (int team = 0; team < 2; team++)
+        {
+            Sprite shadow = artwork.BaseShadow;
+            Vector2 size = shadow.rect.size * (BadgeSize / artwork.BaseForTeam(team).rect.width);
+            badgeShadows[team] = SpriteImage("TeamBadgeShadow", motion, size, shadow);
+        }
         for (int team = 0; team < 2; team++)
         {
             float x = TeamX(team);
-            WinnerResultSymbol badge = Symbol("TeamBadge", motion, new Vector2(x, -20),
-                280, WinnerResultSymbol.Shape.Circle, Color.Lerp(SpaceJunkTeams.TeamColor(team), Color.white, 0.45f));
-            badges[team] = badge.rectTransform;
+            badges[team] = SpriteImage("TeamBadge", motion, Vector2.one * BadgeSize, artwork.BaseForTeam(team));
+            badges[team].anchoredPosition = new Vector2(x, -20);
             badgeArtwork[team] = Rect("Character", badges[team], Vector2.zero, new Vector2(250, 250))
                 .gameObject.AddComponent<RawImage>();
             badgeArtwork[team].raycastTarget = false;
+            // 光はキャラクターの上に重ねる。丸が回っても、光の向きは変えない
+            badgeLights[team] = SpriteImage("Light", badges[team], Vector2.one * BadgeSize, artwork.BaseLight);
             hooks[team] = Symbol("Hook", motion, Vector2.zero, 55,
                 WinnerResultSymbol.Shape.Hook, SpaceJunkTeams.TeamColor(team)).rectTransform;
         }
@@ -194,6 +211,19 @@ public sealed class RoundWinnerResultUI : MonoBehaviour
     }
 
     private void Draw(float time)
+    {
+        DrawMotion(time);
+        // 土台の光と影は回さず、丸の位置と大きさにだけついていく
+        for (int team = 0; team < 2; team++)
+        {
+            badgeLights[team].localRotation = Quaternion.Inverse(badges[team].localRotation);
+            Vector3 scale = badges[team].localScale;
+            badgeShadows[team].localScale = scale;
+            badgeShadows[team].anchoredPosition = badges[team].anchoredPosition + Vector2.Scale(ShadowOffset, scale);
+        }
+    }
+
+    private void DrawMotion(float time)
     {
         motion.anchoredPosition = Vector2.zero;
         resultCamera.transform.position = cameraHome;
@@ -396,6 +426,14 @@ public sealed class RoundWinnerResultUI : MonoBehaviour
         rect.anchoredPosition = position;
         rect.sizeDelta = size;
         return rect;
+    }
+
+    private static RectTransform SpriteImage(string name, RectTransform parent, Vector2 size, Sprite sprite)
+    {
+        Image image = Rect(name, parent, Vector2.zero, size).gameObject.AddComponent<Image>();
+        image.sprite = sprite;
+        image.raycastTarget = false;
+        return image.rectTransform;
     }
 
     private static WinnerResultSymbol Symbol(string name, RectTransform parent, Vector2 position, float size,
