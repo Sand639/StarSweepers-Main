@@ -35,7 +35,7 @@ public sealed class RoundWinnerResultUI : MonoBehaviour
     private static readonly Vector3 ResultOrigin = new Vector3(0, 0, -1000);
     private const float BadgeSize = 280;
     /// <summary>土台の下の影を、右下へずらす量（丸が等倍のとき）。</summary>
-    private static readonly Vector2 ShadowOffset = new Vector2(5, -10);
+    private static readonly Vector2 ShadowOffset = new Vector2(12, -18);
     /// <summary>背景の紙の絵1枚の大きさ。四角の切り替え（横5列）の1マスとそろえ、切り替わりで絵がずれないようにする。</summary>
     private const float CoverTile = 1920f / 5;
 
