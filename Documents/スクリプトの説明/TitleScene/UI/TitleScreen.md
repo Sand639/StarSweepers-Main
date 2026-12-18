@@ -25,6 +25,7 @@
 | `TitleInputFields.cs` | 入力欄（サーバーの名前・パスワード・部屋番号）の値を持ち、欄とつなぐ。文字数の表示 | `Refresh` |
 | `TitleTablet.cs` | 右から出てくるタブレットの枠と、右下の操作の案内 | `Show`・`Update` |
 | `TitleTabletHint.cs` | ノートに保存した確認・戻るの画像と、キー名の表示を入力機器に合わせる | `SetInput` |
+| `TitleFocusPointer.cs` | `TitleScreen.Awake` が追加する。選択中の項目（`target`）の後ろに画像（`pointer`）を移す。色と余白は `TitleScreenTheme` で調整し、`TitleMenuButton.UsesSelectionRail` がある場合は金色の下地の後ろに置く | `LateUpdate`・`Follow`・`Hide` |
 | `StarSweepersTitlePresentation.cs` | `StarSweepersTitle` シーンに保存したキーホルダーと3体のロボットを動かす | `Awake`・`PlayEntranceSwing`・`PlayRetractionSwing` |
 | `TitleCreateRoom.cs` | 部屋を作る（人数・□パブリック □プライベート □LAN・作成） | `Refresh`・`Create` |
 | `TitleRoomList.cs` | 部屋を探す（LAN・公開・フレンドの部屋の一覧、部屋番号の検索、■のチェック） | `Open`・`Update` |
@@ -164,4 +165,5 @@ TitleScreen ─┬→ TitleCreateRoom ──┐
 | 2026/12/15 | Claude Code（依頼：大槻 海斗） | 設定の読み書きを `SettingValues` に移し、「ゲームプレイ」のタブを再生したときに作るようにした |
 | 2026/12/16 | Codex（依頼：ソウホイチョン） | タイトル専用のコントローラー設定、ノート表示中の操作範囲、描画の軽量化を追記 |
 | 2026/12/16 | Codex（依頼：ソウホイチョン） | オンライン対戦の初期選択と上下の一巡、部屋一覧の更新ボタンのショートカットを追記 |
+| 2026/12/18 | Codex（依頼：ソウホイチョン） | 選択位置を示す画像と表示順を追記 |
 

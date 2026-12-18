@@ -325,7 +325,22 @@ public class TitleScreenPrefabTests
             yield return PressTitlePadButton(pad, GamepadButton.West);
             Assert.That(refreshCount, Is.Zero);
 
-            yield return PressTitlePadButton(pad, GamepadButton.DpadUp);
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            GameObject createPage = parts.Object(TitlePartRole.PageCreate);
+            Assert.That(createPage.activeInHierarchy, Is.True);
+            Button fourPlayers = FindActionButton(createPage, TitleButtonAction.SetPlayerLimit4);
+            events.SetSelectedGameObject(fourPlayers.gameObject);
+            yield return new WaitForSecondsRealtime(0.25f);
+            AssertFocusPointer(fourPlayers);
+            TitleInput serverName = System.Array.Find(createPage.GetComponentsInChildren<TitleInput>(),
+                input => input.Kind == TitleInputKind.ServerName);
+            events.SetSelectedGameObject(serverName.gameObject);
+            yield return new WaitForSecondsRealtime(0.25f);
+            AssertFocusPointer(serverName.Field);
+            yield return PressTitlePadButton(pad, GamepadButton.South);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(quick.gameObject));
+
+            yield return PressTitlePadButton(pad, GamepadButton.DpadDown);
             Assert.That(events.currentSelectedGameObject, Is.EqualTo(find.gameObject));
             yield return PressTitlePadButton(pad, GamepadButton.East);
             Assert.That(findPage.activeInHierarchy, Is.True);
@@ -344,6 +359,18 @@ public class TitleScreenPrefabTests
             RestoreSearchPreference(publicKey, savedPublic);
             RestoreSearchPreference(friendsKey, savedFriends);
         }
+    }
+
+    private static void AssertFocusPointer(Selectable selected)
+    {
+        var rect = (RectTransform)selected.transform;
+        var pointer = rect.parent.Find("FocusPointer").GetComponent<Image>();
+        Assert.That(pointer.isActiveAndEnabled, Is.True);
+        Assert.That(pointer.raycastTarget, Is.False);
+        Assert.That(pointer.sprite.name, Is.EqualTo("UI_Title_middle03_pointer"));
+        Assert.That(pointer.transform.GetSiblingIndex(), Is.LessThan(rect.GetSiblingIndex()));
+        Assert.That(pointer.rectTransform.rect.height, Is.GreaterThan(rect.rect.height));
+        Assert.That(Vector3.Distance(pointer.transform.position, rect.TransformPoint(rect.rect.center)), Is.LessThan(1f));
     }
 
     private static Button FindActionButton(GameObject page, TitleButtonAction action)

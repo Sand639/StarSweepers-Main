@@ -166,6 +166,9 @@ public class TitleMenuButton : MonoBehaviour,
     /// <summary>ボタンの文字（「満員」などに書き換えるとき用）。</summary>
     public Text Label => label;
 
+    /// <summary>接続方法・人数の金色の下地より後ろに選択の印を置くために使う。</summary>
+    public bool UsesSelectionRail => selectionRail != null;
+
     private TitleScreenTheme Theme
     {
         get

@@ -80,6 +80,12 @@ public class TitleScreen : MonoBehaviour
     private void Awake()
     {
         Initialize();
+
+        // コントローラーで選んでいる所に印を出す（プレハブに付いていなければ付ける）
+        if (Application.isPlaying && !TryGetComponent(out TitleFocusPointer _))
+        {
+            gameObject.AddComponent<TitleFocusPointer>();
+        }
     }
 
     /// <summary>出すたびに、メインの画面から始める。</summary>
