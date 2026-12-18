@@ -356,13 +356,18 @@ public class TitleScreenPrefabTests
             Assert.That(serverName.Field.isFocused, Is.False);
             yield return new WaitForSecondsRealtime(0.25f);
             AssertFocusPointer((RectTransform)serverName.Field.transform);
+            Transform pointer = serverName.transform.parent.Find("FocusPointer");
             InputField password = passwordRow.GetComponentInChildren<InputField>();
             yield return PressTitlePadButton(pad, GamepadButton.DpadDown);
             Assert.That(events.currentSelectedGameObject, Is.EqualTo(password.gameObject));
+            Assert.That(pointer.parent, Is.EqualTo(serverName.transform.parent));
             yield return PressTitlePadButton(pad, GamepadButton.East);
             Assert.That(password.isFocused, Is.False);
+            AssertFocusPointer((RectTransform)passwordRow.transform);
             yield return PressTitlePadButton(pad, GamepadButton.DpadUp);
             Assert.That(events.currentSelectedGameObject, Is.EqualTo(serverName.gameObject));
+            yield return new WaitForSecondsRealtime(0.15f);
+            AssertFocusPointer((RectTransform)serverName.Field.transform);
             yield return PressTitlePadButton(pad, GamepadButton.DpadUp);
             Assert.That(events.currentSelectedGameObject, Is.EqualTo(fourPlayers.gameObject));
             events.SetSelectedGameObject(FindActionButton(createPage, TitleButtonAction.Back).gameObject);

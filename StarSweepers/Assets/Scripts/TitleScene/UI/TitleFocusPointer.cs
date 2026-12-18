@@ -51,8 +51,9 @@ public sealed class TitleFocusPointer : MonoBehaviour
             return;
         }
 
-        // 接続方法と人数は、個々のボタンではなく背景を含む行全体を照らす。
-        bool wholeRow = selected.TryGetComponent(out TitleMenuButton button) && button.UsesSelectionRail;
+        // パスワード欄は一段深いので、部屋名と同じ階層にある行を照らす。
+        bool wholeRow = (selected.TryGetComponent(out TitleMenuButton button) && button.UsesSelectionRail)
+            || (selected.transform.parent.TryGetComponent(out TitlePart row) && row.Role == TitlePartRole.PasswordRow);
         Follow(wholeRow ? selected.transform.parent.gameObject : selected);
     }
 
@@ -110,17 +111,12 @@ public sealed class TitleFocusPointer : MonoBehaviour
         Transform parent = targetRect.parent;
         RectTransform rect = pointer.rectTransform;
 
-        bool newParent = rect.parent != parent;
-        if (newParent)
+        if (rect.parent != parent)
         {
-            rect.SetParent(parent, false);
+            // 移動中もすべての行の背景より後ろに置く。
+            rect.SetParent(parent, target != null);
+            rect.SetAsFirstSibling();
         }
-
-        int index = targetRect.GetSiblingIndex();
-
-        int current = rect.GetSiblingIndex();
-        if (current < index) index--; // 自分が前にいると、抜いた分だけずれる
-        if (current != index) rect.SetSiblingIndex(index);
 
         // 項目の真ん中に、項目より少し大きく置く
         Vector2 size = Vector2.Scale(targetRect.rect.size, targetRect.localScale);
@@ -128,7 +124,7 @@ public sealed class TitleFocusPointer : MonoBehaviour
         rect.sizeDelta = new Vector2(size.x * (1f + pad.x * 2f), size.y * (1f + pad.y * 2f));
         Vector3 center = parent.InverseTransformPoint(targetRect.TransformPoint(targetRect.rect.center));
 
-        bool first = !pointer.gameObject.activeSelf || newParent || target == null;
+        bool first = !pointer.gameObject.activeSelf || target == null;
         if (selected != target)
         {
             target = selected;
