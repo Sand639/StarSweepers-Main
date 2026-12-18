@@ -81,10 +81,21 @@ public class TitleScreen : MonoBehaviour
     {
         Initialize();
 
-        // コントローラーで選んでいる所に印を出す（プレハブに付いていなければ付ける）
-        if (Application.isPlaying && !TryGetComponent(out TitleFocusPointer _))
+        if (Application.isPlaying && pages.TryGetValue(Page.Create, out GameObject createPage))
         {
-            gameObject.AddComponent<TitleFocusPointer>();
+            if (!createPage.TryGetComponent(out TitleFocusPointer _))
+            {
+                createPage.AddComponent<TitleFocusPointer>();
+            }
+
+            // 戻るはマウスとキャンセルキーで操作し、最初から接続方法を選ぶ。
+            foreach (TitleMenuButton look in createPage.GetComponentsInChildren<TitleMenuButton>(true))
+            {
+                if (look.Action == TitleButtonAction.Back && look.TryGetComponent(out Button back))
+                {
+                    back.navigation = new Navigation { mode = Navigation.Mode.None };
+                }
+            }
         }
     }
 

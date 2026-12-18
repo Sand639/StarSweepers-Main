@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// コントローラー・キーボードで選んでいるタイトルの項目の後ろに、印の画像（テーマの Focus Pointer）を敷く。
+/// 部屋作成で選んでいる行の後ろに、印の画像（テーマの Focus Pointer）を敷く。
 /// 説明：Documents/スクリプトの説明/TitleScene/UI/TitleScreen.md
 /// </summary>
 public sealed class TitleFocusPointer : MonoBehaviour
@@ -51,7 +51,9 @@ public sealed class TitleFocusPointer : MonoBehaviour
             return;
         }
 
-        Follow(selected);
+        // 接続方法と人数は、個々のボタンではなく背景を含む行全体を照らす。
+        bool wholeRow = selected.TryGetComponent(out TitleMenuButton button) && button.UsesSelectionRail;
+        Follow(wholeRow ? selected.transform.parent.gameObject : selected);
     }
 
     /// <summary>最後に触ったのがマウスか、コントローラー・キーボードかを覚える。</summary>
@@ -78,7 +80,7 @@ public sealed class TitleFocusPointer : MonoBehaviour
         }
     }
 
-    /// <summary>タイトルの操作できる項目だけに印を出す。</summary>
+    /// <summary>部屋作成のフォームだけに印を出す。</summary>
     private bool ShouldShow(GameObject selected)
     {
         if (!TitleScreen.IsVisible || theme == null || theme.focusPointer == null || selected == null)
@@ -96,7 +98,8 @@ public sealed class TitleFocusPointer : MonoBehaviour
             return false;
         }
 
-        return selected.TryGetComponent(out Selectable control) && control.isActiveAndEnabled && control.IsInteractable();
+        return selected.TryGetComponent(out Selectable control) && control.isActiveAndEnabled && control.IsInteractable()
+            && (!selected.TryGetComponent(out TitleMenuButton button) || button.Action != TitleButtonAction.Back);
     }
 
     /// <summary>選んでいる項目のすぐ後ろ（滑る下地があればその後ろ）へ印を移し、大きさを合わせる。</summary>
@@ -113,19 +116,7 @@ public sealed class TitleFocusPointer : MonoBehaviour
             rect.SetParent(parent, false);
         }
 
-        // 項目の手前の兄弟に滑る下地（SelectionRail）があれば、その後ろに置く（金色の下地を隠さない）
         int index = targetRect.GetSiblingIndex();
-        if (selected.TryGetComponent(out TitleMenuButton button) && button.UsesSelectionRail)
-        {
-            for (int i = index - 1; i >= 0; i--)
-            {
-                if (parent.GetChild(i).name == "SelectionRail")
-                {
-                    index = i;
-                    break;
-                }
-            }
-        }
 
         int current = rect.GetSiblingIndex();
         if (current < index) index--; // 自分が前にいると、抜いた分だけずれる
