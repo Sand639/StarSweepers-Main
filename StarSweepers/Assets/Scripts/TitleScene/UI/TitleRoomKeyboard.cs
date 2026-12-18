@@ -10,6 +10,8 @@ internal sealed class TitleRoomKeyboard
 {
     private const string Characters = "1234567890qwertyuiopasdfghjkl-zxcvbnm_@.";
     private const int Columns = 10;
+    private const int Corner = 32;
+    private static Sprite roundedBox;
     private readonly Button[] keys = new Button[45];
     private readonly Text[] labels = new Text[45];
     private readonly RectTransform overlay;
@@ -23,17 +25,16 @@ internal sealed class TitleRoomKeyboard
 
     public TitleRoomKeyboard(Transform root)
     {
-        font = UiFont.Find(32);
-        overlay = Box(root, "RoomKeyboard", 0, 0, 0, 0, new Color(0.04f, 0.035f, 0.04f, 0.78f));
+        font = UiFont.FindBlack(32);
+        overlay = Box(root, "RoomKeyboard", 0, 0, 0, 0, new Color(0.04f, 0.035f, 0.04f, 0.78f), 0);
         overlay.anchorMin = Vector2.zero;
         overlay.anchorMax = Vector2.one;
-        RectTransform panel = Box(overlay, "Panel", 0, 0, 1000, 690, new Color32(48, 45, 46, 255));
-        Box(panel, "Accent", 0, 342, 1000, 6, new Color32(229, 171, 89, 255));
+        RectTransform panel = Box(overlay, "Panel", 0, 0, 1000, 690, new Color32(48, 45, 46, 255), 32);
         heading = Label(panel, -302, 290, 320, 36);
         heading.alignment = TextAnchor.MiddleLeft;
         count = Label(panel, 359, 290, 200, 26);
         count.alignment = TextAnchor.MiddleRight;
-        Box(panel, "Value", 0, 207, 922, 76, new Color32(27, 25, 27, 255));
+        Box(panel, "Value", 0, 207, 922, 76, new Color32(27, 25, 27, 255), 22);
         preview = Label(panel, 0, 207, 868, 34);
         preview.resizeTextForBestFit = true;
         preview.resizeTextMinSize = 16;
@@ -45,7 +46,7 @@ internal sealed class TitleRoomKeyboard
             int index = i;
             bool action = i >= Characters.Length;
             float x = action ? (i - 42) * 186 : (i % Columns - 4.5f) * 93;
-            RectTransform tile = Box(panel, $"Key{i}", x, 108 - i / Columns * 87, action ? 176 : 83, 75, Color.white);
+            RectTransform tile = Box(panel, $"Key{i}", x, 108 - i / Columns * 87, action ? 176 : 83, 75, Color.white, 16);
             Button key = keys[i] = tile.gameObject.AddComponent<Button>();
             key.targetGraphic = tile.GetComponent<Image>();
             ColorBlock colors = key.colors;
@@ -158,14 +159,43 @@ internal sealed class TitleRoomKeyboard
         count.color = draft.Length > limit ? Color.red : new Color32(234, 185, 110, 255);
     }
 
-    private static RectTransform Box(Transform parent, string name, float x, float y, float w, float h, Color color)
+    // 角だけを丸めた白い画像を一度作り、すべてのキーと背景で共有する。
+    private static Sprite RoundedBox()
+    {
+        if (roundedBox != null) return roundedBox;
+        const int size = Corner * 2 + 4;
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float dx = Mathf.Max(0, Corner - Mathf.Min(x, size - 1 - x) - 0.5f);
+            float dy = Mathf.Max(0, Corner - Mathf.Min(y, size - 1 - y) - 0.5f);
+            float alpha = Mathf.Clamp01(Corner + 0.5f - Mathf.Sqrt(dx * dx + dy * dy));
+            pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255 * alpha));
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        roundedBox = Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * 0.5f,
+            100, 0, SpriteMeshType.FullRect, Vector4.one * Corner);
+        return roundedBox;
+    }
+
+    private static RectTransform Box(Transform parent, string name, float x, float y, float w, float h, Color color, float radius)
     {
         var rect = (RectTransform)new GameObject(name, typeof(RectTransform), typeof(Image)).transform;
         rect.gameObject.layer = parent.gameObject.layer;
         rect.SetParent(parent, false);
         rect.sizeDelta = new Vector2(w, h);
         rect.anchoredPosition = new Vector2(x, y);
-        rect.GetComponent<Image>().color = color;
+        Image image = rect.GetComponent<Image>();
+        image.color = color;
+        if (radius > 0)
+        {
+            image.sprite = RoundedBox();
+            image.type = Image.Type.Sliced;
+            image.pixelsPerUnitMultiplier = Corner / radius;
+        }
         return rect;
     }
 

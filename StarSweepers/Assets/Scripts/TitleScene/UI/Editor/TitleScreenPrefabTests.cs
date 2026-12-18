@@ -357,7 +357,15 @@ public class TitleScreenPrefabTests
             submit.onClick = new Button.ButtonClickedEvent();
             submit.onClick.AddListener(() => submissions++);
             yield return PressTitlePadButton(pad, GamepadButton.North);
-            Assert.That(GameObject.Find("RoomKeyboard"), Is.Not.Null);
+            Transform panel = GameObject.Find("RoomKeyboard").transform.Find("Panel");
+            Assert.That(panel.Find("Accent") == null, Is.True);
+            foreach (Text label in panel.GetComponentsInChildren<Text>())
+                Assert.That(label.font, Is.EqualTo(UiFont.FindBlack(32)));
+            foreach (Image box in panel.GetComponentsInChildren<Image>())
+            {
+                Assert.That(box.type, Is.EqualTo(Image.Type.Sliced));
+                Assert.That(box.sprite.border.x, Is.GreaterThan(0f));
+            }
             yield return PressTitlePadButton(pad, GamepadButton.South);
             Assert.That(submissions, Is.Zero);
             yield return PressTitlePadButton(pad, GamepadButton.East);
