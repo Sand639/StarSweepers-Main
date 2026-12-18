@@ -1,5 +1,7 @@
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.DualShock;
 using UnityEngine.UI;
 
 /// <summary>タイトル画面の「部屋を作る」（人数・公開のしかたを選んで部屋を作る）。</summary>
@@ -10,12 +12,24 @@ public class TitleCreateRoom
     private readonly TitleParts parts;
     private readonly TitleInputFields inputs;
     private readonly Button namedRoomSubmit;
+    private readonly Text submitLabel;
+    private readonly string submitText;
+    private Gamepad displayedPad;
     private readonly CanvasGroup submitAppearance;
     private readonly TitleSelectionRail connectionRail;
     private readonly TitleSelectionRail playersRail;
     private readonly InputField roomName;
     private readonly InputField password;
     public GameObject FirstChoice => connectionRail?.Selected?.gameObject;
+    public InputField RoomName => roomName;
+
+    public void Submit()
+    {
+        if (namedRoomSubmit != null && namedRoomSubmit.isActiveAndEnabled && namedRoomSubmit.IsInteractable())
+        {
+            namedRoomSubmit.onClick.Invoke();
+        }
+    }
 
     // LAN（lan）／パブリック（どちらも false）／プライベート（privateRoom だけ true）
     private int maxPlayers = SpaceJunkTeams.MaxPlayers;
@@ -30,6 +44,8 @@ public class TitleCreateRoom
         if (namedRoomSubmit != null)
         {
             maxPlayers = MinPlayers;
+            submitLabel = namedRoomSubmit.GetComponent<TitleMenuButton>()?.Label;
+            submitText = submitLabel != null ? submitLabel.text : string.Empty;
             submitAppearance = namedRoomSubmit.GetComponent<CanvasGroup>();
             inputs.ServerNameChanged += RefreshSubmit;
             GameObject page = parts.Object(TitlePartRole.PageCreate);
@@ -39,7 +55,11 @@ public class TitleCreateRoom
             foreach (TitleInput input in page.GetComponentsInChildren<TitleInput>(true))
             {
                 if (input.Kind == TitleInputKind.ServerName) roomName = input.Field;
-                else if (input.Kind == TitleInputKind.CreatePassword) password = input.Field;
+                else if (input.Kind == TitleInputKind.CreatePassword)
+                {
+                    password = input.Field;
+                    password.inputType = InputField.InputType.Password;
+                }
                 else continue;
                 // 選択と文字入力を分ける。クリックしたときは通常どおり編集できる。
                 input.Field.shouldActivateOnSelect = false;
@@ -49,6 +69,13 @@ public class TitleCreateRoom
 
     public void Update()
     {
+        Gamepad pad = UiPointer.LastInputWasGamepad ? Gamepad.current : null;
+        if (submitLabel != null && displayedPad != pad)
+        {
+            displayedPad = pad;
+            string key = pad is DualShockGamepad ? "△" : pad?.buttonNorth.shortDisplayName;
+            submitLabel.text = pad == null ? submitText : $"{key}  {submitText}";
+        }
         connectionRail?.Update(Time.unscaledDeltaTime);
         playersRail?.Update(Time.unscaledDeltaTime);
     }

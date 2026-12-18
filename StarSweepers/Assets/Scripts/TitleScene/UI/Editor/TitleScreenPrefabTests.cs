@@ -352,8 +352,31 @@ public class TitleScreenPrefabTests
                 input => input.Kind == TitleInputKind.ServerName);
             yield return PressTitlePadButton(pad, GamepadButton.DpadDown);
             Assert.That(events.currentSelectedGameObject, Is.EqualTo(serverName.gameObject));
+            Button submit = parts.Component<Button>(TitlePartRole.CreateRoomButton);
+            int submissions = 0;
+            submit.onClick = new Button.ButtonClickedEvent();
+            submit.onClick.AddListener(() => submissions++);
+            yield return PressTitlePadButton(pad, GamepadButton.North);
+            Transform panel = GameObject.Find("RoomKeyboard").transform.Find("Panel");
+            Assert.That(panel.Find("Accent") == null, Is.True);
+            foreach (Text label in panel.GetComponentsInChildren<Text>())
+                Assert.That(label.font, Is.EqualTo(UiFont.FindBlack(32)));
+            foreach (Image box in panel.GetComponentsInChildren<Image>())
+            {
+                Assert.That(box.type, Is.EqualTo(Image.Type.Sliced));
+                Assert.That(box.sprite.border.x, Is.GreaterThan(0f));
+            }
+            yield return PressTitlePadButton(pad, GamepadButton.South);
+            Assert.That(submissions, Is.Zero);
             yield return PressTitlePadButton(pad, GamepadButton.East);
             Assert.That(serverName.Field.isFocused, Is.False);
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            yield return PressTitlePadButton(pad, GamepadButton.DpadRight);
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            yield return PressTitlePadButton(pad, GamepadButton.West);
+            yield return PressTitlePadButton(pad, GamepadButton.Start);
+            Assert.That(serverName.Field.text, Is.EqualTo("q"));
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(serverName.gameObject));
             yield return new WaitForSecondsRealtime(0.25f);
             AssertFocusPointer((RectTransform)serverName.Field.transform);
             Transform pointer = serverName.transform.parent.Find("FocusPointer");
@@ -363,6 +386,19 @@ public class TitleScreenPrefabTests
             Assert.That(pointer.parent, Is.EqualTo(serverName.transform.parent));
             yield return PressTitlePadButton(pad, GamepadButton.East);
             Assert.That(password.isFocused, Is.False);
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            yield return PressTitlePadButton(pad, GamepadButton.North);
+            Assert.That(submissions, Is.Zero);
+            yield return PressTitlePadButton(pad, GamepadButton.South);
+            Assert.That(password.text, Is.Empty);
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            yield return PressTitlePadButton(pad, GamepadButton.DpadUp);
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            yield return PressTitlePadButton(pad, GamepadButton.Start);
+            Assert.That(password.text, Is.EqualTo("1"));
+            Assert.That(password.inputType, Is.EqualTo(InputField.InputType.Password));
+            yield return PressTitlePadButton(pad, GamepadButton.North);
+            Assert.That(submissions, Is.EqualTo(1));
             AssertFocusPointer((RectTransform)passwordRow.transform);
             yield return PressTitlePadButton(pad, GamepadButton.DpadUp);
             Assert.That(events.currentSelectedGameObject, Is.EqualTo(serverName.gameObject));

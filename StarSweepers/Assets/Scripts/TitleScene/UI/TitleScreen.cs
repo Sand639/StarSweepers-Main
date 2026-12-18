@@ -67,6 +67,7 @@ public class TitleScreen : MonoBehaviour
     private TitleInputFields inputs;
     private TitleTablet tablet;
     private TitleCreateRoom createRoom;
+    private TitleRoomKeyboard roomKeyboard;
     private TitleJoinDialog joinDialog;
     private TitleRoomList roomList;
     private TitleQuickPlay quickPlay;
@@ -114,6 +115,7 @@ public class TitleScreen : MonoBehaviour
 
     private void OnDisable()
     {
+        roomKeyboard?.Close(false, false);
         IsVisible = false;
         roomList.SetListening(false);
         UiPointer.StickScrollTarget = null;
@@ -146,6 +148,15 @@ public class TitleScreen : MonoBehaviour
 
         tablet.Update();
         createRoom.Update();
+
+        if (roomKeyboard?.IsOpen == true)
+        {
+            if (busy.IsShown || joinDialog.IsOpen || tablet.IsClosing)
+                roomKeyboard.Close(false, false);
+            else
+                roomKeyboard.Update(WasBackPressed(), WasConfirmPressed());
+            return;
+        }
 
         if (UiPointer.LastInputWasGamepad && Gamepad.current != null)
         {
@@ -194,6 +205,16 @@ public class TitleScreen : MonoBehaviour
             return;
         }
 
+        if (current == Page.Create && !busy.IsShown && !joinDialog.IsOpen &&
+            GamepadInput.WasPressed(GamepadButton.North))
+        {
+            if (createRoom.RoomName != null && string.IsNullOrWhiteSpace(inputs.ServerName))
+                OpenRoomKeyboard(createRoom.RoomName);
+            else
+                createRoom.Submit();
+            return;
+        }
+
         if (WasConfirmPressed())
         {
             EventSystem eventSystem = EventSystem.current;
@@ -202,7 +223,11 @@ public class TitleScreen : MonoBehaviour
             {
                 if (current == Page.Create && !busy.IsShown && !joinDialog.IsOpen && GamepadInput.WasPressed(GamepadButton.East))
                 {
-                    if (selected.TryGetComponent(out InputField _)) return;
+                    if (selected.TryGetComponent(out InputField input))
+                    {
+                        OpenRoomKeyboard(input);
+                        return;
+                    }
                     if (selected.TryGetComponent(out TitleMenuButton look) && look.UsesSelectionRail &&
                         selected.GetComponent<Button>().navigation.selectOnRight is Button next)
                     {
@@ -213,6 +238,12 @@ public class TitleScreen : MonoBehaviour
                 ExecuteEvents.Execute(selected, new BaseEventData(eventSystem), ExecuteEvents.submitHandler);
             }
         }
+    }
+
+    private void OpenRoomKeyboard(InputField input)
+    {
+        roomKeyboard ??= new TitleRoomKeyboard(transform);
+        roomKeyboard.Open(input);
     }
 
     /// <summary>最初に1回だけ、フォントを差し替え、係を作って、ボタンをつなぐ。</summary>
@@ -460,6 +491,7 @@ public class TitleScreen : MonoBehaviour
     /// <summary>画面を切り替え、中身を今の値で出し直し、コントローラーなら最初の項目を選ぶ。</summary>
     private void ShowPage(Page page)
     {
+        roomKeyboard?.Close(false, false);
         current = page;
         roomList.SetListening(page == Page.FindRoom);
 
