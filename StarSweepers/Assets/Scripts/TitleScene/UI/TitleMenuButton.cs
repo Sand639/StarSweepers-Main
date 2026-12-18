@@ -302,7 +302,16 @@ public class TitleMenuButton : MonoBehaviour,
 
     public void OnSelect(BaseEventData eventData)
     {
-        PlayHoverSoundIfNew();
+        // 左右は移動した時点でその値に決定する。上下は行の移動だけ。
+        if (selectionRail != null && eventData is AxisEventData axis &&
+            (axis.moveDir == MoveDirection.Left || axis.moveDir == MoveDirection.Right))
+        {
+            GetComponent<Button>().onClick.Invoke();
+        }
+        else
+        {
+            PlayHoverSoundIfNew();
+        }
         selectedByNavigation = true;
         Refresh();
     }
