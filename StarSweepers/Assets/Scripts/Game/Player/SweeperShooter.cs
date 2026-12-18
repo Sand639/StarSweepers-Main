@@ -202,6 +202,16 @@ public class SweeperShooter : MonoBehaviour
     [Min(0.01f)]
     [SerializeField] private float chargeSeconds = 1f;
 
+    [Header("ゴールの上で撃つとき（2026/12/18・小野田さん）")]
+    [Tooltip("ゴールの上に立っている間の、光線の長さの倍率（最短・最長の両方に掛ける）。0.25 で 4分の1。1 でいつもどおり。" +
+             "ゴールに立ったまま撃ち続ける『固定砲台』を減らすため。どのチームのゴールでも同じ")]
+    [Range(0.05f, 1f)]
+    [SerializeField] private float goalReachScale = 0.25f;
+
+    [Tooltip("ゴールの範囲を、外側へこれだけ広げて見る（m）。ゴールのふちのすぐ外から撃つのも短くするため。0 でゴールの判定の箱ぴったり")]
+    [Min(0f)]
+    [SerializeField] private float goalAreaMargin = 0.5f;
+
     [Header("光線の速さ（m/秒）")]
     [Tooltip("光線が伸びる速さ")]
     [Min(0.1f)]
@@ -425,10 +435,85 @@ public class SweeperShooter : MonoBehaviour
         return style == ShotStyle.SteerSnap ? steerSnap : null;
     }
 
-    /// <summary>いまの撃ち方での、溜めの最短・最長の長さと溜めきる秒数（溜め鞭は専用の値、それ以外は共通の値）。</summary>
-    private float ReachMin => shotStyle == ShotStyle.ChargeWhip ? chargeWhip.minReach : minReach;
+    /// <summary>
+    /// いまの撃ち方での、溜めの最短・最長の長さと溜めきる秒数（溜め鞭は専用の値、それ以外は共通の値）。
+    /// **ゴールの上に立っている間は、最短・最長とも <see cref="goalReachScale"/> 倍**（2026/12/18）。
+    /// </summary>
+    private float ReachMin => BaseReachMin * GoalScaleNow;
 
-    private float ReachMax => Mathf.Max(ReachMin, shotStyle == ShotStyle.ChargeWhip ? chargeWhip.maxReach : maxReach);
+    private float ReachMax => BaseReachMax * GoalScaleNow;
+
+    /// <summary>ゴールの倍率を掛ける前の、溜めの最短の長さ。</summary>
+    private float BaseReachMin => shotStyle == ShotStyle.ChargeWhip ? chargeWhip.minReach : minReach;
+
+    /// <summary>ゴールの倍率を掛ける前の、いちばん長く伸ばせる長さ。</summary>
+    private float BaseReachMax => Mathf.Max(BaseReachMin, shotStyle == ShotStyle.ChargeWhip ? chargeWhip.maxReach : maxReach);
+
+    /// <summary>いま光線の長さに掛ける倍率（ゴールの上なら <see cref="goalReachScale"/>、それ以外は 1）。</summary>
+    private float GoalScaleNow => IsOnGoal ? goalReachScale : 1f;
+
+    // ゴールの上か、を同じフレームで何度も調べないための覚え
+    private int onGoalCheckedFrame = -1;
+    private bool onGoalCached;
+
+    /// <summary>
+    /// **いまゴールの上に立っているか**（2026/12/18）。どのチームのゴールでも、閉ざされたゴールでも true。
+    /// ゴールの判定の箱（トリガー）を真上から見て、足元がその中（ふちから <see cref="goalAreaMargin"/> m 外まで）にあり、
+    /// 高さが箱の上下 1m 以内なら上にいるとみなす。ロビーなどゴールの無い所ではいつも false。
+    /// </summary>
+    public bool IsOnGoal
+    {
+        get
+        {
+            if (onGoalCheckedFrame != Time.frameCount)
+            {
+                onGoalCheckedFrame = Time.frameCount;
+                onGoalCached = CheckOnGoal();
+            }
+
+            return onGoalCached;
+        }
+    }
+
+    private bool CheckOnGoal()
+    {
+        if (goalReachScale >= 1f)
+        {
+            return false;
+        }
+
+        Vector3 feet = transform.position;
+        foreach (SpaceJunkGoal goal in SpaceJunkGoal.All)
+        {
+            if (goal == null || !goal.isActiveAndEnabled)
+            {
+                continue;
+            }
+
+            Collider area = goal.GetComponent<Collider>();
+            if (area == null || !area.enabled)
+            {
+                continue;
+            }
+
+            Bounds bounds = area.bounds;
+            if (feet.y < bounds.min.y - 1f || feet.y > bounds.max.y + 1f)
+            {
+                continue;
+            }
+
+            // 箱の真ん中の高さで、いちばん近い点までの横の距離を見る（回っているゴールの箱でも合うように ClosestPoint を使う）
+            Vector3 probe = new Vector3(feet.x, bounds.center.y, feet.z);
+            Vector3 closest = area.ClosestPoint(probe);
+            closest.y = probe.y;
+            if ((closest - probe).sqrMagnitude <= goalAreaMargin * goalAreaMargin + 0.0001f)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private float ChargeTime => shotStyle == ShotStyle.ChargeWhip ? chargeWhip.chargeSeconds : chargeSeconds;
 
@@ -446,6 +531,12 @@ public class SweeperShooter : MonoBehaviour
 
     /// <summary>いちばん長く伸ばしたときの長さ（プレイヤーの中心から m。溜め鞭は専用の値）。ボットが撃つ場所を決めるのに使う。</summary>
     public float MaxReach => ReachMax;
+
+    /// <summary>
+    /// ゴールの倍率を掛ける前の、いちばん長く伸ばせる長さ（2026/12/18）。距離で変わる操作の 100% や引っ張り合いの長さは、
+    /// ゴールの上かどうかで変わらないように、こちらを使う。
+    /// </summary>
+    public float BaseMaxReach => BaseReachMax;
 
     /// <summary>光線の先の、当たりを見る球の半径（m）。</summary>
     public float HitRadius => hitRadius;
