@@ -84,6 +84,10 @@ MonoBehaviour:
   label: "\u30DC\u30BF\u30F3"
   labelColor: {r: 1, g: 1, b: 1, a: 1}
   outlineColor: {r: 0.08, g: 0.1, b: 0.16, a: 1}
-  height: 0.9
+  floorOffset: 2.8
+  floorDirection: {x: 0, y: 0, z: 0}
+  floorLift: 0.02
   characterSize: 0.08
   outlineRatio: 0.09
+  showDistance: 4.5
+  fadeTime: 0.15
