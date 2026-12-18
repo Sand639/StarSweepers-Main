@@ -1388,8 +1388,9 @@ public class SweeperReel : MonoBehaviour
     /// <summary>
     /// 距離で変わる操作の 100%：**ビームの長さの上限**（<see cref="SweeperShooter.MaxReach"/>。初期値 12m。大槻さんの指定）。
     /// 溜めた長さ・物資に当たった距離には関係なく、いつも同じ長さで割る。
+    /// **ゴールの上で光線が短くなっても変わらないように、倍率を掛ける前の長さ（<see cref="SweeperShooter.BaseMaxReach"/>）を使う**（2026/12/18）。
     /// </summary>
-    private float BeamReach => Mathf.Max(0.1f, shooter != null ? shooter.MaxReach : 12f);
+    private float BeamReach => Mathf.Max(0.1f, shooter != null ? shooter.BaseMaxReach : 12f);
 
     /// <summary>
     /// **狙いの帯の色分けに使う、距離で変わる操作のゾーンの境目**（プレイヤーの中心からの m）。
