@@ -329,13 +329,14 @@ public class SpaceJunkWholeStageCamera : SpaceJunkCameraMode
                 continue;
             }
 
-            // 測らない物：カメラ自身の子・画面の表示（Canvas）・物資（HookableObject）・プレイヤー・列車・カメラ検証用の人形
+            // 測らない物：カメラ自身の子・画面の表示（Canvas）・物資（HookableObject）・プレイヤー・列車・カメラ検証用の人形・ステージの下を流れる小惑星帯
             if (renderer.transform.IsChildOf(transform) ||
                 renderer.GetComponentInParent<Canvas>() != null ||
                 renderer.GetComponentInParent<HookableObject>() != null ||
                 renderer.GetComponentInParent<SweeperMover>() != null ||
                 renderer.GetComponentInParent<SpaceJunkTrain>() != null ||
-                renderer.GetComponentInParent<SpaceJunkCameraTestDummy>() != null)
+                renderer.GetComponentInParent<SpaceJunkCameraTestDummy>() != null ||
+                renderer.GetComponentInParent<AsteroidBelt>() != null)
             {
                 continue;
             }

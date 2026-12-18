@@ -215,6 +215,42 @@
 
 ## 失敗したこと・気をつけること
 
+### ほかの人の画面の「一瞬の動き」は、状態の変わり目から推し量らずに、本人のPCから知らせる（2026/12/16）
+
+- ほかの人の画面の引っ張る動き（Pull）を、「光線の段階が巻き取り → 何もしていない に変わった」から推し量っていた。その変わり目は、両手で投げた・離した・取られたときにも来るので、**投げ終わった瞬間に Pull が流れていた**。本人のPCの `SweeperReel.PulledBack` を受けて RPC で送る形に直した（`SweeperNetSync.PulledBackServerRpc`）。
+- NetworkVariable（段階など）は**最後の値しか届かない**。1フレームしか続かない段階（すぐそばの物資に当たった「伸びている」など）は、ほかの人の画面では飛ばされる。**「一瞬だけ」の出来事は RPC で送るか、飛ばされたときの変わり方（何もしていない → 巻き取り など）で補う**。
+- 同じ1フレームの中でも、本人のPCで「持っている」が消えるのと段階が「何もしていない」になるのが別のフレームになることがある（`SweeperReel` の Update で投げ、`SweeperShooter` は次のフレームで気づく）。届く順に頼る作りにしない。
+- オンラインの見た目の不具合は、`SweeperOnlineTests` のように1つの Unity の中でホストと参加者をつなげば、画面なしの Unity でも確かめられる。直したら**前の作りに一時的に戻して、テストが落ちることも確かめる**（テストが本当に不具合を捕まえているかの確認）。
+- 両手で投げる（Carry）は、押したときではなく**つかんだ瞬間に物資が Near Throw Distance（プレハブでは 1.5m）の中にあるとき**に入る。巻き取りは約 1.9m で着いて自動で後ろへ投げるので、遠くからつかんで手前で押しても両手投げにはならない。テストで両手投げを起こすなら、0.9m 先の物資をつかむ。
+
+### シーンのモデルを差し替える前に、「部品の付いていない飾り」も同じ場所にないか見る（2026/12/16）
+
+ロビーの白いボタン（`SM_ButtonSet`）を色付きのプレハブにしたとき、名前を変える端末は「赤い箱だけ」だと思って、その上に新しくボタンを置いた。
+ところが箱の上には、**端末の部品が付いていない飾りの `SM_ButtonSet (2)` がもう載っていた**（働きは下の箱の `NameChangeTerminal`）。同じ場所に2つ重なり、白いほうが見えていた。
+
+- 調べるときは、部品（スクリプト）で探すだけでなく、**同じ位置（横 1m 以内）にある Renderer を全部出す**とよい（画面なしの Unity で `FindObjectsByType<Renderer>` を位置で絞って `Debug.Log`）
+- いまの道具（`LobbyButtonSetup`）は、ボタンに端末の部品が無ければ「真下 1m 以内の端末」で種類を決めて差し替えるので、新しくは置かない
+- モデルの差し替えは `PrefabUtility.ReplacePrefabAssetOfPrefabInstance`（Unity 2022.2〜）がよい。シーンで付け足した部品（通信の NetworkObject も）・位置・大きさ・名前の上書きがそのまま残り、シーンの差分も「元のプレハブの GUID が変わった」行だけになる。`ObjectMatchMode.ByHierarchy` で、土台をモデルのバリアントにしておけば子の対応も崩れない
+- **作ったプレハブを `SaveAsPrefabAsset` で作り直すと、シーンの差し替え先の中身の番号が変わるおそれがある。** 置いたあとで値を変えるときは、作り直さずにプレハブを直接（または YAML の値を）直した
+
+### 画面なしの Unity で、3D の文字や画面の UI の見た目を画像にする（2026/12/16）
+
+- `-batchmode` だけ（`-nographics` を付けない）なら、カメラを `RenderTexture` に描いて PNG にできる。ロビーの `Main Camera` は (0,12,-8)・60 度見下ろし
+- 遊んでいる間に作る物（`Start` で作る文字など）は、エディタでは動かないので、リフレクションで `Start` を呼んでから撮った。向きを合わせる `LateUpdate` も動かないので、`transform.rotation = cam.transform.rotation` を手で入れる
+- 画面に重ねる Canvas（Screen Space - Overlay）はカメラの絵に入らない。撮るときだけ `renderMode = ScreenSpaceCamera`・`worldCamera = cam`・`planeDistance = 1` にし、`Canvas.ForceUpdateCanvases()` と `LayoutRebuilder.ForceRebuildLayoutImmediate` を呼んでから撮る
+- `TextMesh` の見た目の字の高さは「`characterSize × fontSize × 0.1`」より**かなり小さい**（0.18・64 で、18m 先から 15 ピクセルくらいだった）。大きさは画像を見て決める
+- ロビーの床は白いので、白い縁取りは床に溶けて見えなくなる。ロビーに浮かべる文字は濃い色で縁取った
+
+### 人のプルリクが「止まっている」ときは、衝突だけでなく「黙って戻る変更」も探す（2026/12/16）
+
+呉さんの #58 は衝突が2件だったが、本当に危なかったのは**衝突しなかったファイル**だった。
+
+- 呉さんは自分のブランチに develop を何度もマージしていて、そのときの衝突を**自分の側の古い中身を選んで**直していた。そのため、マップの一覧 `SpaceJunkMapList.asset` が「大槻さんが 12/12 に直す前」の中身のまま。そのまま develop に入れると、Git は「呉さんのブランチ側の変更」として扱うので、**衝突も出ずに大槻さんの変更が消える**。
+- 見つけ方：手元で `git merge-tree --write-tree --name-only origin/develop <ブランチ>` を実行し（作業フォルダは変わらない）、出てきた木と develop を `git diff origin/develop <木の番号> -- StarSweepers/Assets/Prefabs StarSweepers/Assets/Scenes/*.asset StarSweepers/ProjectSettings` で比べる。**共有のプレハブ・マップの一覧・ビルドの一覧・共有マテリアル**に変更が出ていたら、その人が本当に変えたかったのかを確かめる（`git log <合流点>..<ブランチ> -- ファイル` で、ふつうのコミットかマージのコミットかを見る。マージのコミットだけで変わっていたら、衝突の直し方の取り違えの可能性が高い）。
+- コミットのメッセージに「ローカル保存のみ・アップストリームしない」と書いてあっても、同じブランチに積めばプルリクに入る。メッセージも一度ながめる。
+- この PC には `gh` が入っておらず、GitHub の API も認証なしだとすぐ回数の上限に当たった。プルリクの一覧と中身は**アプリ内のブラウザで GitHub のページを開けば**、サインインなしで読めた（公開リポジトリのため）。マージできるかどうかの表示はサインインしないと出ないので、上の `merge-tree` で確かめる。
+- 直し方の流れ：develop から `fix/pr58-…` のブランチを切り、`git merge --no-ff --no-commit <ブランチ>` → 衝突を直す → 戻ってしまうファイルは `git checkout origin/develop -- ファイル` で develop の中身にしてから、足したい行だけ足す → コミット。develop に入れれば、プルリクは GitHub 上で自動的に「マージ済み」になる。
+
 ### 再生中にコードで組み立てていた画面を、プレハブに移すときの確かめ方（2026/12/15）
 
 - 勝利演出・リアクション・画面のポインターをプレハブにした。**直す前の版で先に画像を撮り、直した後に同じ道具で撮って、画素で比べる**と、位置や色のずれを見落とさない（今回は全部 0 だった）。
@@ -349,6 +385,7 @@
 ### Unity の場所は PC ごとに違う／名前の通信のテストは前から1件落ちている（2026/12/1）
 
 - 下の「ビルドの作り方」にある `C:/Program Files/Unity/Hub/Editor/6000.3.14f1/` は、**大槻さんの PC には無かった**。大槻さんの PC では `D:/011_Unity/Editor/6000.3.14f1/Editor/Unity.exe`。探すときは、ドライブ全体を探すと2分以上かかるので、PowerShell でアンインストール情報（`HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` の `DisplayName` が `Unity 6000.3.14f1` の `DisplayIcon`）を見るとすぐ分かる。
+- （2026/12/16 追記）小野田さんが使った別の PC（PC 名 MSI。`node` は入っていた）では、6000.3.14f1 は **`C:/Program Files/Unity/Hub/Editor/Editor/Unity.exe`**（版の名前のフォルダが無い）にあった。同じフォルダに 6000.3.11f1・6000.3.7f1・6000.3.10f1 も並んでいるので、**版の名前のフォルダだけを見て選ぶと別の版で開いてしまう**。PowerShell の `(Get-Item Unity.exe).VersionInfo.ProductVersion` が `6000.3.14f1_d68c3f99a318` であることを確かめてから使う。この PC では `python` は動かない（Windows ストアの入口だけ）。
 - PowerShell から画面なしの Unity を `& "…Unity.exe" -runTests …` で呼ぶと、終わるのを待たずに戻ってくる。`Start-Process -Wait -PassThru` で呼ぶと、終わるまで待って終了コードも取れる。
 - `PlayerNameNetworkTests`（名前の通信のテスト）は、**12/1 の時点の develop で、すでに1件落ちている**（119 行目。遅れて入った人の画面で、ホストの名前が「深淵の勇者」のはずが「最強のアリス」になる）。名前のタグの作り替えを外した状態でも同じように落ちることを確かめた。直すかどうかは、名前の通信を作った人（ソウホイチョンさん）か大槻さんに確かめてから。
 
@@ -371,11 +408,14 @@
 - 入れたら、まず画面なしの Unity で **長さ・大きさ（`GRP_ExportScale_DO_NOT_TOUCH` が 3.3 か）・骨が体に当たるか・前後のアニメーションと最初／最後の形が同じか**を調べると、つなぎ方がすぐ決まる（`AnimationUtility.GetCurveBindings` と `GetEditorCurve(...).Evaluate(t)` で、回転の差を足すだけ）。AN_Bilibili は Start の最後＝Loop の最初＝Over の最初、Over の最後＝Idle の最初だった。
 - **この PC（小野田さん）では `python` が Microsoft Store の入口だけで、動かない**（`Python` と1語出るだけ）。GUID は PowerShell の `[guid]::NewGuid().ToString('N')` で作った。Unity は `C:\Program Files\Unity\Hub\Editor\Editor\Unity.exe`（バージョンのフォルダが無い所にある）。
 - `SweeperAnimationTests.NearPress_PlaysThrow` は、12/8 の時点で元のコードでも落ちる（`git stash` して確かめた）。今回のアニメーションとは関係ない。
+  - （2026/12/16 追記）全部のテストをまとめて流すと「180 秒の時間切れ」で落ち、`-testFilter SweeperAnimationTests` でそれだけ流すと 11 件とも通った（14 秒）。**まとめて流したときだけ落ちる、当てにならないテスト**として扱ってよい。落ちたらそれだけ流し直して確かめる。
 
 ### ビルドの作り方（2026/11/27・β版を作ったときのやり方）
 
 - Unity エディタを閉じた状態で、一時的なエディタ用スクリプト（既存の `Assets/Scripts/Game/Match/Editor/` に置いた）から `BuildPipeline.BuildPlayer` を呼んだ。`Unity.exe -batchmode -nographics -projectPath … -executeMethod クラス.Run -logFile …`。終わったら .cs と .meta を消す。この PC では Unity は `C:/Program Files/Unity/Hub/Editor/6000.3.14f1/Editor/Unity.exe`。ビルドは約2分。
 - **ビルドの一覧（`EditorBuildSettings.asset`）に、検証用の `Assets/Scenes/Test/LobbyTestVersion.unity` が入っている**（11/5 のコミット 5ff4e78 から）。README の「検証用シーンは製品のビルドに含めない」に合わせ、スクリプト側で `Assets/Scenes/Test/` を外して作った。一覧そのものを直すかは、入れた人に確かめてから。
+  - （2026/12/17 追記）**大槻さんの依頼で、ビルドの一覧そのものを12シーンに絞った**（`Test/` のシーンと、マップの一覧に無い古いステージを外した）。今は一覧どおりにビルドすればよく、`Test/` を外す処理は要らない。**`STAGE_Simple` はマップの一覧に無いが外さないこと**：初めて遊ぶPC（保存が無い）ではマップのチェックが空で、ロビーの出発（`LobbyTestDeparture.defaultStage`）が `STAGE_Simple` を予備に使う。一覧に無いと出発できない。ステージを足すときはマップの一覧に足せば、ビルドの一覧にも自動で入る（`SpaceJunkMapList.RegisterInBuildSettings`）。
+  - （2026/12/17 追記）ビルドの前に、**前のビルドのフォルダを消さない**。大槻さんがそのビルドを起動して遊んでいる最中に、Git Bash の `rm -rf` で中身を消してしまった（実行中の exe でも消えてしまい、フォルダだけ残った）。作り直すときは、新しい名前のフォルダに作る。消すなら先に `tasklist` で `StarSweepers.exe` が動いていないか見る
 - 出力は `StarSweepers/Builds/`（`.gitignore` 済み）。`StarSweepers_BurstDebugInformation_DoNotShip` は配らないので、zip には入れない（`tar.exe -a -c -f x.zip --exclude "*_DoNotShip" フォルダ`）。
 - **（2026/12/16 追記）zip は Bash から作るときも `/c/Windows/System32/tar.exe` を名前まで書いて呼ぶ。** Git Bash で `tar.exe` とだけ書くと Git に付いてくる GNU の tar が動き、`-a` を無視して**圧縮なしの tar（名前だけ .zip）**ができる（412MB のまま。正しく作ると 94MB）。`file x.zip` で「Zip archive」と出るか確かめる
 - 画面なしの Unity を動かすと、`ProjectSettings/Packages/com.unity.probuilder/Settings.json` に既定値が1項目書き足される。中身に意味は無いので `git checkout` で戻した。
@@ -926,3 +966,8 @@
 | 2026/12/15 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に「体を enabled で隠してもアニメーションが戻す（forceRenderingOff で隠す）」を足した |
 | 2026/12/15 | Claude Code（依頼：小野田 喬） | `feature/respawn-hologram-invincible` のマージで、大槻さんの行とぶつかったのを両方残して直した |
 | 2026/12/16 | Claude Code（依頼：小野田 喬） | 「ビルドの作り方」に、Git Bash の tar では zip にならないことを足した |
+| 2026/12/16 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に「人のプルリクが止まっているときは、衝突しない“黙って戻る変更”も探す」（呉さんの #58）を足した。PC 名 MSI での Unity の置き場所を足した |
+| 2026/12/16 | Claude Code（依頼：小野田 喬） | `NearPress_PlaysThrow` が、まとめて流したときだけ時間切れで落ちることを足した |
+| 2026/12/16 | Claude Code（依頼：小野田 喬） | 「失敗したこと」に、モデルを差し替える前に飾りの重なりを見ること（ReplacePrefabAssetOfPrefabInstance の使い方）と、画面なしの Unity で 3D の文字・UI を画像にする方法を足した |
+| 2026/12/16 | Claude Code（依頼：小野田 喬） | 「失敗したこと」の先頭に、ほかの人の画面の一瞬の動きは推し量らずに本人のPCから知らせること（引っ張るの不具合）と、両手投げをテストで起こす方法を足した |
+| 2026/12/17 | Claude Code（依頼：大槻 海斗） | 「ビルドの作り方」に、ビルドの一覧を12シーンに絞ったこと・`STAGE_Simple` を外さない理由・前のビルドのフォルダを消さないことを足した |

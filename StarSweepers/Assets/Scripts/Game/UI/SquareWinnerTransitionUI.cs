@@ -32,10 +32,18 @@ public sealed class SquareWinnerTransitionUI : MonoBehaviour
 
         EnsureCanvas();
         UpdateLayout();
-        Color winner = winnerTeam < 0 ? new Color(0.4f, 0.42f, 0.46f) : SpaceJunkTeams.TeamColor(winnerTeam);
-        Color other = winnerTeam < 0 ? new Color(0.18f, 0.2f, 0.24f) : SpaceJunkTeams.TeamColor(1 - winnerTeam);
-        SetColors(firstTiles, other);
-        SetColors(winnerTiles, winner);
+        if (winnerTeam < 0)
+        {
+            SetColors(firstTiles, new Color(0.18f, 0.2f, 0.24f), null);
+            SetColors(winnerTiles, new Color(0.4f, 0.42f, 0.46f), null);
+        }
+        else
+        {
+            // 四角はチームの紙の絵（Art/Textures/VictoryScene の Sprite_red・Sprite_blue）
+            RoundResultArtwork artwork = Resources.Load<RoundResultArtwork>("RoundResultArtwork");
+            SetColors(firstTiles, Color.white, artwork.CoverForTeam(1 - winnerTeam));
+            SetColors(winnerTiles, Color.white, artwork.CoverForTeam(winnerTeam));
+        }
         completed = onCompleted;
         startedAt = Time.unscaledTimeAsDouble;
         playing = true;
@@ -107,11 +115,13 @@ public sealed class SquareWinnerTransitionUI : MonoBehaviour
         layoutSize = size;
     }
 
-    private static void SetColors(RectTransform[] tiles, Color color)
+    private static void SetColors(RectTransform[] tiles, Color color, Sprite sprite)
     {
         foreach (RectTransform tile in tiles)
         {
-            tile.GetComponent<Image>().color = color;
+            Image image = tile.GetComponent<Image>();
+            image.sprite = sprite;
+            image.color = color;
             tile.localScale = Vector3.zero;
         }
     }

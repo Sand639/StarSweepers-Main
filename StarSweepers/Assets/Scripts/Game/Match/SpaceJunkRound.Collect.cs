@@ -9,6 +9,12 @@ public partial class SpaceJunkRound
     // ------------------------------------------------------------
 
     /// <summary>
+    /// 最後に <see cref="ServerCollect"/> で数えた1個で入った点数（得点制はボーナス込み、3種類ルールは 1）。
+    /// ゴールが「＋1」の演出（<see cref="GoalPointPopup"/>）に渡すために読む（ホストだけ。2026/12/16）。
+    /// </summary>
+    public int LastCollectPoints { get; private set; }
+
+    /// <summary>
     /// **ゴールに素材が入ったことを受け取る。** <see cref="SpaceJunkGoal"/> から呼ばれる。
     ///
     /// 得点制なら点を足す。3種類ルールなら、すでに持っている種類のときは何もしない（素材は消えるだけ）。
@@ -58,6 +64,7 @@ public partial class SpaceJunkRound
         }
 
         collected[team] = collected[team] | bit;
+        LastCollectPoints = 1;
 
         Debug.Log($"[JUNK] {SpaceJunkTeams.TeamName(team)} が {SpaceJunkMaterials.Name(kind)} を集めました" +
                   $"（{KindCountOf(team)} / {SpaceJunkMaterials.Count} 種類）。");
@@ -94,6 +101,7 @@ public partial class SpaceJunkRound
         int gained = PointPerItem + bonus;
 
         scores[team] = scores[team] + gained;
+        LastCollectPoints = gained;
 
         Debug.Log($"[JUNK] {SpaceJunkTeams.TeamName(team)} が {SpaceJunkMaterials.Name(kind)} を入れました" +
                   $"（+{gained} 点{(bonus > 0 ? $"。ボーナス {bonus} 点込み" : string.Empty)}／" +

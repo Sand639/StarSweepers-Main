@@ -20,9 +20,10 @@ public static class HighValueRouletteUISetup
     // 物資の画像は、デブリセットのUIと同じ画像を使う（1回差し替えれば両方に効く）
     private static string ItemPath(int kind) => DebrisSetUISetup.ItemPath(kind);
 
-    // 大きさ（1920×1080 の画面での値）。得点バー（フレーム版）は、横長の枠が画面の上から 110〜217、
-    // 時間の板は 176〜230 にある（Assets/Prefabs/UI/TeamScoreBarFrameUI.prefab）
-    private const float ClipTop = 110f;                                  // ここより上は切り抜く（得点バーの横長の枠の上の端）
+    // 大きさ（1920×1080 の画面での値。切り抜きの中は ClipScale 倍で出る）。得点バー（フレーム版）は、横長の枠が画面の上から 56〜143、
+    // 時間の板は 104〜150 にある（Assets/Prefabs/UI/TeamScoreBarFrameUI.prefab。0.8 倍）
+    private const float ClipScale = 0.8f;                                // 得点バーと同じ倍率
+    private const float ClipTop = 54f;                                  // ここより上は切り抜く（得点バーの横長の枠の上の端）
     private static readonly Vector2 ClipSize = new Vector2(800f, 420f);
     private const float WheelTop = 90f;                                  // 半円の上の端を、切り抜きの上の端からどれだけ下に置くか（上の端は時間の板の裏に隠れ、左右の物資は得点バーの下に出る）
     private const float HubFromTop = 8f;                                 // 画像の上の端から、半円の上の辺（回る中心）までの距離
@@ -134,6 +135,7 @@ public static class HighValueRouletteUISetup
         clip.pivot = new Vector2(0.5f, 1f);
         clip.sizeDelta = ClipSize;
         clip.anchoredPosition = new Vector2(0f, -ClipTop);
+        clip.localScale = new Vector3(ClipScale, ClipScale, 1f);
         clip.gameObject.AddComponent<RectMask2D>();
 
         // フレームの画像の大きさのまま、上の端を時間の板の裏に置く

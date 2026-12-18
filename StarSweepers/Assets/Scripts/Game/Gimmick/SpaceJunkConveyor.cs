@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -28,6 +29,13 @@ using UnityEngine;
 ///   底がベルトと同じ速さになるので、こすれて転がらない
 /// ・物資の速さは、**ベルトの面に沿った向きぜんぶ**（流れる向きと、その横）をベルトの速さに合わせる。横向きのベルトに乗り移ると、前の向きの勢いが消えて横へ流れる
 /// ・回る勢い（角速度）には手を出さない。**重心が偏って傾く・倒れる・ぶつかって回る動きは、そのまま残る**
+///
+/// ## 引っ張っている物・浮いている物は運ばない（2026/12/17・大槻さん）
+///
+/// ベルトの上で物資を引っ張ると、ベルトの力が強すぎてうまく引っ張れなかった。
+/// ・**引っ張っている間と、離してから Released Grace Seconds（初期値1秒）の間は運ばない**。
+///   ベルトの面との摩擦も 0 にする（ベルトの面は物理の上で動いているので、摩擦だけでも引きずってしまうため。接触の書き換えで行う）
+/// ・**上面から Item Contact Height（初期値 0.25m）より上に浮いている物は運ばない**（プレイヤーを運ぶ高さ Carry Height とは別）
 /// </summary>
 [RequireComponent(typeof(BoxCollider))]
 public class SpaceJunkConveyor : MonoBehaviour
@@ -49,8 +57,14 @@ public class SpaceJunkConveyor : MonoBehaviour
     [Tooltip("物資をベルトの速さに合わせる強さ。大きいほどすぐベルトと同じ速さになる")]
     [SerializeField] private float itemGrip = 6f;
 
-    [Tooltip("ベルトの上面から、どの高さまでの人と物を「乗っている」とみなすか（m）")]
+    [Tooltip("ベルトの上面から、どの高さまでの人を「乗っている」とみなすか（m）")]
     [SerializeField] private float carryHeight = 1.2f;
+
+    [Tooltip("物資を運ぶのは、ベルトの上面からこの高さまでに体が届いている物だけ（m）。これより上に浮いている物は運ばない")]
+    [SerializeField] private float itemContactHeight = 0.25f;
+
+    [Tooltip("引っ張るのをやめてから、この秒数の間は運ばない（引っ張っている間も運ばない）")]
+    [SerializeField] private float releasedGraceSeconds = 1f;
 
     [Header("大きさと見た目")]
     [Tooltip("ベルトの大きさ（X＝幅、Y＝厚み、Z＝長さ）")]
@@ -120,6 +134,19 @@ public class SpaceJunkConveyor : MonoBehaviour
         surfaceBody.isKinematic = true;
         surfaceBody.useGravity = false;
         surfaceBody.interpolation = RigidbodyInterpolation.None;
+
+        // 引っ張っている物との摩擦を 0 にできるよう、接触の書き換えを受け付ける
+        box.hasModifiableContacts = true;
+    }
+
+    private void OnEnable()
+    {
+        RegisterBelt(GetComponent<BoxCollider>(), true);
+    }
+
+    private void OnDisable()
+    {
+        RegisterBelt(GetComponent<BoxCollider>(), false);
     }
 
     private void OnValidate()
@@ -213,7 +240,7 @@ public class SpaceJunkConveyor : MonoBehaviour
     /// <summary>ベルトの上に立っている（自分のPCで動かしている）プレイヤーを運ぶ。</summary>
     private void CarryPlayers()
     {
-        int count = OverlapAbove();
+        int count = OverlapAbove(carryHeight);
         float distance = Mathf.Abs(speed) * Time.deltaTime;
 
         for (int i = 0; i < count; i++)
@@ -255,8 +282,10 @@ public class SpaceJunkConveyor : MonoBehaviour
     private void FixedUpdate()
     {
         // 物資は物理で運ぶ。物理を動かしているPCでだけ効く（ほかのPCでは Is Kinematic になっている）
-        int count = OverlapAbove();
+        // 上面の近くまで体が届いている物だけを集める（浮いている物は運ばない）
+        int count = OverlapAbove(itemContactHeight);
         pushedThisStep.Clear();
+        BeginSlipFreeStep();
 
         Vector3 beltVelocity = FlowDirection * Mathf.Abs(speed);
         float grip = Mathf.Clamp01(itemGrip * Time.fixedDeltaTime);
@@ -269,10 +298,16 @@ public class SpaceJunkConveyor : MonoBehaviour
                 continue;
             }
 
-            // 引っ掛けられている物は、フックの動きに任せる
             HookableObject item = body.GetComponent<HookableObject>();
-            if (item != null && (item.IsHooked || item.IsVanished))
+            if (item != null && item.IsVanished)
             {
+                continue;
+            }
+
+            // 引っ張っている物・離してすぐの物は、フックと投げの動きに任せる。ベルトの面との摩擦も 0 にする
+            if (IsLeftToPull(item, releasedGraceSeconds))
+            {
+                slipFreeBodies.Add(body.GetInstanceID());
                 continue;
             }
 
@@ -312,16 +347,101 @@ public class SpaceJunkConveyor : MonoBehaviour
         return new Vector2(beltSize.x * Mathf.Abs(scale.x), beltSize.z * Mathf.Abs(scale.z));
     }
 
-    /// <summary>ベルトの上の箱に入っている当たり判定を集める。数を返す。</summary>
-    private int OverlapAbove()
+    /// <summary>ベルトの上面から高さ <paramref name="height"/> までの箱に入っている当たり判定を集める。数を返す。</summary>
+    private int OverlapAbove(float height)
     {
-        // 高さ（Carry Height）は Scale に関係なくメートルのまま
+        // 高さは Scale に関係なくメートルのまま
         Vector2 size = WorldWidthAndLength();
-        Vector3 halfExtents = new Vector3(size.x * 0.5f, carryHeight * 0.5f, size.y * 0.5f);
-        Vector3 center = transform.position + transform.up * (carryHeight * 0.5f);
+        Vector3 halfExtents = new Vector3(size.x * 0.5f, height * 0.5f, size.y * 0.5f);
+        Vector3 center = transform.position + transform.up * (height * 0.5f);
 
         return Physics.OverlapBoxNonAlloc(center, halfExtents, overlapBuffer, transform.rotation,
             ~0, QueryTriggerInteraction.Ignore);
+    }
+
+    // ------------------------------------------------------------
+    // 引っ張っている物は運ばない（2026/12/17）
+    // ------------------------------------------------------------
+
+    /// <summary>
+    /// **引っ張っている物・離してから <paramref name="graceSeconds"/> 秒たっていない物か。** そうならベルトで運ばない。
+    /// <see cref="SpaceJunkConveyorCorner"/> も使う。
+    /// </summary>
+    public static bool IsLeftToPull(HookableObject item, float graceSeconds)
+    {
+        return item != null && (item.IsBeingPulled || Time.time - item.ReleasedAt < graceSeconds);
+    }
+
+    /// <summary>まっすぐのベルトの当たり判定（の番号）。接触の書き換えで、ベルトとの接触かを見分ける。</summary>
+    private static readonly HashSet<int> beltColliders = new HashSet<int>();
+
+    /// <summary>この物理の更新で、ベルトとの摩擦を 0 にする物資（Rigidbody の番号）。</summary>
+    private static readonly HashSet<int> slipFreeBodies = new HashSet<int>();
+
+    private static float slipFreeStepTime = -1f;
+
+    private static void RegisterBelt(Collider belt, bool add)
+    {
+        if (belt == null)
+        {
+            return;
+        }
+
+        bool wasEmpty = beltColliders.Count == 0;
+        if (add)
+        {
+            beltColliders.Add(belt.GetInstanceID());
+        }
+        else
+        {
+            beltColliders.Remove(belt.GetInstanceID());
+        }
+
+        // ベルトが1本でもあるときだけ、接触の書き換えを受け取る
+        if (wasEmpty && beltColliders.Count > 0)
+        {
+            Physics.ContactModifyEvent += RemoveBeltFriction;
+            Physics.ContactModifyEventCCD += RemoveBeltFriction;
+        }
+        else if (!wasEmpty && beltColliders.Count == 0)
+        {
+            Physics.ContactModifyEvent -= RemoveBeltFriction;
+            Physics.ContactModifyEventCCD -= RemoveBeltFriction;
+            slipFreeBodies.Clear();
+        }
+    }
+
+    /// <summary>物理の更新ごとに1回だけ、摩擦を 0 にする物資の一覧を空にする（どのベルトが先に呼んでもよい）。</summary>
+    private static void BeginSlipFreeStep()
+    {
+        if (slipFreeStepTime != Time.fixedTime)
+        {
+            slipFreeStepTime = Time.fixedTime;
+            slipFreeBodies.Clear();
+        }
+    }
+
+    /// <summary>
+    /// 物理の計算の途中で呼ばれる（**メインスレッドとは別のスレッドから呼ばれることがある**ので、一覧を読むだけにする）。
+    /// ベルトと、引っ張っている物資との接触だけ、摩擦を 0 にする。
+    /// </summary>
+    private static void RemoveBeltFriction(PhysicsScene scene, NativeArray<ModifiableContactPair> pairs)
+    {
+        for (int p = 0; p < pairs.Length; p++)
+        {
+            ModifiableContactPair pair = pairs[p];
+            bool withBelt = beltColliders.Contains(pair.colliderInstanceID) || beltColliders.Contains(pair.otherColliderInstanceID);
+            if (!withBelt || (!slipFreeBodies.Contains(pair.bodyInstanceID) && !slipFreeBodies.Contains(pair.otherBodyInstanceID)))
+            {
+                continue;
+            }
+
+            for (int i = 0; i < pair.contactCount; i++)
+            {
+                pair.SetStaticFriction(i, 0f);
+                pair.SetDynamicFriction(i, 0f);
+            }
+        }
     }
 
     // ------------------------------------------------------------
