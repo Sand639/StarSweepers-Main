@@ -16,63 +16,63 @@ MonoBehaviour:
   - scene: {fileID: 102900000, guid: a06d8819d5003f748b7a7d81262059e2, type: 3}
     showInLobby: 1
     displayName: "\u7D50\u6676\u518D\u751F\u5B9F\u9A13\u30A8\u30EA\u30A2"
-    thumbnail: {fileID: 0}
+    thumbnail: {fileID: 21300000, guid: 52b5538366907a548b9061730403a6ce, type: 3}
     sceneName: STAGE_GlassChecker
     scenePath: Assets/Scenes/Stage/STAGE_GlassChecker.unity
     goalMask: 10
   - scene: {fileID: 102900000, guid: 26607ef0dc4156445830cee163756f47, type: 3}
     showInLobby: 1
     displayName: "\u3055\u307F\u3060\u308C\u6D41\u661F\u7FA4"
-    thumbnail: {fileID: 0}
+    thumbnail: {fileID: 21300000, guid: 170cea691a3cc5c4c9748c060f3c2825, type: 3}
     sceneName: STAGE_MeteorGlass
     scenePath: Assets/Scenes/Stage/STAGE_MeteorGlass.unity
     goalMask: 10
   - scene: {fileID: 102900000, guid: 6faa9be24b06b1f4fa993baf4a3abc49, type: 3}
     showInLobby: 1
     displayName: "023\u53F7\u5217\u8ECA\u99C5"
-    thumbnail: {fileID: 0}
+    thumbnail: {fileID: 21300000, guid: d6d259b3859f20943a42e43963cb0690, type: 3}
     sceneName: STAGE_Train2
     scenePath: Assets/Scenes/Stage/STAGE_Train2.unity
     goalMask: 3
   - scene: {fileID: 102900000, guid: 67d3de66c17517a4f942eacd7acd2674, type: 3}
     showInLobby: 1
     displayName: "\u30C8\u30EC\u30A4\u30F3\u30EC\u30A4\u30F3"
-    thumbnail: {fileID: 0}
+    thumbnail: {fileID: 21300000, guid: 71bf23a9f96775049ac5269fc31b1fd1, type: 3}
     sceneName: STAGE_TrainCross
     scenePath: Assets/Scenes/Stage/STAGE_TrainCross.unity
     goalMask: 10
   - scene: {fileID: 102900000, guid: 1b973e0f86e5877489805042cebff0bf, type: 3}
     showInLobby: 1
     displayName: "\u30C7\u30D6\u30EA\u56DE\u53CE\u70B9"
-    thumbnail: {fileID: 0}
+    thumbnail: {fileID: 21300000, guid: 00e22b3062eb4a74c82460cbbdacdcec, type: 3}
     sceneName: STAGE_Conveyor3
     scenePath: Assets/Scenes/Stage/STAGE_Conveyor3.unity
     goalMask: 10
   - scene: {fileID: 102900000, guid: c66b55fba222d7841a8fd6710fc8f904, type: 3}
     showInLobby: 1
     displayName: "\u30C7\u30D6\u30EA\u6D41\u3057"
-    thumbnail: {fileID: 0}
+    thumbnail: {fileID: 21300000, guid: eb5f3c1946006be4f9cf9389ba226f4a, type: 3}
     sceneName: STAGE_Conveyor3B
     scenePath: Assets/Scenes/Stage/STAGE_Conveyor3B.unity
     goalMask: 15
   - scene: {fileID: 102900000, guid: ed78dcc94462e4d46b224fc1fbd13079, type: 3}
     showInLobby: 1
     displayName: "\u7D42\u7740\u70B9"
-    thumbnail: {fileID: 0}
+    thumbnail: {fileID: 21300000, guid: ceadeba5b824dea48ba6badab30265d8, type: 3}
     sceneName: STAGE_Diamond3
     scenePath: Assets/Scenes/Stage/STAGE_Diamond3.unity
     goalMask: 10
   - scene: {fileID: 102900000, guid: 032c64b6d592952408c0fe36a4f3229a, type: 3}
     showInLobby: 1
     displayName: "\u30EF\u30FC\u30D7\u30EB\u30FC\u30E0"
-    thumbnail: {fileID: 0}
+    thumbnail: {fileID: 21300000, guid: f4bd39dbbe430be4ea9abf1a8bb32ede, type: 3}
     sceneName: STAGE_Diamond4
     scenePath: Assets/Scenes/Stage/STAGE_Diamond4.unity
     goalMask: 15
   - scene: {fileID: 102900000, guid: f026699f6cac54e4d9bca8e32dd9602a, type: 3}
     showInLobby: 1
-    displayName: "長いステージ"
-    thumbnail: {fileID: 0}
+    displayName: "\u9577\u3044\u30B9\u30C6\u30FC\u30B8"
+    thumbnail: {fileID: 21300000, guid: 989d40f3c702e9741aee9626f14bdc2b, type: 3}
     sceneName: longstage02
     scenePath: Assets/Scenes/WuStage/stage/longstage02.unity
     goalMask: 10
