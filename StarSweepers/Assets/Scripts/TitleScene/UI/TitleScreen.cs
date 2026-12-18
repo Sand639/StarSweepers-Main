@@ -80,6 +80,23 @@ public class TitleScreen : MonoBehaviour
     private void Awake()
     {
         Initialize();
+
+        if (Application.isPlaying && pages.TryGetValue(Page.Create, out GameObject createPage))
+        {
+            if (!createPage.TryGetComponent(out TitleFocusPointer _))
+            {
+                createPage.AddComponent<TitleFocusPointer>();
+            }
+
+            // 戻るはマウスとキャンセルキーで操作し、最初から接続方法を選ぶ。
+            foreach (TitleMenuButton look in createPage.GetComponentsInChildren<TitleMenuButton>(true))
+            {
+                if (look.Action == TitleButtonAction.Back && look.TryGetComponent(out Button back))
+                {
+                    back.navigation = new Navigation { mode = Navigation.Mode.None };
+                }
+            }
+        }
     }
 
     /// <summary>出すたびに、メインの画面から始める。</summary>
@@ -133,6 +150,11 @@ public class TitleScreen : MonoBehaviour
         if (UiPointer.LastInputWasGamepad && Gamepad.current != null)
         {
             RestoreGamepadFocus();
+            if (current == Page.Create && EventSystem.current?.currentSelectedGameObject is GameObject focused &&
+                focused.TryGetComponent(out InputField field) && field.isFocused && !busy.IsShown && !joinDialog.IsOpen)
+            {
+                field.DeactivateInputField();
+            }
         }
 
         // 接続中は、表示されているボタンでだけ閉じる。
@@ -178,6 +200,16 @@ public class TitleScreen : MonoBehaviour
             GameObject selected = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
             if (selected != null)
             {
+                if (current == Page.Create && !busy.IsShown && !joinDialog.IsOpen && GamepadInput.WasPressed(GamepadButton.East))
+                {
+                    if (selected.TryGetComponent(out InputField _)) return;
+                    if (selected.TryGetComponent(out TitleMenuButton look) && look.UsesSelectionRail &&
+                        selected.GetComponent<Button>().navigation.selectOnRight is Button next)
+                    {
+                        selected = next.gameObject;
+                        eventSystem.SetSelectedGameObject(selected);
+                    }
+                }
                 ExecuteEvents.Execute(selected, new BaseEventData(eventSystem), ExecuteEvents.submitHandler);
             }
         }
@@ -503,6 +535,7 @@ public class TitleScreen : MonoBehaviour
         }
 
         GameObject initialSelection = inMultiMenu && firstMultiMenuButton != null ? firstMultiMenuButton.gameObject
+            : current == Page.Create && !busy.IsShown && !joinDialog.IsOpen ? createRoom.FirstChoice
             : current == Page.FindRoom && !busy.IsShown && !joinDialog.IsOpen ? roomList.FirstCard : null;
         if (initialSelection != null)
         {

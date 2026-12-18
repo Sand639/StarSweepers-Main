@@ -166,6 +166,9 @@ public class TitleMenuButton : MonoBehaviour,
     /// <summary>ボタンの文字（「満員」などに書き換えるとき用）。</summary>
     public Text Label => label;
 
+    /// <summary>接続方法・人数の金色の下地より後ろに選択の印を置くために使う。</summary>
+    public bool UsesSelectionRail => selectionRail != null;
+
     private TitleScreenTheme Theme
     {
         get
@@ -299,7 +302,16 @@ public class TitleMenuButton : MonoBehaviour,
 
     public void OnSelect(BaseEventData eventData)
     {
-        PlayHoverSoundIfNew();
+        // 左右は移動した時点でその値に決定する。上下は行の移動だけ。
+        if (selectionRail != null && eventData is AxisEventData axis &&
+            (axis.moveDir == MoveDirection.Left || axis.moveDir == MoveDirection.Right))
+        {
+            GetComponent<Button>().onClick.Invoke();
+        }
+        else
+        {
+            PlayHoverSoundIfNew();
+        }
         selectedByNavigation = true;
         Refresh();
     }

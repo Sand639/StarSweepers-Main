@@ -44,6 +44,19 @@ public class TitleScreenTheme : ScriptableObject
     [Tooltip("ボタンの文字の色（重なったとき・選ばれているとき）")]
     public Color buttonHoverTextColor = new Color(0.30f, 1f, 0.45f, 1f);
 
+    [Header("コントローラーで選んでいる所の印（TitleFocusPointer）")]
+    [Tooltip("選んでいる項目の後ろに敷く画像。空なら印を出さない")]
+    public Sprite focusPointer;
+
+    [Tooltip("印の色（画像にこの色を掛ける）")]
+    public Color focusPointerColor = Color.white;
+
+    [Tooltip("印を項目よりどれだけ大きくするか（項目の幅・高さに対する割合。左右・上下それぞれに足す）")]
+    public Vector2 focusPointerPadding = new Vector2(0.12f, 0.3f);
+
+    [Tooltip("ON：コントローラー・キーボードで操作しているときだけ出す（マウスを動かすと消える）")]
+    public bool focusPointerGamepadOnly = true;
+
 #if UNITY_EDITOR
     /// <summary>インスペクターで値が変わったとき（編集中のボタンの見た目を描き直すのに使う）。</summary>
     public static event System.Action EditorChanged;

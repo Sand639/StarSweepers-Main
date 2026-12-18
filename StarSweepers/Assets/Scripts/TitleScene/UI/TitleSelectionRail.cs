@@ -6,12 +6,15 @@ public sealed class TitleSelectionRail
 {
     private const float Duration = 0.2f;
     private readonly RectTransform indicator;
+    private readonly Button[] choices;
+    public Button Selected => target != null ? target.GetComponent<Button>() : null;
     private RectTransform target;
     private Vector2 start;
     private float elapsed;
 
     private TitleSelectionRail(TitleMenuButton[] buttons)
     {
+        choices = System.Array.ConvertAll(buttons, look => look.GetComponent<Button>());
         var image = new GameObject("SelectionRail", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image))
             .GetComponent<Image>();
         image.gameObject.layer = buttons[0].gameObject.layer;
@@ -23,6 +26,21 @@ public sealed class TitleSelectionRail
         foreach (TitleMenuButton button in buttons)
         {
             button.UseSelectionRail(this, image);
+        }
+    }
+
+    public void SetNavigation(Selectable above, Selectable below)
+    {
+        for (int i = 0; i < choices.Length; i++)
+        {
+            choices[i].navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = above,
+                selectOnDown = below,
+                selectOnLeft = choices[(i + choices.Length - 1) % choices.Length],
+                selectOnRight = choices[(i + 1) % choices.Length]
+            };
         }
     }
 

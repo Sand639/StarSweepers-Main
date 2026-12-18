@@ -310,6 +310,7 @@ public class TitleScreenPrefabTests
             events.SetSelectedGameObject(online.gameObject);
             yield return PressTitlePadButton(pad, GamepadButton.East);
             Assert.That(onlinePage.activeInHierarchy, Is.True);
+            Assert.That(GameObject.Find("FocusPointer"), Is.Null);
             Assert.That(events.currentSelectedGameObject, Is.EqualTo(quick.gameObject));
             Assert.That(back.navigation.mode, Is.EqualTo(Navigation.Mode.None));
             Assert.That(back.IsInteractable(), Is.True);
@@ -325,13 +326,64 @@ public class TitleScreenPrefabTests
             yield return PressTitlePadButton(pad, GamepadButton.West);
             Assert.That(refreshCount, Is.Zero);
 
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            GameObject createPage = parts.Object(TitlePartRole.PageCreate);
+            Assert.That(createPage.activeInHierarchy, Is.True);
+            Button internet = FindActionButton(createPage, TitleButtonAction.UseInternet);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(internet.gameObject));
+            AssertFocusPointer((RectTransform)internet.transform.parent);
+            GameObject passwordRow = parts.Object(TitlePartRole.PasswordRow);
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            Assert.That(passwordRow.activeSelf, Is.False);
+            yield return PressTitlePadButton(pad, GamepadButton.DpadLeft);
+            Assert.That(passwordRow.activeSelf, Is.True);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(internet.gameObject));
+            AssertFocusPointer((RectTransform)internet.transform.parent);
+            Button fourPlayers = FindActionButton(createPage, TitleButtonAction.SetPlayerLimit4);
+            yield return PressTitlePadButton(pad, GamepadButton.DpadDown);
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(fourPlayers.gameObject));
+            yield return PressTitlePadButton(pad, GamepadButton.DpadRight);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(FindActionButton(createPage, TitleButtonAction.SetPlayerLimit6).gameObject));
+            yield return PressTitlePadButton(pad, GamepadButton.DpadLeft);
+            yield return new WaitForSecondsRealtime(0.25f);
+            AssertFocusPointer((RectTransform)fourPlayers.transform.parent);
+            TitleInput serverName = System.Array.Find(createPage.GetComponentsInChildren<TitleInput>(),
+                input => input.Kind == TitleInputKind.ServerName);
+            yield return PressTitlePadButton(pad, GamepadButton.DpadDown);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(serverName.gameObject));
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            Assert.That(serverName.Field.isFocused, Is.False);
+            yield return new WaitForSecondsRealtime(0.25f);
+            AssertFocusPointer((RectTransform)serverName.Field.transform);
+            Transform pointer = serverName.transform.parent.Find("FocusPointer");
+            InputField password = passwordRow.GetComponentInChildren<InputField>();
+            yield return PressTitlePadButton(pad, GamepadButton.DpadDown);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(password.gameObject));
+            Assert.That(pointer.parent, Is.EqualTo(serverName.transform.parent));
+            yield return PressTitlePadButton(pad, GamepadButton.East);
+            Assert.That(password.isFocused, Is.False);
+            AssertFocusPointer((RectTransform)passwordRow.transform);
             yield return PressTitlePadButton(pad, GamepadButton.DpadUp);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(serverName.gameObject));
+            yield return new WaitForSecondsRealtime(0.15f);
+            AssertFocusPointer((RectTransform)serverName.Field.transform);
+            yield return PressTitlePadButton(pad, GamepadButton.DpadUp);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(fourPlayers.gameObject));
+            events.SetSelectedGameObject(FindActionButton(createPage, TitleButtonAction.Back).gameObject);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Assert.That(GameObject.Find("FocusPointer"), Is.Null);
+            yield return PressTitlePadButton(pad, GamepadButton.South);
+            Assert.That(events.currentSelectedGameObject, Is.EqualTo(quick.gameObject));
+
+            yield return PressTitlePadButton(pad, GamepadButton.DpadDown);
             Assert.That(events.currentSelectedGameObject, Is.EqualTo(find.gameObject));
             yield return PressTitlePadButton(pad, GamepadButton.East);
             Assert.That(findPage.activeInHierarchy, Is.True);
             yield return PressTitlePadButton(pad, GamepadButton.West);
             Assert.That(refreshCount, Is.EqualTo(1));
             Assert.That(findPage.activeInHierarchy, Is.True);
+            Assert.That(GameObject.Find("FocusPointer"), Is.Null);
 
             yield return PressTitlePadButton(pad, GamepadButton.South);
             Assert.That(onlinePage.activeInHierarchy, Is.True);
@@ -344,6 +396,18 @@ public class TitleScreenPrefabTests
             RestoreSearchPreference(publicKey, savedPublic);
             RestoreSearchPreference(friendsKey, savedFriends);
         }
+    }
+
+    private static void AssertFocusPointer(RectTransform rect)
+    {
+        var pointer = rect.parent.Find("FocusPointer").GetComponent<Image>();
+        Assert.That(pointer.isActiveAndEnabled, Is.True);
+        Assert.That(pointer.raycastTarget, Is.False);
+        Assert.That(pointer.sprite.name, Is.EqualTo("UI_Title_middle03_pointer"));
+        Assert.That(pointer.transform.GetSiblingIndex(), Is.LessThan(rect.GetSiblingIndex()));
+        Assert.That(pointer.rectTransform.rect.height, Is.GreaterThan(rect.rect.height));
+        Assert.That(pointer.rectTransform.rect.width, Is.GreaterThan(rect.rect.width));
+        Assert.That(Vector3.Distance(pointer.transform.position, rect.TransformPoint(rect.rect.center)), Is.LessThan(1f));
     }
 
     private static Button FindActionButton(GameObject page, TitleButtonAction action)

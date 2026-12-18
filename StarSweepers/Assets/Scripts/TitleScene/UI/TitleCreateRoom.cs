@@ -13,6 +13,9 @@ public class TitleCreateRoom
     private readonly CanvasGroup submitAppearance;
     private readonly TitleSelectionRail connectionRail;
     private readonly TitleSelectionRail playersRail;
+    private readonly InputField roomName;
+    private readonly InputField password;
+    public GameObject FirstChoice => connectionRail?.Selected?.gameObject;
 
     // LAN（lan）／パブリック（どちらも false）／プライベート（privateRoom だけ true）
     private int maxPlayers = SpaceJunkTeams.MaxPlayers;
@@ -33,6 +36,14 @@ public class TitleCreateRoom
             connectionRail = TitleSelectionRail.Create(page, TitleButtonAction.UseInternet, TitleButtonAction.SetLan);
             playersRail = TitleSelectionRail.Create(page, TitleButtonAction.SetPlayerLimit2,
                 TitleButtonAction.SetPlayerLimit4, TitleButtonAction.SetPlayerLimit6, TitleButtonAction.SetPlayerLimit8);
+            foreach (TitleInput input in page.GetComponentsInChildren<TitleInput>(true))
+            {
+                if (input.Kind == TitleInputKind.ServerName) roomName = input.Field;
+                else if (input.Kind == TitleInputKind.CreatePassword) password = input.Field;
+                else continue;
+                // 選択と文字入力を分ける。クリックしたときは通常どおり編集できる。
+                input.Field.shouldActivateOnSelect = false;
+            }
         }
     }
 
@@ -144,12 +155,36 @@ public class TitleCreateRoom
     private void RefreshSubmit()
     {
         namedRoomSubmit.interactable = !string.IsNullOrWhiteSpace(inputs.ServerName);
+        RefreshNavigation();
         if (submitAppearance != null)
         {
             bool hasDisabledSprite = namedRoomSubmit.transition == Selectable.Transition.SpriteSwap &&
                 namedRoomSubmit.spriteState.disabledSprite != null;
             submitAppearance.alpha = namedRoomSubmit.interactable || hasDisabledSprite ? 1f : 0.55f;
         }
+    }
+
+    // 上下では設定済みの値に戻る。LAN のパスワード欄と押せない作成ボタンは飛ばす。
+    private void RefreshNavigation()
+    {
+        if (connectionRail == null || playersRail == null || roomName == null || password == null) return;
+        Button connection = connectionRail.Selected;
+        Button players = playersRail.Selected;
+        InputField lastField = lan ? roomName : password;
+        Selectable afterFields = namedRoomSubmit.interactable ? namedRoomSubmit : connection;
+        connectionRail.SetNavigation(namedRoomSubmit.interactable ? namedRoomSubmit : lastField, players);
+        playersRail.SetNavigation(connection, roomName);
+        Link(roomName, players, lan ? afterFields : password);
+        Link(password, roomName, afterFields);
+        Link(namedRoomSubmit, lastField, connection);
+    }
+
+    private static void Link(Selectable row, Selectable above, Selectable below)
+    {
+        row.navigation = new Navigation
+        {
+            mode = Navigation.Mode.Explicit, selectOnUp = above, selectOnDown = below
+        };
     }
 
     /// <summary>画面の下の枠に、参加する人へ伝えることを出す。</summary>
